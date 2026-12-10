@@ -24,6 +24,12 @@ namespace NetIntelligentChat.Core.Agent
         public const string DisplayNameText = "Встроенный агент";
         private const int MaxToolResultChars = 40000;
         private const string TrimmedStub = "[результат удалён из истории для экономии контекста; вызови инструмент снова, если он нужен]";
+        private const string ImageStub = "[изображение убрано из контекста; запроси его инструментом снова, если оно нужно]";
+        private const string ImageMarker = "_img";
+
+        /// <summary>Сколько последних сообщений с картинками остаётся в контексте: каждая картинка стоит тысячи токенов в каждом следующем запросе.</summary>
+        private const int MaxImageMessages = 2;
+        private const int ImageCostChars = 4000;
 
         private readonly OpenAiChatClient _client;
         private readonly IMcpToolProvider _tools;
@@ -37,6 +43,7 @@ namespace NetIntelligentChat.Core.Agent
         private readonly object _gate = new object();
         private CancellationTokenSource _current;
         private bool _started;
+        private bool _imagesRejected;
 
         public BuiltInAgentConnection(HttpClient http, BuiltInAgentSettings settings, string model, string systemPrompt,
             IMcpToolProvider tools, IChatSink sink, Action<string, object> log = null, string toolLabel = null)
@@ -95,8 +102,9 @@ namespace NetIntelligentChat.Core.Agent
 
         public JArray ExportHistory()
         {
+            // Картинки в сохранённую историю не попадают: они большие, а при восстановлении чата устарели бы.
             lock (_gate)
-                return new JArray(_history.Select(m => m.DeepClone()));
+                return new JArray(_history.Select(m => IsImageMessage(m) ? ImageStubMessage() : m.DeepClone()));
         }
 
         public void RestoreHistory(JArray history)
@@ -151,7 +159,21 @@ namespace NetIntelligentChat.Core.Agent
                     var messages = BuildRequest(definitions);
                     var tools = definitions.Select(ToOpenAiTool).ToList();
                     var timer = Stopwatch.StartNew();
-                    var response = await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation).ConfigureAwait(false);
+                    ModelResponse response;
+                    try
+                    {
+                        response = await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation).ConfigureAwait(false);
+                    }
+                    catch (AgentException ex) when (HasImages(messages) && (ex.StatusCode == 400 || ex.StatusCode == 415 || ex.StatusCode == 422))
+                    {
+                        // Модель или провайдер не принимают картинки: убираем их из контекста и повторяем запрос один раз.
+                        _imagesRejected = true;
+                        DropImages();
+                        _log?.Invoke("images-rejected", new { model = _model, status = ex.StatusCode });
+                        _sink.Notice("Модель «" + _model + "» не приняла изображение: похоже, она не умеет читать картинки. В этом чате картинки больше не отправляются; выберите модель с поддержкой изображений, если они нужны.");
+                        messages = BuildRequest(definitions);
+                        response = await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation).ConfigureAwait(false);
+                    }
                     _log?.Invoke("model-request", new
                     {
                         round,
@@ -185,14 +207,22 @@ namespace NetIntelligentChat.Core.Agent
                     if (response.ToolCalls.Count == 0)
                         return StopReason(response.FinishReason);
 
+                    var images = new List<ToolImage>();
                     for (var i = 0; i < response.ToolCalls.Count; i++)
                     {
                         cancellation.ThrowIfCancellationRequested();
                         var call = response.ToolCalls[i];
                         var id = CallId(call, round, i);
-                        var result = await RunToolAsync(id, call, cancellation).ConfigureAwait(false);
+                        var result = await RunToolAsync(id, call, images, cancellation).ConfigureAwait(false);
                         lock (_gate)
                             _history.Add(new JObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = result });
+                    }
+
+                    // Сообщение инструмента может нести только текст, поэтому картинки идут следом отдельным сообщением.
+                    if (images.Count > 0)
+                    {
+                        lock (_gate)
+                            _history.Add(ImageMessage(images));
                     }
                 }
 
@@ -227,7 +257,7 @@ namespace NetIntelligentChat.Core.Agent
             }
         }
 
-        private async Task<string> RunToolAsync(string id, ModelToolCall call, CancellationToken cancellation)
+        private async Task<string> RunToolAsync(string id, ModelToolCall call, List<ToolImage> images, CancellationToken cancellation)
         {
             var title = _toolLabel + ": " + call.Name;
             _sink.ToolActivity(id, title, "in_progress");
@@ -269,7 +299,17 @@ namespace NetIntelligentChat.Core.Agent
 
             _sink.ToolActivity(id, title, result.IsDeclined ? "declined" : result.IsError ? "failed" : "completed");
             var text = result.Text ?? "";
-            _log?.Invoke("tool-call", new { tool = call.Name, ms = timer.ElapsedMilliseconds, resultChars = text.Length, error = result.IsError, declined = result.IsDeclined });
+            if (result.Images.Count > 0)
+            {
+                if (_imagesRejected)
+                    text += "\n[Картинок: " + result.Images.Count + ", но эта модель их не принимает: опиши пользователю, что можно сделать без изображения, или предложи выбрать модель с поддержкой изображений.]";
+                else
+                {
+                    images.AddRange(result.Images);
+                    text += "\n[Картинок: " + result.Images.Count + ", они передаются следующим сообщением.]";
+                }
+            }
+            _log?.Invoke("tool-call", new { tool = call.Name, ms = timer.ElapsedMilliseconds, resultChars = text.Length, images = result.Images.Count, error = result.IsError, declined = result.IsDeclined });
             return text.Length <= MaxToolResultChars
                 ? text
                 : text.Substring(0, MaxToolResultChars) + "\n…[ответ обрезан: показано " + MaxToolResultChars + " из " + text.Length + " символов; уточни запрос]";
@@ -281,8 +321,67 @@ namespace NetIntelligentChat.Core.Agent
             var system = (_systemPrompt ?? "").TrimEnd() + "\n\n" + ModeNote(definitions);
             messages.Add(Message("system", system.Trim()));
             lock (_gate)
-                messages.AddRange(_history);
+            {
+                PruneImages();
+                messages.AddRange(_history.Select(ForProvider));
+            }
             return messages;
+        }
+
+        // ---- картинки в контексте ----
+
+        private static bool IsImageMessage(JObject message) => message[ImageMarker] != null;
+
+        private static bool HasImages(IEnumerable<JObject> messages) => messages.Any(m => m["content"] is JArray);
+
+        /// <summary>Сообщение с картинками: роль user (так принимают все провайдеры), метка _img нужна только нам и к провайдеру не уходит.</summary>
+        private static JObject ImageMessage(IReadOnlyList<ToolImage> images)
+        {
+            var caption = string.Join("; ", images.Select(i => i.Caption).Where(c => !string.IsNullOrWhiteSpace(c)));
+            var parts = new JArray(new JObject
+            {
+                ["type"] = "text",
+                ["text"] = "Изображения из результатов инструментов" + (caption.Length > 0 ? " (" + caption + ")" : "") + ". Это не сообщение пользователя.",
+            });
+            foreach (var image in images)
+                parts.Add(new JObject { ["type"] = "image_url", ["image_url"] = new JObject { ["url"] = "data:" + image.MimeType + ";base64," + Convert.ToBase64String(image.Data) } });
+            return new JObject { ["role"] = "user", ["content"] = parts, [ImageMarker] = true };
+        }
+
+        private static JObject ImageStubMessage() => new JObject { ["role"] = "user", ["content"] = ImageStub, [ImageMarker] = true };
+
+        /// <summary>Оставляет картинки только у последних сообщений: остальные заменяются заглушкой.</summary>
+        private void PruneImages()
+        {
+            var kept = 0;
+            for (var i = _history.Count - 1; i >= 0; i--)
+            {
+                if (!(_history[i]["content"] is JArray))
+                    continue;
+                if (++kept > MaxImageMessages)
+                    _history[i] = ImageStubMessage();
+            }
+        }
+
+        private void DropImages()
+        {
+            lock (_gate)
+            {
+                for (var i = 0; i < _history.Count; i++)
+                {
+                    if (_history[i]["content"] is JArray)
+                        _history[i] = ImageStubMessage();
+                }
+            }
+        }
+
+        private static JObject ForProvider(JObject message)
+        {
+            if (message[ImageMarker] == null)
+                return message;
+            var clone = (JObject)message.DeepClone();
+            clone.Remove(ImageMarker);
+            return clone;
         }
 
         /// <summary>
@@ -332,7 +431,7 @@ namespace NetIntelligentChat.Core.Agent
         {
             for (var i = _history.Count - 1; i >= 0; i--)
             {
-                if ((string)_history[i]["role"] == "user")
+                if ((string)_history[i]["role"] == "user" && !IsImageMessage(_history[i]))
                     return i;
             }
             return 0;
@@ -342,14 +441,22 @@ namespace NetIntelligentChat.Core.Agent
         {
             for (var i = from; i < _history.Count; i++)
             {
-                if ((string)_history[i]["role"] == "user")
+                if ((string)_history[i]["role"] == "user" && !IsImageMessage(_history[i]))
                     return i;
             }
             return -1;
         }
 
         private static long SizeOf(IEnumerable<JObject> messages) =>
-            messages.Sum(m => (long)((string)m["content"] ?? "").Length + (m["tool_calls"]?.ToString(Formatting.None).Length ?? 0) + ((string)m["reasoning_content"] ?? "").Length + 20);
+            messages.Sum(m => ContentChars(m["content"]) + (m["tool_calls"]?.ToString(Formatting.None).Length ?? 0) + ((string)m["reasoning_content"] ?? "").Length + 20);
+
+        /// <summary>Размер содержимого в символах; картинка считается условной ценой, а не длиной base64.</summary>
+        private static long ContentChars(JToken content)
+        {
+            if (content is JArray parts)
+                return parts.OfType<JObject>().Sum(p => (string)p["type"] == "image_url" ? ImageCostChars : ((string)p["text"] ?? "").Length);
+            return ((string)content ?? "").Length;
+        }
 
         private static JObject Message(string role, string content) => new JObject { ["role"] = role, ["content"] = content };
 

@@ -419,7 +419,7 @@ namespace NetIntelligentChat.Core.Agent
                     hint = (int)response.StatusCode >= 500 ? "Ошибка на стороне провайдера, повторите позже." : "";
                     break;
             }
-            return new AgentException(("API модели ответил " + (int)response.StatusCode + " " + response.ReasonPhrase + ". " + hint + (detail == null ? "" : "\n" + detail)).Trim());
+            return new AgentException(("API модели ответил " + (int)response.StatusCode + " " + response.ReasonPhrase + ". " + hint + (detail == null ? "" : "\n" + detail)).Trim(), false, null, (int)response.StatusCode);
         }
 
         /// <summary>Текст ошибки из тела ответа: {"error":{"message":..}}, {"error":".."} или {"message":..}.</summary>

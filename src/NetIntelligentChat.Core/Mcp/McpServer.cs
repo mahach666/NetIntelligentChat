@@ -42,24 +42,51 @@ namespace NetIntelligentChat.Core.Mcp
         }
     }
 
-    /// <summary>Результат вызова инструмента: текст для модели и признак ошибки.</summary>
+    /// <summary>Картинка из результата инструмента (страница документа, график). Модель с поддержкой изображений её увидит.</summary>
+    public sealed class ToolImage
+    {
+        public ToolImage(string mimeType, byte[] data, string caption = null)
+        {
+            MimeType = string.IsNullOrWhiteSpace(mimeType) ? "image/png" : mimeType;
+            Data = data ?? throw new ArgumentNullException(nameof(data));
+            Caption = caption;
+        }
+
+        public string MimeType { get; }
+        public byte[] Data { get; }
+
+        /// <summary>Подпись для модели: что на картинке и как читать координаты.</summary>
+        public string Caption { get; }
+    }
+
+    /// <summary>Результат вызова инструмента: текст для модели, при необходимости картинки, и признак ошибки.</summary>
     public sealed class McpToolResult
     {
-        private McpToolResult(string text, bool isError, bool isDeclined = false)
+        private static readonly IReadOnlyList<ToolImage> NoImages = new ToolImage[0];
+
+        private McpToolResult(string text, bool isError, bool isDeclined = false, IReadOnlyList<ToolImage> images = null)
         {
             Text = text;
             IsError = isError;
             IsDeclined = isDeclined;
+            Images = images ?? NoImages;
         }
 
         public string Text { get; }
         public bool IsError { get; }
+
+        /// <summary>Картинки результата. Встроенный агент передаёт их модели отдельным сообщением; модель без поддержки изображений их не получит.</summary>
+        public IReadOnlyList<ToolImage> Images { get; }
 
         /// <summary>Пользователь не подтвердил действие (отклонил карточку или не ответил). Для модели это ошибка, в окне чата — нейтральная строка «отклонено», а не сбой.</summary>
         public bool IsDeclined { get; }
 
         public static McpToolResult Ok(object payload) =>
             new McpToolResult(payload as string ?? ToolJson.Serialize(payload), false);
+
+        /// <summary>Успех с картинками: <paramref name="payload"/> описывает их текстом (размеры, масштаб, как читать координаты).</summary>
+        public static McpToolResult OkWithImages(object payload, IEnumerable<ToolImage> images) =>
+            new McpToolResult(payload as string ?? ToolJson.Serialize(payload), false, false, (images ?? Enumerable.Empty<ToolImage>()).ToList());
 
         public static McpToolResult Error(string message) => new McpToolResult(message, true);
 
@@ -68,7 +95,10 @@ namespace NetIntelligentChat.Core.Mcp
 
         public JObject ToJson()
         {
-            var json = new JObject { ["content"] = new JArray(new JObject { ["type"] = "text", ["text"] = Text }) };
+            var content = new JArray(new JObject { ["type"] = "text", ["text"] = Text });
+            foreach (var image in Images)
+                content.Add(new JObject { ["type"] = "image", ["data"] = Convert.ToBase64String(image.Data), ["mimeType"] = image.MimeType });
+            var json = new JObject { ["content"] = content };
             if (IsError)
                 json["isError"] = true;
             return json;

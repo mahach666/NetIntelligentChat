@@ -7,12 +7,16 @@ namespace NetIntelligentChat.Core.Chat
     /// <summary>Ошибка агента с текстом для пользователя. Fatal: соединение с агентом потеряно, при следующем сообщении его нужно открыть заново.</summary>
     public sealed class AgentException : Exception
     {
-        public AgentException(string message, bool fatal = false, Exception inner = null) : base(message, inner)
+        public AgentException(string message, bool fatal = false, Exception inner = null, int statusCode = 0) : base(message, inner)
         {
             Fatal = fatal;
+            StatusCode = statusCode;
         }
 
         public bool Fatal { get; }
+
+        /// <summary>HTTP-код ответа провайдера, если ошибка пришла от него (0: ошибка не от ответа).</summary>
+        public int StatusCode { get; }
     }
 
     /// <summary>
