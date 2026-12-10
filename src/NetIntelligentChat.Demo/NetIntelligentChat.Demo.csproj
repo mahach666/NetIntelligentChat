@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Пробное приложение: чат в обычном окне WPF с тремя учебными инструментами. Образец подключения для своего приложения
+       и стенд для снимков интерфейса (tests\NetIntelligentChat.UiPreview). Чат подключён исходниками через build\NetIntelligentChat.props. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>NetIntelligentChat.Demo</AssemblyName>
+    <RootNamespace>NetIntelligentChat.Demo</RootNamespace>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <Product>NetIntelligentChat demo</Product>
+  </PropertyGroup>
+
+  <Import Project="..\..\build\NetIntelligentChat.props" />
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetIntelligentChat.UiPreview" />
+  </ItemGroup>
+
+  <!-- Мост нужен только внешним движкам; кладём рядом в подпапку bridge. -->
+  <ItemGroup Condition="'$(NicWithExternalEngines)' == 'true'">
+    <ProjectReference Include="..\NetIntelligentChat.Bridge\NetIntelligentChat.Bridge.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CopyBridge" AfterTargets="Build" Condition="'$(NicWithExternalEngines)' == 'true'">
+    <ItemGroup>
+      <BridgeFile Include="..\NetIntelligentChat.Bridge\bin\$(Configuration)\net48\*.exe;..\NetIntelligentChat.Bridge\bin\$(Configuration)\net48\*.dll;..\NetIntelligentChat.Bridge\bin\$(Configuration)\net48\*.config" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BridgeFile)" DestinationFolder="$(OutDir)bridge" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

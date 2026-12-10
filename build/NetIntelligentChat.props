@@ -1,0 +1,51 @@
+<Project>
+
+  <!--
+    Подключение чата к приложению-хозяину исходниками: сборка хозяина получает всё, что нужно (ядро, окно, модули), одним файлом.
+    Так в общем AppDomain приложения (Pilot, Revit) нет второй сборки с чужими версиями Newtonsoft.Json и нет дополнительных файлов.
+
+    Как подключить (в csproj хозяина, после PropertyGroup с TargetFramework):
+      <Import Project="путь\к\NetIntelligentChat\build\NetIntelligentChat.props" />
+    Хозяин сам ссылается на Newtonsoft.Json (как удобно: свой пакет или библиотека приложения) и в net48 на сборки WPF
+    (этот файл добавляет их сам); для net8.0-windows нужен <UseWPF>true</UseWPF>.
+
+    Модули. Модуль, который запускает внешние программы, можно убрать из сборки совсем:
+      <NicWithExternalEngines>false</NicWithExternalEngines>   (до Import)
+    Тогда исходники внешних движков, моста и канала не попадают в сборку хозяина, а в окне остаётся один встроенный агент.
+    Остальные модули (файлы, сеть, расширения MCP, правила и команды) выключаются и включаются кодом хозяина: что не подключено
+    через ChatHostBuilder.Module, того в чате нет.
+  -->
+
+  <PropertyGroup>
+    <NicRoot Condition="'$(NicRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</NicRoot>
+    <NicWithExternalEngines Condition="'$(NicWithExternalEngines)' == ''">true</NicWithExternalEngines>
+    <DefineConstants Condition="'$(NicWithExternalEngines)' == 'true'">$(DefineConstants);NIC_ENGINES</DefineConstants>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(NicRoot)src\NetIntelligentChat.Core\**\*.cs"
+             Exclude="$(NicRoot)src\NetIntelligentChat.Core\obj\**;$(NicRoot)src\NetIntelligentChat.Core\bin\**"
+             LinkBase="NetIntelligentChat\Core" />
+    <Compile Include="$(NicRoot)src\NetIntelligentChat.Wpf\**\*.cs"
+             Exclude="$(NicRoot)src\NetIntelligentChat.Wpf\obj\**;$(NicRoot)src\NetIntelligentChat.Wpf\bin\**"
+             LinkBase="NetIntelligentChat\Wpf" />
+    <!-- Стили окна: словарь ресурсов читается из сборки во время работы (ChatTheme), поэтому XAML-компилятор не нужен. -->
+    <EmbeddedResource Include="$(NicRoot)src\NetIntelligentChat.Wpf\Theme\Theme.xaml" LogicalName="NetIntelligentChat.Theme.xaml" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(NicWithExternalEngines)' != 'true'">
+    <Compile Remove="$(NicRoot)src\NetIntelligentChat.Core\Modules\ExternalEngines\**" />
+    <Compile Remove="$(NicRoot)src\NetIntelligentChat.Wpf\Modules\ExternalEngines\**" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+  </ItemGroup>
+
+</Project>

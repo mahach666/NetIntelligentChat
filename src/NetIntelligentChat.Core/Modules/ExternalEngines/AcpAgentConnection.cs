@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using NetIntelligentChat.Core.Acp;
+using NetIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Rpc;
+
+namespace NetIntelligentChat.Core.Chat
+{
+    public sealed class AcpConnectionOptions
+    {
+        public string BridgePath { get; set; }
+        public string PipeName { get; set; }
+        public SessionSecrets Secrets { get; set; }
+        public string SystemPrompt { get; set; }
+        public string ModelId { get; set; }
+        public bool AskAgentPermissions { get; set; }
+        public string WorkingDirectory { get; set; }
+        public string ClientName { get; set; } = "NetIntelligentChat";
+
+        /// <summary>Имя набора инструментов приложения для движка (профиль хозяина, ToolServerName).</summary>
+        public string ToolServerName { get; set; } = "app";
+        public string ClientVersion { get; set; } = "0.1.0";
+    }
+
+    /// <summary>
+    /// Внешний движок по Agent Client Protocol (OpenCode, Goose, свой). Запускает процесс, ведёт одну сессию ACP
+    /// и передаёт движку мост к инструментам приложения. Требует, чтобы запуск внешних программ был разрешён на компьютере.
+    /// </summary>
+    public sealed class AcpAgentConnection : IAgentConnection, IAcpHandler
+    {
+        public const string AllowOnce = "allow_once";
+
+        private readonly EngineLaunch _launch;
+        private readonly AcpConnectionOptions _options;
+        private readonly IChatSink _sink;
+        private readonly Action<string, object> _log;
+        private readonly object _gate = new object();
+
+        private EngineProcess _engine;
+        private JsonRpcPeer _peer;
+        private AcpClient _acp;
+        private string _sessionId;
+        private string _secret;
+        private bool _firstPromptSent;
+        private bool _hadEngineBefore;
+
+        public AcpAgentConnection(EngineLaunch launch, AcpConnectionOptions options, IChatSink sink, Action<string, object> log = null)
+        {
+            _launch = launch ?? throw new ArgumentNullException(nameof(launch));
+            _options = options ?? throw new ArgumentNullException(nameof(options));
+            _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+            _log = log;
+        }
+
+        public string DisplayName => _launch.DisplayName;
+
+        public bool IsStarted
+        {
+            get
+            {
+                lock (_gate)
+                    return _engine != null && !_engine.HasExited && _sessionId != null;
+            }
+        }
+
+        public async Task StartAsync(CancellationToken cancellation)
+        {
+            var restarted = _hadEngineBefore;
+            Stop();
+            try
+            {
+                await StartEngineAsync(cancellation).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                Stop();
+                throw;
+            }
+            catch (Exception ex) when (ex is PeerClosedException || ex is JsonRpcException || ex is System.ComponentModel.Win32Exception || ex is System.IO.IOException)
+            {
+                var detail = Diagnostics();
+                Stop();
+                throw new AgentException("Не удалось запустить движок: " + ex.Message + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6)), true, ex);
+            }
+
+            _hadEngineBefore = true;
+            _firstPromptSent = false;
+            if (restarted)
+                _sink.Notice("Движок перезапущен: контекст прежней беседы потерян.");
+        }
+
+        public async Task<string> PromptAsync(string text, CancellationToken cancellation)
+        {
+            AcpClient acp;
+            string sessionId;
+            lock (_gate)
+            {
+                acp = _acp;
+                sessionId = _sessionId;
+            }
+            if (acp == null || sessionId == null)
+                throw new AgentException("Движок не запущен.", true);
+
+            try
+            {
+                var stop = await acp.PromptAsync(sessionId, BuildPrompt(text), cancellation).ConfigureAwait(false);
+                _firstPromptSent = true;
+                return stop;
+            }
+            catch (PeerClosedException ex)
+            {
+                var detail = Diagnostics();
+                throw new AgentException("Движок завершился во время ответа." + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6)), true, ex);
+            }
+            catch (JsonRpcException ex)
+            {
+                _log?.Invoke("prompt-error", new { ex.Code, ex.Message });
+                throw new AgentException("Движок вернул ошибку: " + ex.Message, false, ex);
+            }
+        }
+
+        public void Cancel()
+        {
+            AcpClient acp;
+            string sessionId;
+            lock (_gate)
+            {
+                acp = _acp;
+                sessionId = _sessionId;
+            }
+            if (acp != null && sessionId != null)
+                acp.Cancel(sessionId);
+        }
+
+        public string Diagnostics()
+        {
+            lock (_gate)
+                return _engine?.RecentStderr() ?? "";
+        }
+
+        public void Stop()
+        {
+            EngineProcess engine;
+            JsonRpcPeer peer;
+            AcpClient acp;
+            string secret;
+            lock (_gate)
+            {
+                engine = _engine;
+                peer = _peer;
+                acp = _acp;
+                secret = _secret;
+                _engine = null;
+                _peer = null;
+                _acp = null;
+                _sessionId = null;
+                _secret = null;
+            }
+            acp?.Shutdown();
+            if (secret != null)
+                _options.Secrets.Revoke(secret);
+            try
+            {
+                peer?.Dispose();
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is ObjectDisposedException)
+            {
+            }
+            engine?.Dispose();
+        }
+
+        public void Dispose() => Stop();
+
+        private string BuildPrompt(string text)
+        {
+            if (_launch.SystemPromptDelivered || _firstPromptSent || string.IsNullOrWhiteSpace(_options.SystemPrompt))
+                return text;
+            return "[Инструкции ассистенту]\n" + _options.SystemPrompt + "\n\n[Запрос пользователя]\n" + text;
+        }
+
+        private async Task StartEngineAsync(CancellationToken cancellation)
+        {
+            _log?.Invoke("engine-start", new { _launch.DisplayName, _launch.FileName, _launch.Arguments });
+            var engine = EngineProcess.Start(_launch);
+            engine.StderrLine += line => _log?.Invoke("engine-stderr", line);
+            engine.Exited += (s, e) => _log?.Invoke("engine-exit", null);
+
+            var peer = new JsonRpcPeer(engine.Output, engine.Input);
+            peer.OnNoise = line => _log?.Invoke("engine-noise", line);
+            var acp = new AcpClient(peer, this);
+            lock (_gate)
+            {
+                _engine = engine;
+                _peer = peer;
+                _acp = acp;
+            }
+            peer.Start();
+
+            await acp.InitializeAsync(_options.ClientName, _options.ClientVersion, cancellation).ConfigureAwait(false);
+
+            var secret = _options.Secrets.Issue();
+            lock (_gate)
+                _secret = secret;
+            var bridge = new AcpMcpServer
+            {
+                Name = _options.ToolServerName,
+                Command = _options.BridgePath,
+                Env = new Dictionary<string, string>
+                {
+                    ["NIC_BRIDGE_PIPE"] = _options.PipeName,
+                    ["NIC_BRIDGE_SECRET"] = secret,
+                },
+            };
+            var info = await acp.NewSessionAsync(_options.WorkingDirectory, new[] { bridge }, cancellation).ConfigureAwait(false);
+            lock (_gate)
+                _sessionId = info.SessionId;
+
+            var wanted = (_options.ModelId ?? "").Trim();
+            if (wanted.Length > 0 && !_launch.ModelAppliedByConfig && wanted != info.CurrentModelId)
+            {
+                try
+                {
+                    await acp.SetModelAsync(info.SessionId, wanted, cancellation).ConfigureAwait(false);
+                }
+                catch (JsonRpcException ex)
+                {
+                    // Выбор модели по ACP нестабилен и есть не у всех движков: остаёмся на модели движка и говорим об этом.
+                    _log?.Invoke("set-model-failed", new { wanted, ex.Message });
+                    _sink.Notice("Движок не принял выбор модели «" + wanted + "», используется модель по умолчанию.");
+                }
+            }
+        }
+
+        private static string LastLines(string text, int count)
+        {
+            var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray();
+            return string.Join("\n", lines.Skip(Math.Max(0, lines.Length - count)));
+        }
+
+        // ---- IAcpHandler ----
+
+        void IAcpHandler.OnUpdate(string sessionId, AcpUpdate update)
+        {
+            switch (update.Kind)
+            {
+                case AcpUpdateKind.AgentMessage:
+                    if (!string.IsNullOrEmpty(update.Text))
+                        _sink.AssistantText(update.Text);
+                    break;
+                case AcpUpdateKind.AgentThought:
+                    if (!string.IsNullOrEmpty(update.Text))
+                        _sink.AssistantThought(update.Text);
+                    break;
+                case AcpUpdateKind.ToolCall:
+                case AcpUpdateKind.ToolCallUpdate:
+                    if (!string.IsNullOrEmpty(update.ToolCallId))
+                        _sink.ToolActivity(update.ToolCallId, update.Title, update.Status);
+                    break;
+            }
+        }
+
+        async Task<AcpPermissionDecision> IAcpHandler.OnPermissionAsync(AcpPermissionRequest request, CancellationToken cancellation)
+        {
+            _log?.Invoke("permission-request", new { request.Title, request.Kind, request.ToolCallId });
+            if (AutoAllow(request, out var option))
+            {
+                _log?.Invoke("permission-auto", new { request.ToolCallId, option });
+                return AcpPermissionDecision.Select(option);
+            }
+
+            var chosen = await _sink.AskPermissionAsync(request, cancellation).ConfigureAwait(false);
+            _log?.Invoke("permission-answer", new { request.ToolCallId, chosen });
+            return chosen == null ? AcpPermissionDecision.Cancel() : AcpPermissionDecision.Select(chosen);
+        }
+
+        /// <summary>
+        /// Автоответ «разрешить один раз» только для движков, настроенных нами, и только для обычных вызовов инструментов (kind=other).
+        /// Файлы, оболочка, сеть и всё остальное, что конфигурация должна была запретить, всегда спрашиваются у пользователя.
+        /// </summary>
+        private bool AutoAllow(AcpPermissionRequest request, out string optionId)
+        {
+            optionId = null;
+            if (!_launch.RestrictedByUs || _options.AskAgentPermissions)
+                return false;
+            if (!string.IsNullOrEmpty(request.Kind) && request.Kind != "other")
+                return false;
+            var allowOnce = request.Options?.FirstOrDefault(o => o.Kind == AllowOnce);
+            if (allowOnce == null)
+                return false;
+            optionId = allowOnce.OptionId;
+            return true;
+        }
+    }
+}

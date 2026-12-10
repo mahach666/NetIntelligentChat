@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Мост stdio <-> именованный канал для внешних движков (OpenCode, Goose). Встроенному агенту не нужен. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>nic-bridge</AssemblyName>
+    <RootNamespace>NetIntelligentChat.Bridge</RootNamespace>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <Product>NetIntelligentChat bridge</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\NetIntelligentChat.Core\Rpc\*.cs" LinkBase="Core\Rpc" />
+    <Compile Include="..\NetIntelligentChat.Core\Mcp\*.cs" LinkBase="Core\Mcp" />
+    <Compile Include="..\NetIntelligentChat.Core\Modules\ExternalEngines\McpSession.cs;..\NetIntelligentChat.Core\Modules\ExternalEngines\BridgeRelay.cs" LinkBase="Core\Engines" />
+  </ItemGroup>
+
+</Project>

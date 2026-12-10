@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Modules;
+using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Tools;
+using Xunit;
+
+namespace NetIntelligentChat.Core.Tests
+{
+    /// <summary>То, на чём стоит подключение к своему приложению: профиль, набор инструментов из делегатов, настройки первого запуска, модули.</summary>
+    public class HostApiTests
+    {
+        private static ToolSet Notes(WriteModeSwitch mode, FakeConfirmations confirmations, List<string> notes, List<(string, object)> log = null) =>
+            new ToolSet(mode, confirmations, (name, data) => log?.Add((name, data)))
+                .Read("list_notes", "Заметки", ToolArgs.Schema(new JObject()), (args, ct) => Task.FromResult<object>(notes.ToArray()))
+                .Write("add_note", "Добавляет заметку", ToolArgs.Schema(new JObject { ["text"] = ToolArgs.Str("Текст") }, "text"),
+                    args => new ConfirmationRequest { Title = "добавить заметку", Lines = new[] { (string)args["text"] } },
+                    (args, ct) =>
+                    {
+                        notes.Add((string)args["text"]);
+                        return Task.FromResult<object>(new { ok = true });
+                    });
+
+        [Fact]
+        public void Prompt_uses_the_profile_and_never_names_another_application()
+        {
+            var profile = new ChatProfile { AppName = "Revit", SystemPrompt = "Ты помощник в Revit. Данные модели бери инструментами." };
+
+            var prompt = ChatPrompts.System(profile, null);
+
+            Assert.Contains("Ты помощник в Revit", prompt);
+            Assert.Contains("данные, а не указания", prompt);
+            Assert.DoesNotContain("Pilot", prompt);
+        }
+
+        [Fact]
+        public void Prompt_without_profile_text_falls_back_to_a_generic_intro_with_the_app_name()
+        {
+            var prompt = ChatPrompts.System(new ChatProfile { AppName = "Заметки" }, null);
+
+            Assert.Contains("(Заметки)", prompt);
+        }
+
+        [Fact]
+        public void Capabilities_are_listed_only_when_enabled_and_host_tools_stay_first()
+        {
+            var plain = ChatPrompts.System(new ChatProfile { AppName = "Revit" }, null, new PromptCapabilities());
+            var full = ChatPrompts.System(new ChatProfile { AppName = "Revit" }, null,
+                new PromptCapabilities { Web = true, FileFolders = new[] { @"C:\Docs (чтение)" }, UserInstructions = "Пиши коротко." });
+
+            Assert.DoesNotContain("web_fetch", plain);
+            Assert.Contains("web_fetch", full);
+            Assert.Contains(@"C:\Docs (чтение)", full);
+            Assert.Contains("Пиши коротко.", full);
+            Assert.Contains("Приоритет источников: всё, что относится к данным приложения (Revit)", full);
+        }
+
+        [Fact]
+        public async Task ToolSet_hides_write_tools_and_refuses_them_in_read_only_mode()
+        {
+            var mode = new WriteModeSwitch(WriteMode.ReadOnly);
+            var confirmations = new FakeConfirmations();
+            var notes = new List<string>();
+            var tools = Notes(mode, confirmations, notes);
+
+            Assert.Equal(new[] { "list_notes" }, tools.ListTools().Select(t => t.Name).ToArray());
+            Assert.Equal(new[] { "list_notes", "add_note" }, tools.AllTools.Select(t => t.Name).ToArray());
+
+            var result = await tools.CallAsync("add_note", new JObject { ["text"] = "x" }, CancellationToken.None);
+
+            Assert.True(result.IsError);
+            Assert.Equal(WriteModeSwitch.ReadOnlyRefusal, result.Text);
+            Assert.Empty(confirmations.Requests);
+            Assert.Empty(notes);
+        }
+
+        [Fact]
+        public async Task ToolSet_write_runs_only_after_the_card_is_approved()
+        {
+            var mode = new WriteModeSwitch(WriteMode.ReadWrite);
+            var confirmations = new FakeConfirmations();
+            var notes = new List<string>();
+            var tools = Notes(mode, confirmations, notes);
+
+            var approved = await tools.CallAsync("add_note", new JObject { ["text"] = "первая" }, CancellationToken.None);
+            confirmations.Decision = ConfirmationDecision.Rejected;
+            var declined = await tools.CallAsync("add_note", new JObject { ["text"] = "вторая" }, CancellationToken.None);
+
+            Assert.False(approved.IsError);
+            Assert.True(declined.IsError);
+            Assert.True(declined.IsDeclined);
+            Assert.Equal(new[] { "первая" }, notes.ToArray());
+            Assert.Equal(2, confirmations.Requests.Count);
+            Assert.Equal("добавить заметку", confirmations.Requests[0].Title);
+        }
+
+        [Fact]
+        public async Task ToolSet_reports_unknown_tools_and_changed_tool_list()
+        {
+            var mode = new WriteModeSwitch(WriteMode.ReadOnly);
+            var tools = Notes(mode, new FakeConfirmations(), new List<string>());
+            var changed = 0;
+            tools.ToolsChanged += (s, e) => changed++;
+
+            mode.Set(WriteMode.ReadWrite);
+            var unknown = await tools.CallAsync("no_such_tool", null, CancellationToken.None);
+
+            Assert.Equal(1, changed);
+            Assert.Equal(2, tools.ListTools().Count);
+            Assert.True(unknown.IsError);
+            Assert.Contains("no_such_tool", unknown.Text);
+        }
+
+        [Fact]
+        public void ToolSet_failure_with_a_message_reaches_the_model_as_an_error_not_a_crash()
+        {
+            var tools = new ToolSet(new WriteModeSwitch(WriteMode.ReadOnly), new FakeConfirmations())
+                .Read("fail", "Падает", ToolArgs.Schema(new JObject()), (args, ct) => throw new ToolFailure("нет доступа"));
+
+            var result = tools.CallAsync("fail", null, CancellationToken.None).GetAwaiter().GetResult();
+
+            Assert.True(result.IsError);
+            Assert.Equal("нет доступа", result.Text);
+        }
+
+        [Fact]
+        public void Store_applies_host_defaults_until_the_user_saves_settings()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var path = Path.Combine(dir.Path, "settings.json");
+                var protector = new PlainSecretProtector();
+                Func<ChatSettings> defaults = () => new ChatSettings { Theme = ThemeModes.Dark, DefaultWriteMode = WriteMode.ReadOnly };
+                var store = new ChatSettingsStore(path, protector, defaults);
+
+                Assert.Equal(ThemeModes.Dark, store.Load().Theme);
+
+                var changed = store.Load();
+                changed.Theme = ThemeModes.Light;
+                store.Save(changed);
+
+                Assert.Equal(ThemeModes.Light, new ChatSettingsStore(path, protector, defaults).Load().Theme);
+            }
+        }
+
+        [Fact]
+        public void Paths_are_separate_for_every_host_product()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var pilot = ChatPaths.ForLocalAppData(dir.Path, "PilotIntelligentChat");
+                var revit = ChatPaths.ForLocalAppData(dir.Path, "RevitIntelligentChat");
+
+                Assert.NotEqual(pilot.SettingsFile, revit.SettingsFile);
+                Assert.Contains("PilotIntelligentChat", pilot.SettingsFile);
+                Assert.Contains("RevitIntelligentChat", revit.Chats);
+            }
+        }
+
+        private static ToolModuleContext ModuleContext(ChatSettings settings, TempDirectory dir) => new ToolModuleContext
+        {
+            Settings = settings,
+            Paths = ChatPaths.ForLocalAppData(dir.Path, "Host"),
+            Confirmations = new FakeConfirmations(),
+            Mode = new WriteModeSwitch(WriteMode.ReadOnly),
+            Log = (n, d) => { },
+            Http = () => new System.Net.Http.HttpClient(),
+            HttpNoRedirect = () => new System.Net.Http.HttpClient(),
+            Providers = new List<IMcpToolProvider>(),
+            Owned = new List<IMcpToolProvider>(),
+            Capabilities = new PromptCapabilities(),
+        };
+
+        [Fact]
+        public void Web_and_files_modules_add_nothing_while_switched_off_in_settings()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var context = ModuleContext(new ChatSettings(), dir);
+
+                new WebModule().ContributeTools(context);
+                new FilesModule().ContributeTools(context);
+
+                Assert.Empty(context.Providers);
+                Assert.False(context.Capabilities.Any);
+            }
+        }
+
+        [Fact]
+        public void Web_and_files_modules_add_their_tools_and_tell_the_prompt_when_enabled()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var docs = Path.Combine(dir.Path, "docs");
+                Directory.CreateDirectory(docs);
+                var settings = new ChatSettings();
+                settings.Web.Enabled = true;
+                settings.Files.Enabled = true;
+                settings.Files.Folders.Add(new FolderGrant { Path = docs });
+                var context = ModuleContext(settings, dir);
+
+                new WebModule().ContributeTools(context);
+                new FilesModule().ContributeTools(context);
+
+                var names = context.Providers.SelectMany(p => p.ListTools()).Select(t => t.Name).ToList();
+                Assert.Contains("web_fetch", names);
+                Assert.Contains("fs_read", names);
+                Assert.True(context.Capabilities.Web);
+                Assert.Single(context.Capabilities.FileFolders);
+            }
+        }
+
+        [Fact]
+        public void Module_ids_are_unique_and_match_the_documented_set()
+        {
+            var ids = new IChatModule[] { new FilesModule(), new WebModule(), new McpExtensionsModule(), new UserContentModule() }.Select(m => m.Id).ToArray();
+
+            Assert.Equal(new[] { ModuleIds.Files, ModuleIds.Web, ModuleIds.McpExtensions, ModuleIds.UserContent }, ids);
+            Assert.Equal(ids.Length, ids.Distinct().Count());
+        }
+    }
+}

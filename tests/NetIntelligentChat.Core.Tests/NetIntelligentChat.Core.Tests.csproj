@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Nullable>disable</Nullable>
+    <RootNamespace>NetIntelligentChat.Core.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetIntelligentChat.Core\NetIntelligentChat.Core.csproj" />
+    <ProjectReference Include="..\NetIntelligentChat.FakeEngine\NetIntelligentChat.FakeEngine.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- Поддельный ACP-движок кладём рядом с тестами: ChatSession запускает его как «dotnet NetIntelligentChat.FakeEngine.dll». -->
+  <Target Name="CopyFakeEngine" AfterTargets="Build">
+    <ItemGroup>
+      <FakeEngineFile Include="..\NetIntelligentChat.FakeEngine\bin\$(Configuration)\net8.0\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FakeEngineFile)" DestinationFolder="$(OutDir)fake-engine\%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

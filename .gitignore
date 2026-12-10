@@ -1,0 +1,9 @@
+# Visual Studio / dotnet
+bin/
+obj/
+.vs/
+*.user
+*.suo
+packages/
+*.nupkg
+TestResults/

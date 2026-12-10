@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Ядро чата без зависимостей от WPF и от приложения-хозяина: собирается и тестируется где угодно.
+       В приложение (net48 или net8.0-windows) попадает исходниками (build\NetIntelligentChat.props), чтобы у хозяина остался один файл сборки. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>NetIntelligentChat.Core</RootNamespace>
+    <AssemblyName>NetIntelligentChat.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+</Project>

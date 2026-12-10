@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Markup;
+using System.Windows.Media;
+using Microsoft.Win32;
+using NetIntelligentChat.Core.Settings;
+
+namespace NetIntelligentChat.Wpf
+{
+    /// <summary>
+    /// Оформление окон модуля: палитра (светлая и тёмная) и стили элементов из Theme.xaml. Словарь один на весь модуль и подключается
+    /// только к окнам и вкладкам чата, а не к ресурсам приложения: стили клиента Pilot не затрагиваются.
+    /// Цвета лежат в словаре под ключами (Bg, Text, Accent…), стили ссылаются на них через DynamicResource, поэтому смена темы
+    /// применяется ко всем открытым окнам сразу.
+    /// </summary>
+    internal static class ChatTheme
+    {
+        private const string ResourceName = "NetIntelligentChat.Theme.xaml";
+
+        private static readonly object Gate = new object();
+        private static ResourceDictionary _resources;
+        private static string _mode = ThemeModes.Auto;
+
+        /// <summary>Тема сменилась (пользователь выбрал другую или изменилась тема Windows при режиме «авто»).</summary>
+        public static event EventHandler Changed;
+
+        public static bool IsDark { get; private set; }
+
+        public static string Mode => _mode;
+
+        /// <summary>Словарь с палитрой и стилями. Создаётся при первом обращении, в UI-потоке.</summary>
+        public static ResourceDictionary Resources
+        {
+            get
+            {
+                EnsureCreated();
+                return _resources;
+            }
+        }
+
+        /// <summary>Применяет режим: «auto» берёт тему приложений Windows, «light» и «dark» задают её явно.</summary>
+        public static void Apply(string mode)
+        {
+            EnsureCreated();
+            _mode = ThemeModes.Normalize(mode);
+            var dark = _mode == ThemeModes.Dark || (_mode == ThemeModes.Auto && WindowsPrefersDark());
+            lock (Gate)
+            {
+                var changed = dark != IsDark || !_paletteApplied;
+                IsDark = dark;
+                if (changed)
+                    ApplyPalette(dark ? Dark : Light);
+                _paletteApplied = true;
+                if (changed)
+                    Changed?.Invoke(null, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>Режим, который включит кнопка в шапке: светлая и тёмная по очереди относительно того, что видит пользователь.</summary>
+        public static string NextMode() => IsDark ? ThemeModes.Light : ThemeModes.Dark;
+
+        public static Style Style(string key) => (Style)Resources[key];
+
+        /// <summary>Словарь для окон, всплывающих подсказок и меню: у них свои деревья, ресурсы чата туда сами не попадают.</summary>
+        public static void Attach(FrameworkElement element)
+        {
+            if (!element.Resources.MergedDictionaries.Contains(Resources))
+                element.Resources.MergedDictionaries.Add(Resources);
+        }
+
+        private static bool _paletteApplied;
+
+        private static void EnsureCreated()
+        {
+            lock (Gate)
+            {
+                if (_resources != null)
+                    return;
+                var dictionary = new ResourceDictionary();
+                using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName))
+                {
+                    if (stream == null)
+                        throw new InvalidOperationException("В сборке нет ресурса " + ResourceName);
+                    // Стили ссылаются на кисти палитры, поэтому палитру нужно положить до разбора стилей.
+                    var light = Light;
+                    foreach (var pair in light)
+                        dictionary[pair.Key] = Brush(pair.Value);
+                    var styles = (ResourceDictionary)XamlReader.Load(stream);
+                    dictionary.MergedDictionaries.Add(styles);
+                }
+                _resources = dictionary;
+                IsDark = false;
+            }
+        }
+
+        private static void ApplyPalette(Dictionary<string, string> palette)
+        {
+            foreach (var pair in palette)
+                _resources[pair.Key] = Brush(pair.Value);
+        }
+
+        private static SolidColorBrush Brush(string text)
+        {
+            var color = (Color)ColorConverter.ConvertFromString(text);
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
+        }
+
+        /// <summary>Тема приложений Windows: 0 в AppsUseLightTheme значит тёмную. Если параметра нет, считаем тему светлой.</summary>
+        internal static bool WindowsPrefersDark()
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    var value = key?.GetValue("AppsUseLightTheme");
+                    return value is int number && number == 0;
+                }
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException || ex is UnauthorizedAccessException || ex is IOException)
+            {
+                return false;
+            }
+        }
+
+        // ---- палитры ----
+        // Нейтральные серые с одним цветом акцента. Прозрачные «мягкие» варианты (#AARRGGBB) нужны для подложек: предупреждение, ошибка, выбранное.
+
+        private static Dictionary<string, string> Light => new Dictionary<string, string>
+        {
+            ["Bg"] = "#FFFFFF",
+            ["Surface"] = "#F6F7F9",
+            ["Raised"] = "#FFFFFF",
+            ["Bubble"] = "#EEF1F5",
+            ["Hover"] = "#EEF0F3",
+            ["Active"] = "#E3E6EB",
+            ["Border"] = "#E1E4E9",
+            ["BorderStrong"] = "#CBD0D8",
+            ["Text"] = "#16181B",
+            ["Muted"] = "#667085",
+            ["Faint"] = "#98A2B3",
+            ["Accent"] = "#2563EB",
+            ["AccentHover"] = "#1D4FD8",
+            ["AccentText"] = "#FFFFFF",
+            ["AccentSoft"] = "#1F2563EB",
+            ["Danger"] = "#D92D20",
+            ["DangerSoft"] = "#1AD92D20",
+            ["Warn"] = "#B45309",
+            ["WarnSoft"] = "#24F59E0B",
+            ["Success"] = "#15803D",
+            ["SuccessSoft"] = "#1A16A34A",
+            ["CodeBg"] = "#F4F5F7",
+            ["ScrollThumb"] = "#C7CCD4",
+            ["ScrollThumbHover"] = "#A5ACB8",
+        };
+
+        private static Dictionary<string, string> Dark => new Dictionary<string, string>
+        {
+            ["Bg"] = "#0E0F11",
+            ["Surface"] = "#141518",
+            ["Raised"] = "#1A1C20",
+            ["Bubble"] = "#22252A",
+            ["Hover"] = "#22252A",
+            ["Active"] = "#2B2E34",
+            ["Border"] = "#2A2D33",
+            ["BorderStrong"] = "#3A3E46",
+            ["Text"] = "#ECEDEF",
+            ["Muted"] = "#9097A1",
+            ["Faint"] = "#626873",
+            ["Accent"] = "#5B9DFF",
+            ["AccentHover"] = "#7AB0FF",
+            ["AccentText"] = "#07101F",
+            ["AccentSoft"] = "#295B9DFF",
+            ["Danger"] = "#F2666C",
+            ["DangerSoft"] = "#24F2666C",
+            ["Warn"] = "#F0B45A",
+            ["WarnSoft"] = "#29F0B45A",
+            ["Success"] = "#4CC38A",
+            ["SuccessSoft"] = "#244CC38A",
+            ["CodeBg"] = "#121316",
+            ["ScrollThumb"] = "#3A3E46",
+            ["ScrollThumbHover"] = "#565B66",
+        };
+    }
+}

@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+
+// Поддельный ACP-движок. Сценарий выбирает первое слово текста запроса (после возможных инструкций в «[Запрос пользователя]»):
+//   echo     — отвечает «эхо: <текст>» двумя фрагментами и вызовом инструмента;
+//   ask      — просит разрешение (kind=other), отвечает «разрешено: <optionId>» или «отказано»;
+//   askfile  — просит разрешение с kind=edit;
+//   die      — завершается с кодом 3 и сообщением в stderr;
+//   slow     — ждёт отмены и отвечает stopReason=cancelled;
+//   env      — отвечает значением переменной окружения из аргумента командной строки;
+//   mcp      — отвечает описанием MCP-сервера из session/new.
+// Параметры командной строки: --fail-new-session, --no-set-model, --print-env NAME.
+internal static class Program
+{
+    private static readonly object Gate = new object();
+    private static readonly Dictionary<string, TaskCompletionSource<JObject>> Pending = new Dictionary<string, TaskCompletionSource<JObject>>();
+    private static readonly Dictionary<string, TaskCompletionSource<bool>> Cancels = new Dictionary<string, TaskCompletionSource<bool>>();
+    private static long _nextId = 1000;
+    private static JObject _mcpServers;
+    private static string[] _args;
+
+    private static async Task Main(string[] args)
+    {
+        _args = args;
+        var stdout = new System.IO.StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+        Console.SetOut(stdout);
+        var stdin = new System.IO.StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+
+        string line;
+        while ((line = await stdin.ReadLineAsync()) != null)
+        {
+            if (line.Length == 0)
+                continue;
+            var message = JObject.Parse(line);
+            var method = (string)message["method"];
+            var id = message["id"];
+            if (method == null)
+            {
+                lock (Gate)
+                {
+                    var key = id?.ToString();
+                    if (key != null && Pending.TryGetValue(key, out var waiter))
+                    {
+                        Pending.Remove(key);
+                        waiter.TrySetResult(message);
+                    }
+                }
+                continue;
+            }
+            if (id == null)
+            {
+                if (method == "session/cancel")
+                {
+                    lock (Gate)
+                    {
+                        foreach (var cancel in Cancels.Values)
+                            cancel.TrySetResult(true);
+                    }
+                }
+                continue;
+            }
+            _ = Task.Run(() => HandleAsync(method, id, message["params"] as JObject));
+        }
+    }
+
+    private static async Task HandleAsync(string method, JToken id, JObject p)
+    {
+        switch (method)
+        {
+            case "initialize":
+                Reply(id, new JObject
+                {
+                    ["protocolVersion"] = 1,
+                    ["agentInfo"] = new JObject { ["name"] = "fake-engine", ["version"] = "0.0.1" },
+                    ["authMethods"] = new JArray(),
+                });
+                break;
+            case "session/new":
+                if (Array.IndexOf(_args, "--fail-new-session") >= 0)
+                {
+                    Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32000, ["message"] = "auth_required" } });
+                    break;
+                }
+                _mcpServers = new JObject { ["servers"] = p["mcpServers"] };
+                Reply(id, new JObject
+                {
+                    ["sessionId"] = "fake-1",
+                    ["models"] = new JObject
+                    {
+                        ["currentModelId"] = "m1",
+                        ["availableModels"] = new JArray(new JObject { ["modelId"] = "m1", ["name"] = "M1" }, new JObject { ["modelId"] = "m2", ["name"] = "M2" }),
+                    },
+                });
+                break;
+            case "session/set_model":
+                if (Array.IndexOf(_args, "--no-set-model") >= 0)
+                    Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32601, ["message"] = "Method not found" } });
+                else
+                    Reply(id, new JObject());
+                break;
+            case "session/prompt":
+                await PromptAsync(id, p);
+                break;
+            default:
+                Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32601, ["message"] = "Method not found" } });
+                break;
+        }
+    }
+
+    private static async Task PromptAsync(JToken id, JObject p)
+    {
+        var sessionId = (string)p["sessionId"];
+        var text = (string)p["prompt"]?[0]?["text"] ?? "";
+        var marker = "[Запрос пользователя]\n";
+        var at = text.IndexOf(marker, StringComparison.Ordinal);
+        var userText = at >= 0 ? text.Substring(at + marker.Length) : text;
+        var word = userText.Split(' ')[0];
+        var hadInstructions = at >= 0 ? "с инструкциями" : "без инструкций";
+
+        switch (word)
+        {
+            case "echo":
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_thought_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "думаю" } });
+                Update(sessionId, new JObject { ["sessionUpdate"] = "tool_call", ["toolCallId"] = "t1", ["title"] = "pilot: whoami", ["kind"] = "other", ["status"] = "pending" });
+                Update(sessionId, new JObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "t1", ["status"] = "completed" });
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "эхо: " } });
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = userText + " (" + hadInstructions + ")" } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+            case "ask":
+            case "askfile":
+            {
+                var kind = word == "ask" ? "other" : "edit";
+                var response = await RequestAsync("session/request_permission", new JObject
+                {
+                    ["sessionId"] = sessionId,
+                    ["toolCall"] = new JObject { ["toolCallId"] = "t2", ["title"] = "pilot: set attribute", ["kind"] = kind, ["status"] = "pending", ["rawInput"] = new JObject { ["id"] = "x" } },
+                    ["options"] = new JArray(
+                        new JObject { ["optionId"] = "once", ["name"] = "Allow once", ["kind"] = "allow_once" },
+                        new JObject { ["optionId"] = "reject", ["name"] = "Reject", ["kind"] = "reject_once" }),
+                });
+                var outcome = response["result"]?["outcome"];
+                var answer = (string)outcome?["outcome"] == "selected" ? "разрешено: " + (string)outcome["optionId"] : "отказано";
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = answer } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+            }
+            case "die":
+                Console.Error.WriteLine("fatal: provider key missing");
+                Environment.Exit(3);
+                break;
+            case "slow":
+            {
+                var cancel = new TaskCompletionSource<bool>();
+                lock (Gate)
+                    Cancels[sessionId] = cancel;
+                await cancel.Task;
+                Reply(id, new JObject { ["stopReason"] = "cancelled" });
+                break;
+            }
+            case "env":
+            {
+                var name = userText.Split(' ').Length > 1 ? userText.Split(' ')[1] : "";
+                var value = Environment.GetEnvironmentVariable(name);
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = name + "=" + (value ?? "<нет>") } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+            }
+            case "mcp":
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = _mcpServers.ToString(Newtonsoft.Json.Formatting.None) } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+            default:
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "?" } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+        }
+    }
+
+    private static Task<JObject> RequestAsync(string method, JObject parameters)
+    {
+        var id = System.Threading.Interlocked.Increment(ref _nextId).ToString();
+        var waiter = new TaskCompletionSource<JObject>();
+        lock (Gate)
+            Pending[id] = waiter;
+        Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = long.Parse(id), ["method"] = method, ["params"] = parameters });
+        return waiter.Task;
+    }
+
+    private static void Update(string sessionId, JObject update) =>
+        Send(new JObject { ["jsonrpc"] = "2.0", ["method"] = "session/update", ["params"] = new JObject { ["sessionId"] = sessionId, ["update"] = update } });
+
+    private static void Reply(JToken id, JObject result) => Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result });
+
+    private static void Send(JObject message)
+    {
+        lock (Gate)
+            Console.Out.WriteLine(message.ToString(Newtonsoft.Json.Formatting.None));
+    }
+}

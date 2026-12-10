@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Сборка и тесты (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Сборка
+        run: dotnet build NetIntelligentChat.sln -c Release -nologo -warnaserror
+
+      - name: Сборка без внешних движков
+        run: dotnet build src/NetIntelligentChat.Demo/NetIntelligentChat.Demo.csproj -c Release -nologo -warnaserror -p:NicWithExternalEngines=false -p:OutDir=bin/NoEngines/
+
+      - name: Тесты
+        run: dotnet test tests/NetIntelligentChat.Core.Tests -c Release --no-build -nologo --logger "trx;LogFileName=tests.trx"
+
+      - name: Снимки интерфейса
+        shell: pwsh
+        run: |
+          # Окна чата и настроек рисуются в картинки без приложения-хозяина: ошибка разбора стилей или построения окна роняет шаг.
+          & "tests/NetIntelligentChat.UiPreview/bin/Release/net48/NetIntelligentChat.UiPreview.exe" ui-preview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ui-preview
+          path: ui-preview/*.png
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: "**/tests.trx"
+          if-no-files-found: ignore

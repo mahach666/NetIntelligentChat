@@ -1,0 +1,147 @@
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.History;
+
+namespace NetIntelligentChat.Core.Chat
+{
+    /// <summary>
+    /// Прослойка между агентом и окном чата: всё, что видит пользователь, попутно записывается в <see cref="ChatRecord"/> и сохраняется
+    /// в истории (после сообщения пользователя и по окончании хода). Окно получает события без изменений.
+    /// </summary>
+    public sealed class ChatRecorder : IChatSink
+    {
+        private const int MaxThoughtChars = 4000;
+
+        private readonly IChatSink _inner;
+        private readonly IChatHistory _history;
+        private readonly Func<JArray> _agentHistory;
+        private readonly Action<string, object> _log;
+        private readonly object _gate = new object();
+
+        public ChatRecorder(IChatSink inner, ChatRecord record, IChatHistory history, Func<JArray> agentHistory = null, Action<string, object> log = null)
+        {
+            _inner = inner ?? throw new ArgumentNullException(nameof(inner));
+            Record = record ?? throw new ArgumentNullException(nameof(record));
+            _history = history ?? new NullChatHistory();
+            _agentHistory = agentHistory;
+            _log = log;
+        }
+
+        public ChatRecord Record { get; }
+
+        /// <summary>Реплика пользователя: записывается и сохраняется сразу, чтобы чат не пропал, если клиент закроют посреди ответа.</summary>
+        public void UserMessage(string text)
+        {
+            lock (_gate)
+            {
+                Record.Items.Add(new TranscriptItem { Kind = TranscriptKind.User, Text = text });
+                if (string.IsNullOrWhiteSpace(Record.Title))
+                    Record.Title = ChatRecord.TitleFrom(text);
+            }
+            Save();
+        }
+
+        public void StateChanged(ChatState state, string detail) => _inner.StateChanged(state, detail);
+
+        public void AssistantText(string chunk)
+        {
+            Append(TranscriptKind.Assistant, chunk, int.MaxValue);
+            _inner.AssistantText(chunk);
+        }
+
+        public void AssistantThought(string chunk)
+        {
+            Append(TranscriptKind.Thought, chunk, MaxThoughtChars);
+            _inner.AssistantThought(chunk);
+        }
+
+        public void ToolActivity(string id, string title, string status)
+        {
+            lock (_gate)
+            {
+                var item = Record.Items.LastOrDefault(i => i.Kind == TranscriptKind.Tool && i.ToolId == id);
+                if (item == null)
+                {
+                    item = new TranscriptItem { Kind = TranscriptKind.Tool, ToolId = id };
+                    Record.Items.Add(item);
+                }
+                if (!string.IsNullOrWhiteSpace(title))
+                    item.Text = title;
+                item.Status = status;
+            }
+            _inner.ToolActivity(id, title, status);
+        }
+
+        public void TurnFinished(string stopReason)
+        {
+            var notice = ChatTexts.StopNotice(stopReason);
+            if (notice != null)
+                lock (_gate)
+                    Record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Notice, Text = notice });
+            Save();
+            _inner.TurnFinished(stopReason);
+        }
+
+        public void Error(string message)
+        {
+            lock (_gate)
+                Record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Error, Text = message });
+            Save();
+            _inner.Error(message);
+        }
+
+        public void Notice(string message)
+        {
+            lock (_gate)
+                Record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Notice, Text = message });
+            _inner.Notice(message);
+        }
+
+        public Task<string> AskPermissionAsync(AcpPermissionRequest request, CancellationToken cancellation) =>
+            _inner.AskPermissionAsync(request, cancellation);
+
+        /// <summary>Сохраняет чат. Ошибки диска в чат не пробрасываются: история не должна ломать работу.</summary>
+        public void Save()
+        {
+            try
+            {
+                lock (_gate)
+                {
+                    if (!Record.Items.Any(i => i.Kind == TranscriptKind.User))
+                        return;
+                    if (_agentHistory != null)
+                        Record.AgentHistory = _agentHistory();
+                    _history.Save(Record);
+                }
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is Newtonsoft.Json.JsonException)
+            {
+                _log?.Invoke("history-save-failed", ex.Message);
+            }
+        }
+
+        private void Append(TranscriptKind kind, string chunk, int limit)
+        {
+            if (string.IsNullOrEmpty(chunk))
+                return;
+            lock (_gate)
+            {
+                var last = Record.Items.Count > 0 ? Record.Items[Record.Items.Count - 1] : null;
+                if (last == null || last.Kind != kind)
+                {
+                    last = new TranscriptItem { Kind = kind, Text = "" };
+                    Record.Items.Add(last);
+                }
+                var current = last.Text ?? "";
+                if (current.Length < limit)
+                {
+                    var room = limit - current.Length;
+                    last.Text = current + (chunk.Length > room ? chunk.Substring(0, room) : chunk);
+                }
+            }
+        }
+    }
+}
