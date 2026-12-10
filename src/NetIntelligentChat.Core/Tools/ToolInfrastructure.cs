@@ -87,11 +87,13 @@ namespace NetIntelligentChat.Core.Tools
     {
         private readonly IReadOnlyList<IMcpToolProvider> _providers;
         private readonly IReadOnlyCollection<IMcpToolProvider> _owned;
+        private readonly Data.DataSetStore _dataSets;
 
         /// <param name="providers">Поставщики в порядке приоритета.</param>
         /// <param name="owned">Те из них, которыми владеет набор: они готовятся и освобождаются вместе с ним. Pilot-инструменты общие и сюда не входят.</param>
-        public CompositeToolProvider(IReadOnlyList<IMcpToolProvider> providers, IReadOnlyCollection<IMcpToolProvider> owned = null)
+        public CompositeToolProvider(IReadOnlyList<IMcpToolProvider> providers, IReadOnlyCollection<IMcpToolProvider> owned = null, Data.DataSetStore dataSets = null)
         {
+            _dataSets = dataSets;
             _providers = providers ?? throw new ArgumentNullException(nameof(providers));
             _owned = owned ?? new IMcpToolProvider[0];
             foreach (var provider in _providers)
@@ -120,7 +122,11 @@ namespace NetIntelligentChat.Core.Tools
             foreach (var provider in _providers)
             {
                 if (provider.ListTools().Any(t => t.Name == name))
-                    return await provider.CallAsync(name, arguments, cancellation).ConfigureAwait(false);
+                {
+                    // Инструменты хозяина кладут большие выборки в наборы этой беседы через DataSetScope.
+                    using (_dataSets != null ? Data.DataSetScope.Enter(_dataSets) : null)
+                        return await provider.CallAsync(name, arguments, cancellation).ConfigureAwait(false);
+                }
             }
             return McpToolResult.Error("Неизвестный инструмент: " + name);
         }

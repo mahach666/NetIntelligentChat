@@ -38,7 +38,15 @@
 
 ## 5. Модули
 
-`StandardModules()` или по одному: `Module(new FilesModule())`, `Module(new WebModule())`, `Module(new McpExtensionsModule())`, `Module(new UserContentModule())`, `Module(new ExternalEnginesModule())` (последний в сборке с `NIC_ENGINES`, мост кладётся в `bridge\nic-bridge.exe` рядом со сборкой, см. демо-проект). Окно настроек показывает только разделы подключённых модулей.
+`StandardModules()` или по одному: `Module(new FilesModule())`, `Module(new WebModule())`, `Module(new McpExtensionsModule())`, `Module(new UserContentModule())`, `Module(new DataSetsModule())`, `Module(new ExternalEnginesModule())` (последний в сборке с `NIC_ENGINES`, мост кладётся в `bridge\nic-bridge.exe` рядом со сборкой, см. демо-проект). Окно настроек показывает только разделы подключённых модулей.
+
+### Наборы результатов для инструментов хозяина
+
+Модуль `datasets` держит на каждый чат до 12 таблиц (до 20 000 строк в одной, до 100 000 всего). Инструмент хозяина, который находит много строк, не отдаёт их модели целиком, а вызывает `DataSetPublisher.Publish(columns, rows, title)`: в ответе остаются идентификатор набора (`s1`), число строк и первые 25. Дальше модель работает с набором без новых запросов к приложению: `set_view` (страница, сортировка), `set_transform` (фильтр, группировка, объединение, соединение наборов: `where`, `select`, `sort`, `group`, `derive`, `join`, `union`, `except`, `intersect`, `distinct`, `limit`), `set_export` в файл (карточка подтверждения, только в папках с правом записи). Инструмент хозяина принимает набор так же: `DataSetScope.Current.Get("s1")`. Вне чата со встроенным агентом (внешние движки) набора нет, `Publish` возвращает строки прямо в ответе (до 50).
+
+### Группы инструментов хозяина
+
+`ChatProfile.ToolGroups` (`ChatToolGroup(id, подпись, пояснение, включена по умолчанию)`) добавляет флажки на вкладку «Доступ» окна настроек. Фабрика инструментов спрашивает `services.IsToolGroupEnabled("id")` при каждой сборке набора, поэтому переключение действует в следующем сообщении. Так можно по умолчанию выключить рискованное (чаты, задачи, отчёты), не отказываясь от инструментов совсем.
 
 ## 6. Первый запуск и данные
 

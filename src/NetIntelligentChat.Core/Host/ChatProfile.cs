@@ -40,6 +40,35 @@ namespace NetIntelligentChat.Core.Host
 
         /// <summary>Показывать значок темы в шапке. Хозяин с собственной темой отключает.</summary>
         public bool ShowThemeToggle { get; set; } = true;
+
+        /// <summary>
+        /// Группы инструментов приложения, которые пользователь включает и выключает флажками в настройках (вкладка «Доступ»).
+        /// Хозяин сам решает, какие из своих инструментов в какую группу входят: фабрика инструментов спрашивает
+        /// <see cref="ChatSettings.IsToolGroupEnabled"/> по идентификатору группы.
+        /// </summary>
+        public IReadOnlyList<ChatToolGroup> ToolGroups { get; set; } = new ChatToolGroup[0];
+    }
+
+    /// <summary>Группа инструментов приложения с флажком в настройках.</summary>
+    public sealed class ChatToolGroup
+    {
+        public ChatToolGroup(string id, string title, string hint = null, bool enabledByDefault = true)
+        {
+            Id = id ?? throw new ArgumentNullException(nameof(id));
+            Title = title ?? id;
+            Hint = hint;
+            EnabledByDefault = enabledByDefault;
+        }
+
+        public string Id { get; }
+
+        /// <summary>Подпись флажка: коротко, до 80 знаков (длинный текст в флажке не переносится).</summary>
+        public string Title { get; }
+
+        /// <summary>Пояснение под флажком: что входит и чем это чревато.</summary>
+        public string Hint { get; }
+
+        public bool EnabledByDefault { get; }
     }
 
     /// <summary>Тексты окна чата, зависящие от приложения. Значения по умолчанию подходят любому хозяину.</summary>

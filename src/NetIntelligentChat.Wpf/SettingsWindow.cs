@@ -68,6 +68,7 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBox _folders = Multiline(110);
         private readonly TextBox _maxReadKb = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly CheckBox _webEnabled = new CheckBox { Content = "Разрешить агенту читать страницы по сети (инструмент web_fetch)" };
+        private readonly Dictionary<string, CheckBox> _toolGroups = new Dictionary<string, CheckBox>();
         private readonly TextBox _webHosts = Multiline(80);
 
         // ---- вкладка «Расширения» ----
@@ -297,9 +298,27 @@ namespace NetIntelligentChat.Wpf
         private StackPanel BuildAccessPage()
         {
             var page = new StackPanel();
+            var firstSection = true;
+            if (_host.Profile.ToolGroups.Count > 0)
+            {
+                page.Children.Add(Heading("Инструменты: " + _host.Profile.Branding.AccessHostName, first: true));
+                firstSection = false;
+                foreach (var group in _host.Profile.ToolGroups)
+                {
+                    var box = new CheckBox { Content = group.Title, Margin = new Thickness(0, 4, 0, 0) };
+                    box.IsChecked = _settings.IsToolGroupEnabled(_host.Profile, group.Id);
+                    AutomationProperties.SetAutomationId(box, UiIds.SettingsToolGroup(group.Id));
+                    _toolGroups[group.Id] = box;
+                    page.Children.Add(box);
+                    if (!string.IsNullOrWhiteSpace(group.Hint))
+                        page.Children.Add(Hint(group.Hint));
+                }
+            }
+
             if (_host.HasModule(ModuleIds.Files))
             {
-            page.Children.Add(Heading("Файлы", first: true));
+            page.Children.Add(Heading("Файлы", first: firstSection));
+            firstSection = false;
             AutomationProperties.SetAutomationId(_filesEnabled, UiIds.SettingsFilesEnabled);
             page.Children.Add(_filesEnabled);
             AutomationProperties.SetAutomationId(_folders, UiIds.SettingsFolders);
@@ -313,7 +332,7 @@ namespace NetIntelligentChat.Wpf
 
             if (_host.HasModule(ModuleIds.Web))
             {
-            page.Children.Add(Heading("Сеть", first: !_host.HasModule(ModuleIds.Files)));
+            page.Children.Add(Heading("Сеть", first: firstSection));
             AutomationProperties.SetAutomationId(_webEnabled, UiIds.SettingsWebEnabled);
             page.Children.Add(_webEnabled);
             AutomationProperties.SetAutomationId(_webHosts, UiIds.SettingsWebHosts);
@@ -424,7 +443,7 @@ namespace NetIntelligentChat.Wpf
 
         private string SelectedEngine => (string)_engine.SelectedValue ?? EngineIds.BuiltIn;
 
-        private bool HasAccess => _host.HasModule(ModuleIds.Files) || _host.HasModule(ModuleIds.Web);
+        private bool HasAccess => _host.HasModule(ModuleIds.Files) || _host.HasModule(ModuleIds.Web) || _host.Profile.ToolGroups.Count > 0;
         private bool HasExtensions => _host.HasModule(ModuleIds.McpExtensions) || _host.HasModule(ModuleIds.UserContent);
 
         // ---- точки подключения модуля внешних движков ----
@@ -845,6 +864,8 @@ namespace NetIntelligentChat.Wpf
                 AllowedHosts = _webHosts.Text.Trim(),
             };
             result.AllowLocalMcpServers = _allowLocal.IsChecked == true;
+            foreach (var pair in _toolGroups)
+                result.ToolGroups[pair.Key] = pair.Value.IsChecked == true;
 
             CollectExternal(result);
 

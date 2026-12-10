@@ -250,6 +250,18 @@ namespace NetIntelligentChat.Core.Settings
         /// </summary>
         public string AllowedDatabases { get; set; }
 
+        /// <summary>Выбор пользователя по группам инструментов приложения: идентификатор группы и включена ли она. Нет записи: значение по умолчанию группы.</summary>
+        public Dictionary<string, bool> ToolGroups { get; set; } = new Dictionary<string, bool>();
+
+        /// <summary>Включена ли группа инструментов приложения. Группа, которой нет в профиле хозяина, считается включённой.</summary>
+        public bool IsToolGroupEnabled(ChatProfile profile, string id)
+        {
+            if (ToolGroups != null && ToolGroups.TryGetValue(id, out var chosen))
+                return chosen;
+            var group = profile?.ToolGroups?.FirstOrDefault(g => g.Id == id);
+            return group?.EnabledByDefault ?? true;
+        }
+
         public bool IsDatabaseAllowed(string database)
         {
             if (string.IsNullOrWhiteSpace(AllowedDatabases))

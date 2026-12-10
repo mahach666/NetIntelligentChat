@@ -24,6 +24,7 @@ namespace NetIntelligentChat.Core.Host
         public const string McpExtensions = "mcp";
         public const string UserContent = "content";
         public const string ExternalEngines = "engines";
+        public const string DataSets = "datasets";
     }
 
     /// <summary>Модуль, который добавляет инструменты встроенному агенту. Вызывается при создании беседы по снимку настроек.</summary>
@@ -56,6 +57,9 @@ namespace NetIntelligentChat.Core.Host
         public Action<string, object> Log { get; set; }
         public IChatSink Sink { get; set; }
         public Func<HttpClient> Http { get; set; }
+
+        /// <summary>Наборы результатов этой беседы; null, если модуль «Наборы результатов» не подключён.</summary>
+        public Data.DataSetStore DataSets { get; set; }
 
         /// <summary>Клиент без автоматических перенаправлений: сеть и расширения проверяют каждый переход сами.</summary>
         public Func<HttpClient> HttpNoRedirect { get; set; }

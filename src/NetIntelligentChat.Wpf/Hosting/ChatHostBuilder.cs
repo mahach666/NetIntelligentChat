@@ -17,6 +17,9 @@ namespace NetIntelligentChat.Wpf.Hosting
         public Dispatcher Ui { get; set; }
         public ChatPaths Paths { get; set; }
         public ChatProfile Profile { get; set; }
+
+        /// <summary>Включена ли у пользователя группа инструментов (<see cref="ChatProfile.ToolGroups"/>). Читает настройки при каждом вызове.</summary>
+        public Func<string, bool> IsToolGroupEnabled { get; set; }
     }
 
     /// <summary>
@@ -85,6 +88,7 @@ namespace NetIntelligentChat.Wpf.Hosting
         {
             Module(new Core.Modules.UserContentModule());
             Module(new Core.Modules.FilesModule());
+            Module(new Core.Modules.DataSetsModule());
             Module(new Core.Modules.WebModule());
             return Module(new Core.Modules.McpExtensionsModule());
         }

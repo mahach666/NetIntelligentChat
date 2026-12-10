@@ -60,6 +60,7 @@ namespace NetIntelligentChat.Wpf.Hosting
                 Ui = Ui,
                 Paths = Paths,
                 Profile = Profile,
+                IsToolGroupEnabled = id => Settings.IsToolGroupEnabled(Profile, id),
             });
 
             Ui.ShutdownStarted += (s, e) => Dispose();
@@ -242,6 +243,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             capabilities = new PromptCapabilities();
             var providers = new List<IMcpToolProvider> { Tools };
             var owned = new List<IMcpToolProvider>();
+            var dataSets = HasModule(ModuleIds.DataSets) ? new NetIntelligentChat.Core.Data.DataSetStore() : null;
             var context = new ToolModuleContext
             {
                 Settings = settings,
@@ -255,10 +257,11 @@ namespace NetIntelligentChat.Wpf.Hosting
                 Providers = providers,
                 Owned = owned,
                 Capabilities = capabilities,
+                DataSets = dataSets,
             };
             foreach (var module in _modules.OfType<IToolModule>())
                 module.ContributeTools(context);
-            return providers.Count == 1 ? Tools : new CompositeToolProvider(providers, owned);
+            return providers.Count == 1 && dataSets == null ? Tools : new CompositeToolProvider(providers, owned, dataSets);
         }
 
         /// <summary>Список моделей провайдера (GET /models). Результат сохраняется в настройках как кэш для выпадающего списка.</summary>

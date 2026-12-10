@@ -43,7 +43,7 @@ var host = new ChatHostBuilder(new ChatProfile
     .Tools(services => new ToolSet(services.Mode, services.Confirmations, services.Log)
         .Read("get_selection", "Выбранные элементы", schema, (args, ct) => …)
         .Write("set_parameter", "Меняет параметр", schema, args => new ConfirmationRequest { … }, (args, ct) => …))
-    .StandardModules()                               // файлы, сеть, расширения MCP, правила и команды
+    .StandardModules()                               // файлы, сеть, расширения MCP, правила и команды, наборы результатов
     .Build();
 host.OpenChat();
 ```
@@ -58,9 +58,10 @@ host.OpenChat();
 | `web` | Инструмент `web_fetch`, новые узлы подтверждает пользователь | Так же |
 | `mcp` | Расширения: серверы MCP по HTTP и (по разрешению) локальные | Так же |
 | `content` | Правила и команды (`/имя`) из папок пользователя | Так же |
+| `datasets` | Наборы результатов (таблицы s1, s2, …) и инструменты `set_view`, `set_transform`, `set_drop`; с папками из `files` ещё `set_load` и `set_export` (CSV, XLSX, JSON) | Так же |
 | `engines` | Внешние движки OpenCode и Goose по ACP, мост `nic-bridge.exe` | Не подключать, а чтобы код не попал в сборку совсем: `<NicWithExternalEngines>false</NicWithExternalEngines>` до `Import` |
 
-`StandardModules()` подключает `files`, `web`, `mcp` и `content`. Внешние движки подключаются отдельно: `.Module(new ExternalEnginesModule())`. Свой модуль пишется интерфейсами `IToolModule`, `ICommandModule`, `IEngineModule` ([docs/architecture.md](docs/architecture.md)).
+`StandardModules()` подключает `files`, `web`, `mcp`, `content` и `datasets`. Внешние движки подключаются отдельно: `.Module(new ExternalEnginesModule())`. Свой модуль пишется интерфейсами `IToolModule`, `ICommandModule`, `IEngineModule` ([docs/architecture.md](docs/architecture.md)).
 
 ## Сборка и тесты
 

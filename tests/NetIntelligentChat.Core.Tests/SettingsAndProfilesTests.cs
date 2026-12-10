@@ -30,6 +30,32 @@ namespace NetIntelligentChat.Core.Tests
             Assert.False(settings.AskAgentPermissions);
         }
 
+        [Fact]
+        public void Tool_groups_follow_profile_defaults_until_the_user_chooses()
+        {
+            var profile = new ChatProfile
+            {
+                ToolGroups = new[]
+                {
+                    new ChatToolGroup("read", "Чтение"),
+                    new ChatToolGroup("work", "Задачи и чаты", enabledByDefault: false),
+                },
+            };
+            var settings = new ChatSettings();
+
+            Assert.True(settings.IsToolGroupEnabled(profile, "read"));
+            Assert.False(settings.IsToolGroupEnabled(profile, "work"));
+            Assert.True(settings.IsToolGroupEnabled(profile, "unknown"));
+
+            settings.ToolGroups["work"] = true;
+            settings.ToolGroups["read"] = false;
+            var copy = settings.Clone();
+
+            Assert.True(copy.IsToolGroupEnabled(profile, "work"));
+            Assert.False(copy.IsToolGroupEnabled(profile, "read"));
+            Assert.True(new ChatSettings().IsToolGroupEnabled(null, "anything"));
+        }
+
         [Theory]
         [InlineData(null, "any_db", true)]
         [InlineData("", "any_db", true)]
