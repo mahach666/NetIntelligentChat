@@ -51,12 +51,30 @@ namespace NetIntelligentChat.Wpf.Hosting
                 {
                     if (File.Exists(path) && new FileInfo(path).Length > DailyLimitBytes)
                         return;
-                    File.AppendAllText(path, line + Environment.NewLine, Utf8);
+                    using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                    {
+                        var bytes = Utf8.GetBytes(line + Environment.NewLine);
+                        stream.Write(bytes, 0, bytes.Length);
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException)
             {
-                // Журнал не должен ронять клиент.
+                // Журнал не должен ронять клиент, но и пропадать молча ему нельзя: оставляем след о сбое рядом.
+                NoteFailure(ex);
+            }
+        }
+
+        private void NoteFailure(Exception ex)
+        {
+            try
+            {
+                lock (_gate)
+                    File.AppendAllText(Path.Combine(_directory, "log-failures.txt"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + ex.GetType().Name + ": " + ex.Message + Environment.NewLine, Utf8);
+            }
+            catch (Exception inner) when (inner is IOException || inner is UnauthorizedAccessException)
+            {
+                // Если не пишется и это, больше сделать нечего.
             }
         }
     }

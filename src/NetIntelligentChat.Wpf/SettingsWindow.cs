@@ -138,6 +138,7 @@ namespace NetIntelligentChat.Wpf
             foreach (var box in new[] { _allowLocal, _saveHistory })
                 AutomationProperties.SetName(box, ((TextBlock)box.Content).Text); // имя флажка для UIA не зависит от вложенного текстового блока
             AutomationProperties.SetAutomationId(_engine, UiIds.SettingsEngine);
+            AutomationProperties.SetAutomationId(_preset, UiIds.SettingsPreset);
             _engine.SelectionChanged += (s, e) =>
             {
                 if (!_loading)
@@ -175,8 +176,12 @@ namespace NetIntelligentChat.Wpf
             bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             _testResult.Margin = new Thickness(0, 0, 12, 0);
             _testResult.VerticalAlignment = VerticalAlignment.Center;
-            _testResult.MaxHeight = 44;
+            _testResult.MaxHeight = 62;
+            _testResult.TextTrimming = TextTrimming.CharacterEllipsis;
             bottom.Children.Add(_testResult);
+            // Длинный ответ сервера не помещается в строки внизу окна: полный текст показывает подсказка.
+            System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock))
+                .AddValueChanged(_testResult, (s, e) => _testResult.ToolTip = string.IsNullOrEmpty(_testResult.Text) ? null : _testResult.Text);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             Grid.SetColumn(buttons, 1);
             bottom.Children.Add(buttons);
@@ -506,7 +511,7 @@ namespace NetIntelligentChat.Wpf
             if (_loading || !(_preset.SelectedItem is ProviderPreset preset))
                 return;
             _baseUrl.Text = preset.BaseUrl;
-            if (IsPlaceholderName(_providerName.Text))
+            if (IsPlaceholderName(_providerName.Text) || ProviderPreset.All.Any(p => p.Name == _providerName.Text))
                 _providerName.Text = preset.Name;
             _presetNote.Text = preset.Note ?? (preset.NeedsKey ? "" : "Ключ не нужен.");
             _loading = true;

@@ -43,6 +43,7 @@ namespace NetIntelligentChat.Wpf
         public static string CopyAnswer => Prefix + "Copy";
         public static string SettingsTabs => Prefix + "SettingsTabs";
         public static string SettingsProvider => Prefix + "SettingsProvider";
+        public static string SettingsPreset => Prefix + "SettingsPreset";
         public static string SettingsFilesEnabled => Prefix + "SettingsFilesEnabled";
         public static string SettingsFolders => Prefix + "SettingsFolders";
         public static string SettingsWebEnabled => Prefix + "SettingsWebEnabled";

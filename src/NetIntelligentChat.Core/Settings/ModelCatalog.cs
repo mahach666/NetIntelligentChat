@@ -36,7 +36,7 @@ namespace NetIntelligentChat.Core.Settings
         private static readonly string[] NotChatMarkers =
         {
             "embed", "embedding", "whisper", "tts", "dall-e", "image", "imagine", "video", "veo-", "seedance", "transcribe",
-            "moderation", "rerank", "decision", "nano-banana", "bge-", "voyage-",
+            "moderation", "rerank", "decision", "nano-banana", "bge-", "voyage-", "realtime", "-live-",
         };
 
         /// <summary>Оставляет модели, пригодные для беседы. Если после отбора ничего не осталось, возвращает список как есть (имя всегда можно ввести вручную).</summary>

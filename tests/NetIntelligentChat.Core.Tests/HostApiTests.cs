@@ -318,6 +318,8 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Equal(onlyEmbeddings, ModelCatalog.OnlyChatModels(onlyEmbeddings).ToArray());
             Assert.False(ModelCatalog.IsChatModel("whisper-1"));
             Assert.True(ModelCatalog.IsChatModel("gpt-5"));
+            Assert.False(ModelCatalog.IsChatModel("gpt-live-1"));
+            Assert.False(ModelCatalog.IsChatModel("gpt-realtime"));
         }
 
         [Fact]
