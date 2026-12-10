@@ -37,6 +37,7 @@ namespace NetIntelligentChat.UiPreview
                 failures += Run(theme + "-picker", () => Scenarios.Picker(work, theme, output));
                 failures += Run(theme + "-settings-model", () => Scenarios.Settings(work, theme, output, "model"));
             }
+            failures += Run("theme-auto-follows-host", ThemeAutoFollowsHost);
             failures += Run("light-narrow", () => Scenarios.Narrow(work, ThemeModes.Light, output));
             failures += Run("dark-settings-access", () => Scenarios.Settings(work, ThemeModes.Dark, output, "access"));
             failures += Run("light-settings-general", () => Scenarios.Settings(work, ThemeModes.Light, output, "general"));
@@ -44,6 +45,31 @@ namespace NetIntelligentChat.UiPreview
             app.Shutdown();
             Console.WriteLine(failures == 0 ? "UI-PREVIEW OK" : "UI-PREVIEW FAILED: " + failures);
             return failures == 0 ? 0 : 1;
+        }
+
+        /// <summary>Режим «авто» повторяет тему хозяина, а при отсутствии или сбое ответа берёт тему Windows.</summary>
+        private static void ThemeAutoFollowsHost()
+        {
+            var previous = ChatTheme.HostPrefersDark;
+            try
+            {
+                ChatTheme.HostPrefersDark = () => true;
+                ChatTheme.Apply(ThemeModes.Auto);
+                if (!ChatTheme.IsDark) throw new InvalidOperationException("Хозяин сообщил тёмную тему, а чат светлый.");
+                ChatTheme.HostPrefersDark = () => false;
+                ChatTheme.Apply(ThemeModes.Auto);
+                if (ChatTheme.IsDark) throw new InvalidOperationException("Хозяин сообщил светлую тему, а чат тёмный.");
+                ChatTheme.HostPrefersDark = () => throw new InvalidOperationException("хозяин не ответил");
+                ChatTheme.Apply(ThemeModes.Auto);
+                if (ChatTheme.IsDark != ChatTheme.WindowsPrefersDark()) throw new InvalidOperationException("При сбое хозяина чат должен взять тему Windows.");
+                ChatTheme.HostPrefersDark = () => null;
+                ChatTheme.Apply(ThemeModes.Auto);
+                if (ChatTheme.IsDark != ChatTheme.WindowsPrefersDark()) throw new InvalidOperationException("Без ответа хозяина чат должен взять тему Windows.");
+            }
+            finally
+            {
+                ChatTheme.HostPrefersDark = previous;
+            }
         }
 
         private static int Run(string name, Action scenario)

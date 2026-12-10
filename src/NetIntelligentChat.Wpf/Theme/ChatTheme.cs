@@ -24,7 +24,13 @@ namespace NetIntelligentChat.Wpf
         private static ResourceDictionary _resources;
         private static string _mode = ThemeModes.Auto;
 
-        /// <summary>Тема сменилась (пользователь выбрал другую или изменилась тема Windows при режиме «авто»).</summary>
+        /// <summary>
+        /// Тема самого приложения-хозяина для режима «авто»: true тёмная, false светлая, null неизвестна (тогда берётся тема Windows).
+        /// Задаётся хозяином (ChatHostBuilder.HostTheme), например Pilot сообщает свою тему через IPilotDialogService.
+        /// </summary>
+        public static Func<bool?> HostPrefersDark { get; set; }
+
+        /// <summary>Тема сменилась (пользователь выбрал другую или изменилась тема приложения при режиме «авто»).</summary>
         public static event EventHandler Changed;
 
         public static bool IsDark { get; private set; }
@@ -41,12 +47,12 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        /// <summary>Применяет режим: «auto» берёт тему приложений Windows, «light» и «dark» задают её явно.</summary>
+        /// <summary>Применяет режим: «auto» берёт тему приложения-хозяина (а если она неизвестна, тему Windows), «light» и «dark» задают её явно.</summary>
         public static void Apply(string mode)
         {
             EnsureCreated();
             _mode = ThemeModes.Normalize(mode);
-            var dark = _mode == ThemeModes.Dark || (_mode == ThemeModes.Auto && WindowsPrefersDark());
+            var dark = _mode == ThemeModes.Dark || (_mode == ThemeModes.Auto && AutoPrefersDark());
             lock (Gate)
             {
                 var changed = dark != IsDark || !_paletteApplied;
@@ -108,6 +114,22 @@ namespace NetIntelligentChat.Wpf
             var brush = new SolidColorBrush(color);
             brush.Freeze();
             return brush;
+        }
+
+        /// <summary>Тема для режима «авто»: сначала тема хозяина, иначе Windows. Сбой запроса к хозяину не должен ломать окно.</summary>
+        internal static bool AutoPrefersDark()
+        {
+            try
+            {
+                var host = HostPrefersDark?.Invoke();
+                if (host.HasValue)
+                    return host.Value;
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            {
+                // Хозяин не ответил (служба ещё не готова, объект уничтожен): остаётся тема Windows.
+            }
+            return WindowsPrefersDark();
         }
 
         /// <summary>Тема приложений Windows: 0 в AppsUseLightTheme значит тёмную. Если параметра нет, считаем тему светлой.</summary>

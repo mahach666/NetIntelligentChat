@@ -254,6 +254,12 @@ namespace NetIntelligentChat.Wpf
 
             _host.SettingsChanged += OnSettingsChanged;
             ChatTheme.Changed += OnThemeChanged;
+            // Режим «авто» повторяет тему приложения: при показе вкладки сверяемся с ней ещё раз: тема приложения могла смениться, пока вкладка была скрыта.
+            IsVisibleChanged += (s, e) =>
+            {
+                if (e.NewValue is bool visible && visible && _host.Settings.Theme == ThemeModes.Auto)
+                    Post(() => ChatTheme.Apply(_host.Settings.Theme));
+            };
             Loaded += (s, e) => _input.Focus();
             _record = NewRecord();
             ShowWelcome();
@@ -738,7 +744,7 @@ namespace NetIntelligentChat.Wpf
         private void UpdateThemeToggle()
         {
             var mode = _host.Settings.Theme;
-            var name = mode == ThemeModes.Dark ? "тёмная" : mode == ThemeModes.Light ? "светлая" : "как в Windows (" + (ChatTheme.IsDark ? "тёмная" : "светлая") + ")";
+            var name = mode == ThemeModes.Dark ? "тёмная" : mode == ThemeModes.Light ? "светлая" : "как в " + _host.Profile.Branding.ThemeFollowName + " (" + (ChatTheme.IsDark ? "тёмная" : "светлая") + ")";
             _themeToggle.ToolTip = UiKit.Tip("Тема: " + name + ". Нажмите, чтобы переключить на " + (ChatTheme.IsDark ? "светлую" : "тёмную") + ".");
         }
 

@@ -42,6 +42,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             _modules = builder.Modules.ToList();
             Protector = builder.ProtectorValue ?? new DpapiProtector(Profile.ProductId + ".settings.v1");
             UiIds.Prefix = Profile.AutomationPrefix;
+            ChatTheme.HostPrefersDark = builder.HostThemeValue;
 
             Paths = ChatPaths.ForLocalAppData(builder.LocalAppDataValue, Profile.ProductId);
             Paths.EnsureCreated();

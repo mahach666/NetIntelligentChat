@@ -47,6 +47,9 @@ namespace NetIntelligentChat.Core.Host
     {
         public string InputPlaceholder { get; set; } = "Спросите агента…";
 
+        /// <summary>Чью тему повторяет режим «авто» («Как в Windows», «Как в Pilot»). Хозяин, который сообщает свою тему (ChatHostBuilder.HostTheme), задаёт здесь своё имя.</summary>
+        public string ThemeFollowName { get; set; } = "Windows";
+
         public string WelcomeTitle { get; set; } = "Чем помочь?";
 
         public string WelcomeSubtitle { get; set; } = "Агент работает от вашего имени и видит только то, что доступно вам.";

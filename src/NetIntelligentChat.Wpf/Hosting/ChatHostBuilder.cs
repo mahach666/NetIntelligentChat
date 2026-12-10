@@ -42,6 +42,7 @@ namespace NetIntelligentChat.Wpf.Hosting
         internal string LocalAppDataValue { get; private set; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         internal ISecretProtector ProtectorValue { get; private set; }
         internal Func<ChatSettings> DefaultsValue { get; private set; }
+        internal Func<bool?> HostThemeValue { get; private set; }
 
         public ChatHostBuilder(ChatProfile profile, Dispatcher ui)
         {
@@ -106,6 +107,16 @@ namespace NetIntelligentChat.Wpf.Hosting
         public ChatHostBuilder Defaults(Func<ChatSettings> defaults)
         {
             DefaultsValue = defaults;
+            return this;
+        }
+
+        /// <summary>
+        /// Тема приложения для режима «авто» (true тёмная, false светлая, null неизвестна): чат повторяет тему хозяина, а не Windows.
+        /// Вызывается в UI-потоке при показе окон; исключения и null приводят к теме Windows.
+        /// </summary>
+        public ChatHostBuilder HostTheme(Func<bool?> prefersDark)
+        {
+            HostThemeValue = prefersDark;
             return this;
         }
 

@@ -90,7 +90,7 @@ namespace NetIntelligentChat.Wpf
 
         // ---- вкладка «Общее» ----
         private readonly ComboBox _defaultMode = new ComboBox { ItemsSource = new[] { "Только чтение", "Запись с подтверждением" } };
-        private readonly ComboBox _theme = new ComboBox { ItemsSource = new[] { "Как в Windows", "Светлая", "Тёмная" } };
+        private readonly ComboBox _theme = new ComboBox();
         private readonly TextBox _allowedDatabases = new TextBox();
         private readonly TextBox _instructions = Multiline(90);
         private readonly CheckBox _saveHistory = new CheckBox { Content = Wrapped("Сохранять историю чатов на этом компьютере (зашифрованно, в вашем профиле Windows)") };
@@ -110,6 +110,7 @@ namespace NetIntelligentChat.Wpf
             MinHeight = 480;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
+            _theme.ItemsSource = new[] { "Как в " + host.Profile.Branding.ThemeFollowName, "Светлая", "Тёмная" };
             ChatTheme.Apply(host.Settings.Theme);
             ChatTheme.Attach(this);
             FontFamily = UiKit.Font;
