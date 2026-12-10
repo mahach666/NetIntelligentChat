@@ -120,12 +120,12 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public void ToolSet_failure_with_a_message_reaches_the_model_as_an_error_not_a_crash()
+        public async Task ToolSet_failure_with_a_message_reaches_the_model_as_an_error_not_a_crash()
         {
             var tools = new ToolSet(new WriteModeSwitch(WriteMode.ReadOnly), new FakeConfirmations())
                 .Read("fail", "Падает", ToolArgs.Schema(new JObject()), (args, ct) => throw new ToolFailure("нет доступа"));
 
-            var result = tools.CallAsync("fail", null, CancellationToken.None).GetAwaiter().GetResult();
+            var result = await tools.CallAsync("fail", null, CancellationToken.None);
 
             Assert.True(result.IsError);
             Assert.Equal("нет доступа", result.Text);

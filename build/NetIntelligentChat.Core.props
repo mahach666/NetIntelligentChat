@@ -1,0 +1,26 @@
+<Project>
+
+  <!--
+    Только ядро чата (без WPF): для библиотек хозяина на netstandard2.0, которые тестируются без Windows.
+    Окна подключает NetIntelligentChat.props (он включает этот файл).
+    Параметры те же: NicRoot, NicWithExternalEngines.
+  -->
+
+  <PropertyGroup>
+    <NicRoot Condition="'$(NicRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</NicRoot>
+    <NicWithExternalEngines Condition="'$(NicWithExternalEngines)' == ''">true</NicWithExternalEngines>
+    <DefineConstants Condition="'$(NicWithExternalEngines)' == 'true'">$(DefineConstants);NIC_ENGINES</DefineConstants>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(NicRoot)src\NetIntelligentChat.Core\**\*.cs"
+             Exclude="$(NicRoot)src\NetIntelligentChat.Core\obj\**;$(NicRoot)src\NetIntelligentChat.Core\bin\**"
+             LinkBase="NetIntelligentChat\Core" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(NicWithExternalEngines)' != 'true'">
+    <Compile Remove="$(NicRoot)src\NetIntelligentChat.Core\Modules\ExternalEngines\**" />
+  </ItemGroup>
+
+</Project>

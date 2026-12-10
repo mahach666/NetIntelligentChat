@@ -4,6 +4,8 @@
     Подключение чата к приложению-хозяину исходниками: сборка хозяина получает всё, что нужно (ядро, окно, модули), одним файлом.
     Так в общем AppDomain приложения (Pilot, Revit) нет второй сборки с чужими версиями Newtonsoft.Json и нет дополнительных файлов.
 
+    Библиотеке хозяина без WPF (netstandard2.0, тесты на Linux) достаточно ядра: build\NetIntelligentChat.Core.props.
+
     Как подключить (в csproj хозяина, после PropertyGroup с TargetFramework):
       <Import Project="путь\к\NetIntelligentChat\build\NetIntelligentChat.props" />
     Хозяин сам ссылается на Newtonsoft.Json (как удобно: свой пакет или библиотека приложения) и в net48 на сборки WPF
@@ -16,17 +18,9 @@
     через ChatHostBuilder.Module, того в чате нет.
   -->
 
-  <PropertyGroup>
-    <NicRoot Condition="'$(NicRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</NicRoot>
-    <NicWithExternalEngines Condition="'$(NicWithExternalEngines)' == ''">true</NicWithExternalEngines>
-    <DefineConstants Condition="'$(NicWithExternalEngines)' == 'true'">$(DefineConstants);NIC_ENGINES</DefineConstants>
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
-  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)NetIntelligentChat.Core.props" />
 
   <ItemGroup>
-    <Compile Include="$(NicRoot)src\NetIntelligentChat.Core\**\*.cs"
-             Exclude="$(NicRoot)src\NetIntelligentChat.Core\obj\**;$(NicRoot)src\NetIntelligentChat.Core\bin\**"
-             LinkBase="NetIntelligentChat\Core" />
     <Compile Include="$(NicRoot)src\NetIntelligentChat.Wpf\**\*.cs"
              Exclude="$(NicRoot)src\NetIntelligentChat.Wpf\obj\**;$(NicRoot)src\NetIntelligentChat.Wpf\bin\**"
              LinkBase="NetIntelligentChat\Wpf" />
@@ -35,7 +29,6 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(NicWithExternalEngines)' != 'true'">
-    <Compile Remove="$(NicRoot)src\NetIntelligentChat.Core\Modules\ExternalEngines\**" />
     <Compile Remove="$(NicRoot)src\NetIntelligentChat.Wpf\Modules\ExternalEngines\**" />
   </ItemGroup>
 
