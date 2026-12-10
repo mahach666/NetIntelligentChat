@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Mcp;
 using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Tools;
 
 namespace NetIntelligentChat.Wpf.Hosting
 {
@@ -20,6 +21,12 @@ namespace NetIntelligentChat.Wpf.Hosting
 
         /// <summary>Включена ли у пользователя группа инструментов (<see cref="ChatProfile.ToolGroups"/>). Читает настройки при каждом вызове.</summary>
         public Func<string, bool> IsToolGroupEnabled { get; set; }
+
+        /// <summary>
+        /// Папки, которые пользователь разрешил агенту в настройках («Доступ → Файлы»), в виде правил проверки путей. Читает настройки при каждом вызове;
+        /// null, если доступ к файлам выключен или папок нет. Инструменты хозяина, которые читают или пишут файлы на компьютере, обязаны проверять пути через неё.
+        /// </summary>
+        public Func<FolderPolicy> FilePolicy { get; set; }
     }
 
     /// <summary>

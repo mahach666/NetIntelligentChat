@@ -61,6 +61,13 @@ namespace NetIntelligentChat.Wpf.Hosting
                 Paths = Paths,
                 Profile = Profile,
                 IsToolGroupEnabled = id => Settings.IsToolGroupEnabled(Profile, id),
+                FilePolicy = () =>
+                {
+                    if (!Settings.Files.Enabled)
+                        return null;
+                    var policy = new FolderPolicy(Settings.Files.Folders, Paths.Protected);
+                    return policy.HasFolders ? policy : null;
+                },
             });
 
             Ui.ShutdownStarted += (s, e) => Dispose();
