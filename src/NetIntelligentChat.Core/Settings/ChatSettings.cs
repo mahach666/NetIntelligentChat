@@ -44,7 +44,7 @@ namespace NetIntelligentChat.Core.Settings
 
     /// <summary>
     /// Провайдер модели для встроенного агента: адрес OpenAI-совместимого API (chat/completions), ключ, заголовки и кэш списка моделей.
-    /// В настройках их может быть несколько; активный выбирается в шапке чата.
+    /// В настройках их может быть несколько; активный выбирается в окне выбора модели.
     /// </summary>
     public sealed class BuiltInAgentSettings
     {

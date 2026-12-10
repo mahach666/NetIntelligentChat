@@ -60,7 +60,7 @@ namespace NetIntelligentChat.Core.Agent
             // К модели здесь не ходим: ошибки адреса и ключа лучше показать сразу, а ошибки провайдера придут с первым ответом.
             OpenAiChatClient.EndpointOf(_settings.BaseUrl);
             if (_model.Length == 0)
-                throw new AgentException("Не указана модель. Выберите модель в шапке чата или в настройках, например gpt-4.1 или deepseek-chat.");
+                throw new AgentException("Не указана модель. Выберите модель под полем ввода или в настройках, например gpt-4.1 или deepseek-chat.");
 
             // Расширения (внешние серверы MCP) подключаются при старте. Недоступный сервер чат не останавливает: он сообщает о нём заметкой.
             if (_tools is IToolSession session)

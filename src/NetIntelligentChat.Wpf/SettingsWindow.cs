@@ -239,7 +239,7 @@ namespace NetIntelligentChat.Wpf
             _providers.SelectionChanged += (s, e) => OnProviderSelected();
             row.Children.Add(_providers);
             page.Children.Add(row);
-            page.Children.Add(Hint("Выбранный здесь провайдер используется в чате; его можно переключить и в шапке чата."));
+            page.Children.Add(Hint("Выбранный здесь провайдер используется в чате; его можно переключить и в окне выбора модели под полем ввода."));
 
             AutomationProperties.SetAutomationId(_providerName, UiIds.SettingsProviderName);
             _providerName.TextChanged += (s, e) => OnProviderNameChanged();
@@ -300,7 +300,7 @@ namespace NetIntelligentChat.Wpf
             page.Children.Add(Labeled("Папки (по одной в строке: «путь» — только чтение, «путь ; запись» — с правом менять файлы)", _folders));
             AutomationProperties.SetAutomationId(_maxReadKb, UiIds.SettingsMaxReadKb);
             page.Children.Add(Labeled("За одно чтение файла агент получает не больше, КБ", _maxReadKb));
-            page.Children.Add(Hint("Агент видит только перечисленные папки. Изменение файлов нужно разрешить и в списке (запись), и режимом записи в шапке чата; " +
+            page.Children.Add(Hint("Агент видит только перечисленные папки. Изменение файлов нужно разрешить и в списке (запись), и переключателем «Запись» под полем ввода; " +
                                    "каждое изменение подтверждается карточкой. Содержимое прочитанных файлов уходит модели выбранного провайдера: " +
                                    "не открывайте папки с данными, которые нельзя передавать за пределы компании. Папка настроек и истории чата для агента закрыта всегда."));
             }

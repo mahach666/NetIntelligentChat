@@ -20,4 +20,4 @@ dotnet build src/NetIntelligentChat.Demo -c Release -p:NicWithExternalEngines=fa
 
 ## Автоматизация окна
 
-Элементы окна отдают AutomationId с префиксом хозяина (`ChatProfile.AutomationPrefix`, по умолчанию `NetChat`): `…Input`, `…Send`, `…Stop`, `…New`, `…Settings`, `…Mode`, `…Approve`, `…Reject`, `…Sidebar`, `…List`, `…Provider`, `…Model` и другие. Полный перечень в `src/NetIntelligentChat.Wpf/UiIds.cs`, менять их значит ломать автотесты хозяев.
+Элементы окна отдают AutomationId с префиксом хозяина (`ChatProfile.AutomationPrefix`, по умолчанию `NetChat`): `…Input`, `…Send`, `…Stop`, `…New`, `…Settings`, `…ModeRead`, `…ModeWrite`, `…Approve`, `…Reject`, `…Sidebar`, `…List`, `…Model` (окно выбора модели: `…ModelSearch`, `…ModelItem`) и другие. Панель вкладок окна настроек отдаёт содержимое выбранной вкладки в UI Automation (у ContentPresenter шаблона задано имя `PART_SelectedContentHost`). Полный перечень в `src/NetIntelligentChat.Wpf/UiIds.cs`, менять их значит ломать автотесты хозяев.

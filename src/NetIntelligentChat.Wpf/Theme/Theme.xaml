@@ -750,7 +750,8 @@
             <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
               <TabPanel x:Name="HeaderPanel" IsItemsHost="True" Background="Transparent"/>
             </Border>
-            <ContentPresenter Grid.Row="1" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
+            <!-- Имя PART_SelectedContentHost нужно WPF: по нему содержимое выбранной вкладки попадает в дерево UI Automation (автотесты видят поля настроек). -->
+            <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
           </Grid>
         </ControlTemplate>
       </Setter.Value>
