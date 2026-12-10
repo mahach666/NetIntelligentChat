@@ -32,6 +32,33 @@ namespace NetIntelligentChat.Core.Settings
     /// </summary>
     public static class ModelCatalog
     {
+        // Признаки моделей, которые не ведут беседу: векторы, речь, картинки, видео. У многих провайдеров они в том же списке /models.
+        private static readonly string[] NotChatMarkers =
+        {
+            "embed", "embedding", "whisper", "tts", "dall-e", "image", "imagine", "video", "veo-", "seedance", "transcribe",
+            "moderation", "rerank", "decision", "nano-banana", "bge-", "voyage-",
+        };
+
+        /// <summary>Оставляет модели, пригодные для беседы. Если после отбора ничего не осталось, возвращает список как есть (имя всегда можно ввести вручную).</summary>
+        public static List<string> OnlyChatModels(IEnumerable<string> models)
+        {
+            var all = (models ?? Enumerable.Empty<string>()).ToList();
+            var chat = all.Where(IsChatModel).ToList();
+            return chat.Count > 0 ? chat : all;
+        }
+
+        public static bool IsChatModel(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+                return false;
+            foreach (var marker in NotChatMarkers)
+            {
+                if (id.IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return false;
+            }
+            return true;
+        }
+
         public static List<ProviderChoices> Build(ChatSettings settings, string filter)
         {
             var text = (filter ?? "").Trim();

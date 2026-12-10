@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Agent;
 using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Mcp;
@@ -225,6 +228,109 @@ namespace NetIntelligentChat.Core.Tests
 
             Assert.Equal(new[] { ModuleIds.Files, ModuleIds.Web, ModuleIds.McpExtensions, ModuleIds.UserContent }, ids);
             Assert.Equal(ids.Length, ids.Distinct().Count());
+        }
+    }
+
+    /// <summary>Шаблоны провайдеров и то, что чат делает для OpenCode: адрес, заголовок беседы, список моделей.</summary>
+    public class OpenCodeProviderTests
+    {
+        private static BuiltInAgentSettings Provider(string url) => new BuiltInAgentSettings { BaseUrl = url, ApiKey = "k-123456" };
+
+        [Fact]
+        public void Presets_offer_opencode_go_and_zen_with_working_addresses()
+        {
+            var go = ProviderPreset.All.Single(p => p.Name == "OpenCode Go");
+            var zen = ProviderPreset.All.Single(p => p.Name == "OpenCode Zen");
+
+            Assert.Equal("https://opencode.ai/zen/go/v1", go.BaseUrl);
+            Assert.Equal("https://opencode.ai/zen/v1", zen.BaseUrl);
+            Assert.True(go.NeedsKey);
+            Assert.Contains("OpenCode Go", zen.Note);
+        }
+
+        [Theory]
+        [InlineData("https://opencode.ai/zen/go/v1", "x-opencode-session")]
+        [InlineData("https://opencode.ai/zen/v1/", "x-opencode-session")]
+        [InlineData("https://opencode.ai/inference/go/openai/v1", "x-opencode-session")]
+        [InlineData("https://api.opencode.ai/v1", "x-opencode-session")]
+        [InlineData("https://api.openai.com/v1", null)]
+        [InlineData("https://notopencode.ai/v1", null)]
+        [InlineData("http://127.0.0.1:18803/v1", null)]
+        [InlineData("", null)]
+        public void Session_header_is_chosen_by_the_provider_host(string url, string expected)
+        {
+            Assert.Equal(expected, ProviderPreset.SessionHeaderFor(url));
+        }
+
+        [Fact]
+        public async Task Opencode_requests_carry_one_session_id_per_client_and_the_key_in_authorization()
+        {
+            var handler = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ок", "stop")));
+            var client = new OpenAiChatClient(new HttpClient(handler), Provider("https://opencode.ai/zen/go/v1"));
+            var messages = new List<JObject> { new JObject { ["role"] = "user", ["content"] = "привет" } };
+
+            await client.CompleteAsync("glm-5.3", messages, new List<JObject>(), null, null, CancellationToken.None);
+            await client.CompleteAsync("glm-5.3", messages, new List<JObject>(), null, null, CancellationToken.None);
+
+            var first = handler.Requests[0].Headers.GetValues("x-opencode-session").Single();
+            var second = handler.Requests[1].Headers.GetValues("x-opencode-session").Single();
+            Assert.StartsWith("ses_", first);
+            Assert.Equal(first, second);
+            Assert.Equal("Bearer", handler.Requests[0].Headers.Authorization.Scheme);
+            Assert.Equal("https://opencode.ai/zen/go/v1/chat/completions", handler.Requests[0].RequestUri.ToString());
+        }
+
+        [Fact]
+        public async Task Other_providers_get_no_session_header_and_a_user_header_is_not_duplicated()
+        {
+            var plain = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ок", "stop")));
+            await new OpenAiChatClient(new HttpClient(plain), Provider("https://api.openai.com/v1"))
+                .CompleteAsync("m", new List<JObject>(), new List<JObject>(), null, null, CancellationToken.None);
+            Assert.False(plain.Requests[0].Headers.Contains("x-opencode-session"));
+
+            var own = Provider("https://opencode.ai/zen/go/v1");
+            own.Headers.Add(new EnvVarSetting { Name = "x-opencode-session", Value = "мой-идентификатор" });
+            var custom = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ок", "stop")));
+            await new OpenAiChatClient(new HttpClient(custom), own)
+                .CompleteAsync("m", new List<JObject>(), new List<JObject>(), null, null, CancellationToken.None);
+            Assert.Equal(new[] { "мой-идентификатор" }, custom.Requests[0].Headers.GetValues("x-opencode-session").ToArray());
+        }
+
+        [Fact]
+        public async Task Model_list_drops_embeddings_and_media_but_keeps_chat_models()
+        {
+            var json = "{\"data\":[{\"id\":\"glm-5.3\"},{\"id\":\"text-embedding-3-small\"},{\"id\":\"gemini-decision-1\"},{\"id\":\"kimi-k3\"},"
+                + "{\"id\":\"gpt-image-2.5-sunburst\"},{\"id\":\"veo-3.1\"},{\"id\":\"qwen3-embedding-8b\"},{\"id\":\"deepseek-v4.1-flash\"}]}";
+            var handler = new FakeHandler((i, r, b) => FakeHandler.Json(HttpStatusCode.OK, json));
+
+            var models = await new OpenAiChatClient(new HttpClient(handler), Provider("https://opencode.ai/zen/go/v1")).ListModelsAsync(CancellationToken.None);
+
+            Assert.Equal(new[] { "deepseek-v4.1-flash", "glm-5.3", "kimi-k3" }, models.ToArray());
+            Assert.Equal("https://opencode.ai/zen/go/v1/models", handler.Requests[0].RequestUri.ToString());
+            Assert.True(handler.Requests[0].Headers.Contains("x-opencode-session"));
+        }
+
+        [Fact]
+        public void Model_filter_never_empties_the_list()
+        {
+            var onlyEmbeddings = new[] { "text-embedding-3-small", "bge-m3" };
+
+            Assert.Equal(onlyEmbeddings, ModelCatalog.OnlyChatModels(onlyEmbeddings).ToArray());
+            Assert.False(ModelCatalog.IsChatModel("whisper-1"));
+            Assert.True(ModelCatalog.IsChatModel("gpt-5"));
+        }
+
+        [Fact]
+        public async Task Free_limit_error_points_a_go_subscriber_to_the_go_template()
+        {
+            var body = "{\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode; subscribe to OpenCode Go to keep going: https://opencode.ai/go\"}}";
+            var handler = new FakeHandler((i, r, b) => FakeHandler.Json((HttpStatusCode)429, body));
+
+            var ex = await Assert.ThrowsAsync<AgentException>(() => new OpenAiChatClient(new HttpClient(handler), Provider("https://opencode.ai/zen/v1"))
+                .CompleteAsync("deepseek-v4.1-flash-free", new List<JObject>(), new List<JObject>(), null, null, CancellationToken.None));
+
+            Assert.Contains("шаблон «OpenCode Go»", ex.Message);
+            Assert.Contains("Free usage limit reached", ex.Message);
         }
     }
 }

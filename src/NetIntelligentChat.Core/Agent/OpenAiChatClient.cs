@@ -48,6 +48,7 @@ namespace NetIntelligentChat.Core.Agent
 
         private readonly HttpClient _http;
         private readonly BuiltInAgentSettings _settings;
+        private readonly string _sessionId = "ses_" + Guid.NewGuid().ToString("N");
 
         public OpenAiChatClient(HttpClient http, BuiltInAgentSettings settings)
         {
@@ -83,6 +84,11 @@ namespace NetIntelligentChat.Core.Agent
                 if (!string.IsNullOrWhiteSpace(header?.Name) && header.Value != null)
                     request.Headers.TryAddWithoutValidation(header.Name.Trim(), header.Value);
             }
+            // Часть провайдеров (OpenCode) без идентификатора беседы отвечает 400: он один на всё время работы клиента, то есть на одну беседу.
+            // Свой заголовок с тем же именем из настроек важнее.
+            var sessionHeader = ProviderPreset.SessionHeaderFor(_settings.BaseUrl);
+            if (sessionHeader != null && !request.Headers.Contains(sessionHeader))
+                request.Headers.TryAddWithoutValidation(sessionHeader, _sessionId);
         }
 
         /// <summary>
@@ -123,7 +129,7 @@ namespace NetIntelligentChat.Core.Agent
                     var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                     try
                     {
-                        return ParseModels(JToken.Parse(text));
+                        return ModelCatalog.OnlyChatModels(ParseModels(JToken.Parse(text)));
                     }
                     catch (JsonException)
                     {
@@ -401,7 +407,9 @@ namespace NetIntelligentChat.Core.Agent
                     hint = "Проверьте адрес API и имя модели.";
                     break;
                 case 429:
-                    hint = "Превышен лимит запросов или закончился баланс.";
+                    hint = detail != null && detail.IndexOf("opencode.ai/go", StringComparison.OrdinalIgnoreCase) >= 0
+                        ? "Бесплатный лимит OpenCode Zen исчерпан. Для подписки OpenCode Go выберите в настройках шаблон «OpenCode Go»."
+                        : "Превышен лимит запросов или закончился баланс.";
                     break;
                 case 400:
                 case 422:
