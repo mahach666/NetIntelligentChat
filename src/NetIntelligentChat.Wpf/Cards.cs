@@ -29,12 +29,15 @@ namespace NetIntelligentChat.Wpf
         private readonly TaskCompletionSource<int> _result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly string _title;
         private readonly int _approveIndex;
+        private readonly string _subject;
 
         /// <param name="accentKey">Ключ цвета палитры для значка и подложки заголовка (Warn для записи, Accent для вопросов движка).</param>
         /// <param name="approveIndex">Кнопка, которая означает «да»: после выбора в свёрнутой строке рядом с ней галочка. -1: без оценки.</param>
-        public DecisionCard(string title, IEnumerable<string> lines, IReadOnlyList<CardButton> buttons, string accentKey, int approveIndex = -1)
+        /// <param name="subject">Что решалось, коротко («добавить заметку»): после ответа свёрнутая строка читается как «Подтверждено · добавить заметку». Без него в строке заголовок карточки и название нажатой кнопки.</param>
+        public DecisionCard(string title, IEnumerable<string> lines, IReadOnlyList<CardButton> buttons, string accentKey, int approveIndex = -1, string subject = null)
         {
             _title = title;
+            _subject = subject;
             _approveIndex = approveIndex;
             CornerRadius = new CornerRadius(Ui.RadiusPanel);
             BorderThickness = new Thickness(1);
@@ -117,10 +120,14 @@ namespace NetIntelligentChat.Wpf
         {
             if (!_result.TrySetResult(index))
                 return;
-            Collapse(index < 0 ? summary : _title + ": " + summary, index < 0 ? "faint" : index == _approveIndex ? "ok" : "no");
+            var verdict = index < 0 ? "faint" : index == _approveIndex ? "ok" : "no";
+            if (_subject != null)
+                Collapse(verdict == "ok" ? "Подтверждено" : verdict == "no" ? "Отклонено" : "Без ответа (" + summary + ")", _subject, verdict);
+            else
+                Collapse(index < 0 ? summary : _title + ": " + summary, null, verdict);
         }
 
-        private void Collapse(string text, string verdict)
+        private void Collapse(string text, string rest, string verdict)
         {
             BorderThickness = new Thickness(0);
             Padding = new Thickness(0);
@@ -133,7 +140,20 @@ namespace NetIntelligentChat.Wpf
             icon.VerticalAlignment = VerticalAlignment.Center;
             icon.Margin = new Thickness(0, 0, 8, 0);
             row.Children.Add(icon);
-            row.Children.Add(new TextBlock { Text = text, FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, MaxWidth = 680 }.Themed(TextBlock.ForegroundProperty, "Muted"));
+            var line = new TextBlock { FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, MaxWidth = 680 }.Themed(TextBlock.ForegroundProperty, "Muted");
+            if (rest == null)
+            {
+                line.Text = text;
+            }
+            else
+            {
+                // Решение заметнее предмета решения: «Подтверждено» вес и цвет текста, дальше «· добавить заметку» тише.
+                var verdictRun = new System.Windows.Documents.Run(text) { FontWeight = FontWeights.SemiBold };
+                verdictRun.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Text");
+                line.Inlines.Add(verdictRun);
+                line.Inlines.Add(new System.Windows.Documents.Run("  ·  " + rest));
+            }
+            row.Children.Add(line);
             Child = row;
         }
     }

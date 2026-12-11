@@ -48,13 +48,44 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public void Table_rows_are_kept_as_preformatted_text()
+        public void Table_with_header_separator_becomes_a_table_with_alignment()
         {
-            var blocks = MarkdownLite.Parse("| a | b |\n|---|---|\n| 1 | 2 |");
+            var blocks = MarkdownLite.Parse("| Имя | Кол-во | Итог |\n|:---|---:|:---:|\n| `a` | 1 | **да** |\n| b \\| c | 22 |");
+
+            Assert.Single(blocks);
+            var table = blocks[0];
+            Assert.Equal(MdBlockKind.Table, table.Kind);
+            Assert.True(table.HasHeader);
+            Assert.Equal(new[] { "left", "right", "center" }, table.Alignments);
+            Assert.Equal(3, table.Rows.Count);
+            Assert.Equal(new[] { "Имя", "Кол-во", "Итог" }, table.Rows[0]);
+            Assert.Equal(new[] { "`a`", "1", "**да**" }, table.Rows[1]);
+            // Недописанная строка добивается пустой ячейкой, «\|» остаётся символом внутри ячейки.
+            Assert.Equal(new[] { "b | c", "22", "" }, table.Rows[2]);
+            Assert.Contains("|:---|---:|:---:|", table.Text);
+        }
+
+        [Fact]
+        public void Pipe_lines_without_a_header_separator_stay_preformatted_text()
+        {
+            var blocks = MarkdownLite.Parse("| a | b |\n| 1 | 2 |");
 
             Assert.Single(blocks);
             Assert.Equal(MdBlockKind.Preformatted, blocks[0].Kind);
             Assert.Contains("| 1 | 2 |", blocks[0].Text);
+        }
+
+        [Fact]
+        public void Table_that_is_still_streaming_in_does_not_break_parsing()
+        {
+            var header = MarkdownLite.Parse("| a | b |");
+            var separator = MarkdownLite.Parse("| a | b |\n|---|---");
+            var half = MarkdownLite.Parse("| a | b |\n|---|---|\n| 1 |");
+
+            Assert.Equal(MdBlockKind.Preformatted, header[0].Kind);
+            Assert.Equal(MdBlockKind.Table, separator[0].Kind);
+            Assert.Single(separator[0].Rows);
+            Assert.Equal(new[] { "1", "" }, half[0].Rows[1]);
         }
 
         [Fact]

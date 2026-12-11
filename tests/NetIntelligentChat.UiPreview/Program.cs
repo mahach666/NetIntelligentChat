@@ -39,6 +39,8 @@ namespace NetIntelligentChat.UiPreview
                 failures += Run(theme + "-settings-model", () => Scenarios.Settings(work, theme, output, "model"));
             }
             failures += Run("theme-auto-follows-host", ThemeAutoFollowsHost);
+            foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
+                failures += Run(theme + "-answer", () => Scenarios.Answer(work, theme, output));
             failures += Run("light-narrow", () => Scenarios.Narrow(work, ThemeModes.Light, output));
             failures += Run("dark-narrow", () => Scenarios.Narrow(work, ThemeModes.Dark, output));
             failures += Run("light-setup", () => Scenarios.Setup(work, ThemeModes.Light, output));
@@ -108,6 +110,16 @@ namespace NetIntelligentChat.UiPreview
             Capture(view, 1280, 820, Path.Combine(output, theme + "-setup.png"));
         }
 
+        /// <summary>Длинный ответ с заголовком, списками, кодом и таблицей, прокрученный к началу: как выглядит сам текст, а не хвост беседы.</summary>
+        public static void Answer(string work, string theme, string output)
+        {
+            var host = CreateHost(work, theme, configured: true, answer: true);
+            var view = new ChatView(host);
+            view.OpenChat("sample-answer");
+            view.PreviewSetInput("");
+            Capture(view, 1280, 900, Path.Combine(output, theme + "-answer.png"), before: () => view.PreviewScrollTop());
+        }
+
         public static void Narrow(string work, string theme, string output)
         {
             var host = CreateHost(work, theme, configured: true);
@@ -150,7 +162,7 @@ namespace NetIntelligentChat.UiPreview
 
         // ---- данные ----
 
-        private static ChatHost CreateHost(string work, string theme, bool configured)
+        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false)
         {
             var root = Path.Combine(work, Guid.NewGuid().ToString("N"));
             var profile = DemoChat.Profile();
@@ -181,7 +193,7 @@ namespace NetIntelligentChat.UiPreview
             new ChatSettingsStore(paths.SettingsFile, protector).Save(settings);
 
             var host = DemoChat.Create(Dispatcher.CurrentDispatcher, new PreviewSurface(), root, "Склад-2025", protector);
-            host.UsePreviewHistory(new SampleHistory());
+            host.UsePreviewHistory(new SampleHistory(answer));
             return host;
         }
 
@@ -217,7 +229,7 @@ namespace NetIntelligentChat.UiPreview
             }
         }
 
-        private static void Capture(FrameworkElement content, double width, double height, string file, Window existingWindow = null)
+        private static void Capture(FrameworkElement content, double width, double height, string file, Window existingWindow = null, Action before = null)
         {
             Window window = existingWindow;
             if (window == null)
@@ -232,6 +244,13 @@ namespace NetIntelligentChat.UiPreview
             Pump();
             content.UpdateLayout();
             Pump();
+            if (before != null)
+            {
+                before();
+                Pump();
+                content.UpdateLayout();
+                Pump();
+            }
 
             var w = (int)Math.Ceiling(content.ActualWidth);
             var h = (int)Math.Ceiling(content.ActualHeight);
@@ -274,7 +293,7 @@ namespace NetIntelligentChat.UiPreview
         private readonly List<ChatSummary> _items;
         private readonly Dictionary<string, ChatRecord> _records = new Dictionary<string, ChatRecord>();
 
-        public SampleHistory()
+        public SampleHistory(bool includeAnswer = false)
         {
             var now = DateTime.UtcNow;
             _items = new List<ChatSummary>
@@ -287,6 +306,9 @@ namespace NetIntelligentChat.UiPreview
                 Summary("c6", "Очень длинное название чата, которое не помещается в левую колонку и должно обрезаться многоточием", now.AddDays(-30), "deepseek-v3.2"),
             };
             _records["sample-open"] = OpenChat();
+            _records["sample-answer"] = AnswerChat();
+            if (includeAnswer)
+                _items.Insert(0, Summary("sample-answer", "Что у меня на этой неделе и в каком порядке делать", now.AddMinutes(-1), "glm-4.6"));
         }
 
         private static ChatSummary Summary(string id, string title, DateTime updated, string model) =>
@@ -307,6 +329,20 @@ namespace NetIntelligentChat.UiPreview
             });
             record.Items.Add(new TranscriptItem { Kind = TranscriptKind.User, Text = "Добавь заметку про звонок поставщику." });
             record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Error, Text = "Модель не ответила за 120 с. Проверьте подключение и попробуйте ещё раз." });
+            return record;
+        }
+
+        private static ChatRecord AnswerChat()
+        {
+            var record = new ChatRecord { Id = "sample-answer", Title = "Что у меня на этой неделе и в каком порядке делать", EngineId = EngineIds.BuiltIn, Model = "glm-4.6" };
+            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.User, Text = "Что у меня на этой неделе и в каком порядке делать? Дай таблицей и коротко объясни." });
+            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Tool, Text = "demo: list_notes", ToolId = "a1", Status = "completed" });
+            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Tool, Text = "demo: get_time", ToolId = "a2", Status = "completed" });
+            record.Items.Add(new TranscriptItem
+            {
+                Kind = TranscriptKind.Assistant,
+                Text = "## План на неделю\n\nВ заметках **четыре** дела. Порядок по срокам, срочное сверху:\n\n| Дело | Срок | Часов | Статус |\n|:---|:---:|---:|:---|\n| Позвонить поставщику | сегодня | 0.5 | `срочно` |\n| Проверить чертежи листа 12 | пятница | 3 | в работе |\n| Согласовать смету по разделу «Отопление и вентиляция» с главным инженером проекта | следующая неделя | 6 | ждёт ответа |\n| Обновить реестр замечаний | пятница | 1.5 | не начато |\n\nНачните со звонка: от него зависит поставка, а остальное можно двигать.\n\n### Как отметить сделанное\n- Скажите агенту «отметь сделанным» и название дела.\n- Или добавьте новую заметку:\n\n```json\n{ \"tool\": \"add_note\", \"text\": \"Позвонить поставщику\", \"due\": \"2026-12-12\" }\n```\n\n1. Сначала срочное.\n2. Потом то, что блокирует других.\n3. Остальное по сроку; имя инструмента `list_notes` покажет всё ещё раз.",
+            });
             return record;
         }
 

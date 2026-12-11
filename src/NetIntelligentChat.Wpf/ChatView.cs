@@ -146,6 +146,9 @@ namespace NetIntelligentChat.Wpf
             _transcript.HorizontalAlignment = HorizontalAlignment.Stretch;
             _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _transcript };
             AutomationProperties.SetAutomationId(_transcript, UiIds.Transcript);
+            // Колесо над текстом ответа, блоком кода или таблицей: эти элементы листают сами (по горизонтали или никак) и в WPF «съедают» событие,
+            // из-за чего беседа не прокручивалась бы над ними. Передаём колесо беседе; Shift+колесо остаётся внутреннему элементу (горизонтальная прокрутка кода).
+            _scroll.PreviewMouseWheel += OnTranscriptWheel;
             SetRow(_scroll, 1);
             main.Children.Add(_scroll);
 
@@ -1233,7 +1236,7 @@ namespace NetIntelligentChat.Wpf
                     "Ожидает вашего решения до " + DateTime.Now.Add(timeout).ToString("HH:mm:ss") + ".",
                 };
                 var created = new DecisionCard("Агент просит: " + request.Title, lines,
-                    new[] { new CardButton("Подтвердить", UiIds.Approve), new CardButton("Отклонить", UiIds.Reject) }, "Warn", approveIndex: 0);
+                    new[] { new CardButton("Подтвердить", UiIds.Approve), new CardButton("Отклонить", UiIds.Reject) }, "Warn", approveIndex: 0, subject: request.Title);
                 AddCard(created);
                 SetStatus("Ожидается ваше решение.");
                 return created;
@@ -1324,6 +1327,15 @@ namespace NetIntelligentChat.Wpf
             _transcript.Children.Add(_thinking);
         }
 
+        private void OnTranscriptWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (e.Handled || (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                return;
+            var lines = SystemParameters.WheelScrollLines > 0 ? SystemParameters.WheelScrollLines : 3; // -1 в настройке Windows значит «страница за щелчок»: берём обычные 3 строки
+            _scroll.ScrollToVerticalOffset(_scroll.VerticalOffset - e.Delta / 120.0 * lines * 16);
+            e.Handled = true;
+        }
+
         private bool IsAtBottom() => _scroll.ScrollableHeight - _scroll.VerticalOffset < 40;
 
         private void ScrollToEndIfAtBottom()
@@ -1380,6 +1392,9 @@ namespace NetIntelligentChat.Wpf
         internal void PreviewAdd(UIElement element) => Add(element);
 
         internal void PreviewSetInput(string text) => _input.Text = text;
+
+        /// <summary>Прокручивает беседу к началу (для снимка ответа целиком).</summary>
+        internal void PreviewScrollTop() => _scroll.ScrollToHome();
 
         public void Dispose()
         {

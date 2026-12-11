@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
@@ -17,6 +19,8 @@ namespace NetIntelligentChat.Wpf
             {
                 if (block.Kind == MdBlockKind.Preformatted)
                     document.Blocks.Add(CodeBlock(block.Text ?? "", block.Language));
+                else if (block.Kind == MdBlockKind.Table)
+                    document.Blocks.Add(TableBlock(block));
                 else
                     document.Blocks.Add(ToParagraph(block));
             }
@@ -77,6 +81,105 @@ namespace NetIntelligentChat.Wpf
                 Margin = new Thickness(0, 4, 0, 12),
                 Child = panel,
             }.Themed(Border.BackgroundProperty, "CodeBg").Themed(Border.BorderBrushProperty, "Border"));
+        }
+
+        /// <summary>
+        /// Таблица ответа настоящей таблицей: заголовок тише данных, строки разделены тонкими линиями, числа по правому краю, если так указано.
+        /// Широкая таблица прокручивается по горизонтали внутри своей карточки, а не растягивает беседу. Значок копирования (в виде TSV, вставляется в Excel)
+        /// появляется при наведении и при работе с клавиатуры.
+        /// </summary>
+        private static BlockUIContainer TableBlock(MdBlock block)
+        {
+            var columns = block.Rows.Count == 0 ? 0 : block.Rows[0].Length;
+            var grid = new Grid();
+            for (var c = 0; c < columns; c++)
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 340 });
+            for (var r = 0; r < block.Rows.Count; r++)
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                for (var c = 0; c < columns; c++)
+                {
+                    var header = block.HasHeader && r == 0;
+                    var cell = TableCell(block.Rows[r][c], header, c < block.Alignments.Length ? block.Alignments[c] : "left", last: r == block.Rows.Count - 1, reserveCorner: header && c == columns - 1);
+                    Grid.SetRow(cell, r);
+                    Grid.SetColumn(cell, c);
+                    grid.Children.Add(cell);
+                }
+            }
+
+            var scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = grid };
+            var copy = new Button
+            {
+                Content = Icons.Create("copy", 14, "Muted"),
+                Width = 26,
+                Height = 26,
+                Margin = new Thickness(0, 4, 4, 0),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Opacity = 0,
+                ToolTip = UiKit.Tip("Копировать таблицу (вставляется в Excel)"),
+            }.Styled("IconButton");
+            AutomationProperties.SetName(copy, "Копировать таблицу");
+            copy.Click += (s, e) =>
+            {
+                var tsv = string.Join("\n", block.Rows.Select(row => string.Join("\t", row)));
+                if (Clipboard2.TrySetText(tsv))
+                    copy.Content = Icons.Create("check", 14, "Success", 1.8);
+            };
+            var host = new Grid();
+            host.Children.Add(scroll);
+            host.Children.Add(copy);
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(Ui.RadiusControl + 2),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 4, 0, 12),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Child = host,
+            }.Themed(Border.BorderBrushProperty, "Border");
+            card.Background = Brushes.Transparent;
+            card.MouseEnter += (s, e) => copy.Opacity = 1;
+            card.MouseLeave += (s, e) => copy.Opacity = card.IsKeyboardFocusWithin ? 1 : 0;
+            card.IsKeyboardFocusWithinChanged += (s, e) => copy.Opacity = card.IsMouseOver || card.IsKeyboardFocusWithin ? 1 : 0;
+            return new BlockUIContainer(card);
+        }
+
+        private static UIElement TableCell(string text, bool header, string align, bool last, bool reserveCorner)
+        {
+            var block = new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = header ? Ui.Small : Ui.Body,
+                LineHeight = 19,
+                TextAlignment = align == "right" ? TextAlignment.Right : align == "center" ? TextAlignment.Center : TextAlignment.Left,
+            };
+            if (header)
+                block.FontWeight = FontWeights.SemiBold;
+            block.SetResourceReference(TextBlock.ForegroundProperty, header ? "Muted" : "Text");
+            foreach (var inline in MarkdownLite.ParseInlines(text ?? ""))
+            {
+                switch (inline.Kind)
+                {
+                    case MdInlineKind.Bold:
+                        block.Inlines.Add(new Run(inline.Text) { FontWeight = FontWeights.SemiBold });
+                        break;
+                    case MdInlineKind.Code:
+                        block.Inlines.Add(new Run(inline.Text) { FontFamily = UiKit.Mono, FontSize = Ui.Code });
+                        break;
+                    case MdInlineKind.LineBreak:
+                        block.Inlines.Add(new LineBreak());
+                        break;
+                    default:
+                        block.Inlines.Add(new Run(inline.Text));
+                        break;
+                }
+            }
+            // У последнего заголовка справа запас под значок копирования, чтобы он не лёг на текст.
+            var cell = new Border { Padding = new Thickness(12, 8, reserveCorner ? 36 : 12, 8), BorderThickness = new Thickness(0, 0, 0, last ? 0 : 1), Child = block };
+            cell.SetResourceReference(Border.BorderBrushProperty, header ? "BorderStrong" : "Border");
+            if (header)
+                cell.SetResourceReference(Border.BackgroundProperty, "Surface");
+            return cell;
         }
 
         private static Paragraph ToParagraph(MdBlock block)
