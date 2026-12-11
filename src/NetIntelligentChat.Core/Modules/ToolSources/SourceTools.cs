@@ -72,7 +72,7 @@ namespace NetIntelligentChat.Core.Modules
 
             var set = new ToolSet(mode, confirmations, log);
             var result = new SourceTools(id, title, set, callTimeout ?? DefaultCallTimeout, log);
-            source.DescribeTools(new Builder(result, set, log ?? ((e, d) => { })));
+            source.DescribeTools(new Builder(result, set));
             return result;
         }
 
@@ -82,14 +82,11 @@ namespace NetIntelligentChat.Core.Modules
             private readonly ToolSet _set;
             private readonly HashSet<string> _names = new HashSet<string>(StringComparer.Ordinal);
 
-            public Builder(SourceTools owner, ToolSet set, Action<string, object> log)
+            public Builder(SourceTools owner, ToolSet set)
             {
                 _owner = owner;
                 _set = set;
-                Log = (name, data) => log(name, data);
             }
-
-            public Action<string, object> Log { get; }
 
             public IChatToolBuilder Read(string name, string description, JObject schema, Func<JObject, CancellationToken, Task<object>> run)
             {

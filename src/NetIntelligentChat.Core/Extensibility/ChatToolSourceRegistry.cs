@@ -1,37 +1,49 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 
 namespace NetIntelligentChat.Core.Extensibility
 {
     /// <summary>
-    /// Реестр источников инструментов. Модули приложения регистрируются здесь при запуске; чат читает реестр при создании беседы
-    /// и при открытии настроек. Реестр не зависит от порядка загрузки модулей: кто бы ни загрузился первым, регистрация не теряется.
+    /// Реестр источников инструментов, который читает чат при создании беседы и при открытии настроек. Общий реестр (<see cref="Default"/>)
+    /// кроме своих источников видит и те, что опубликовали модули приложения через <see cref="ChatToolSources"/>: кто бы ни загрузился первым,
+    /// регистрация не теряется (см. <see cref="SharedToolSources"/>). Реестры, созданные конструктором, видят только то, что в них добавили
+    /// (для тестов и хозяев с особыми правилами).
     /// </summary>
     public sealed class ChatToolSourceRegistry
     {
-        private static readonly Regex IdPattern = new Regex("^[a-z][a-z0-9-]{1,19}$", RegexOptions.Compiled);
-
         private readonly object _gate = new object();
         private readonly List<IChatToolSource> _sources = new List<IChatToolSource>();
+        private readonly bool _includeShared;
 
-        /// <summary>Общий реестр процесса. Его читает чат, в него регистрируются модули.</summary>
-        public static ChatToolSourceRegistry Default { get; } = new ChatToolSourceRegistry();
+        /// <param name="includeShared">Видеть и источники, опубликованные модулями приложения (<see cref="SharedToolSources"/>).</param>
+        public ChatToolSourceRegistry(bool includeShared = false)
+        {
+            _includeShared = includeShared;
+        }
+
+        /// <summary>Общий реестр процесса: его читает чат, а модули приложения публикуют источники через <see cref="ChatToolSources"/>.</summary>
+        public static ChatToolSourceRegistry Default { get; } = new ChatToolSourceRegistry(includeShared: true);
 
         /// <summary>Набор источников изменился (регистрация, замена, снятие). Вызывается из потока регистрации.</summary>
         public event EventHandler Changed;
 
         /// <summary>Допустимый ли идентификатор источника (<see cref="IChatToolSource.Id"/>).</summary>
-        public static bool IsValidId(string id) => id != null && IdPattern.IsMatch(id);
+        public static bool IsValidId(string id) => SharedToolSources.IsValidId(id);
 
-        /// <summary>Текущие источники в порядке регистрации.</summary>
+        /// <summary>Текущие источники: сначала добавленные в этот реестр (в порядке регистрации), затем опубликованные модулями (по идентификатору).</summary>
         public IReadOnlyList<IChatToolSource> Sources
         {
             get
             {
+                List<IChatToolSource> own;
                 lock (_gate)
-                    return _sources.ToList();
+                    own = _sources.ToList();
+                if (!_includeShared)
+                    return own;
+                var ids = new HashSet<string>(own.Select(s => s.Id), StringComparer.Ordinal);
+                own.AddRange(SharedToolSources.Discover().Where(s => ids.Add(s.Id)));
+                return own;
             }
         }
 
@@ -71,15 +83,5 @@ namespace NetIntelligentChat.Core.Extensibility
                 Changed?.Invoke(this, EventArgs.Empty);
             return removed;
         }
-    }
-
-    /// <summary>Короткий путь для модулей: <c>ChatToolSources.Register(new MyTools());</c> в общий реестр процесса.</summary>
-    public static class ChatToolSources
-    {
-        /// <inheritdoc cref="ChatToolSourceRegistry.Register"/>
-        public static void Register(IChatToolSource source) => ChatToolSourceRegistry.Default.Register(source);
-
-        /// <inheritdoc cref="ChatToolSourceRegistry.Unregister"/>
-        public static bool Unregister(string id) => ChatToolSourceRegistry.Default.Unregister(id);
     }
 }
