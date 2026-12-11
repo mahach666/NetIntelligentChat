@@ -11,6 +11,7 @@ using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.Extensions;
 using NetIntelligentChat.Core.History;
 using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Mcp;
 using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Core.Tools;
@@ -27,6 +28,7 @@ namespace NetIntelligentChat.Wpf.Hosting
         private readonly IChatSurface _surface;
         private readonly List<IChatModule> _modules;
         private readonly object _gate = new object();
+        private readonly Func<string> _hostLanguage;
         private HttpClient _http;
         private HttpClient _httpNoRedirect;
         private IChatHistory _history;
@@ -43,6 +45,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             Protector = builder.ProtectorValue ?? new DpapiProtector(Profile.ProductId + ".settings.v1");
             UiIds.Prefix = Profile.AutomationPrefix;
             ChatTheme.HostPrefersDark = builder.HostThemeValue;
+            _hostLanguage = builder.HostLanguageValue;
 
             Paths = ChatPaths.ForLocalAppData(builder.LocalAppDataValue, Profile.ProductId);
             Paths.EnsureCreated();
@@ -50,6 +53,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             Log = new FileLog(Paths.Logs, Redactor);
             Store = new ChatSettingsStore(Paths.SettingsFile, Protector, builder.DefaultsValue);
             Settings = Store.Load();
+            ApplyLanguage();
 
             Mode = new WriteModeSwitch(Settings.DefaultWriteMode);
             Tools = builder.ToolsFactory(new ChatHostServices
@@ -99,6 +103,33 @@ namespace NetIntelligentChat.Wpf.Hosting
         public string Title => Profile.Title;
 
         public event EventHandler SettingsChanged;
+
+        /// <summary>Выбор усилия рассуждения изменился без смены остальных настроек (кнопкой в окне чата или потому, что провайдер его отклонил).</summary>
+        public event EventHandler EffortChanged;
+
+        /// <summary>Пункт «Без подтверждений» разрешён и хозяином, и пользователем.</summary>
+        public bool UnattendedWritesAvailable => Profile.OfferUnattendedWrites && Settings.AllowUnattendedWrites;
+
+        /// <summary>
+        /// Выбирает язык интерфейса: явный выбор пользователя, иначе язык хозяина (клиент Pilot), иначе язык Windows. Вызывать в UI-потоке:
+        /// язык хозяина и Windows читаются из потока интерфейса.
+        /// </summary>
+        public void ApplyLanguage()
+        {
+            string host = null;
+            try
+            {
+                host = _hostLanguage?.Invoke();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is NullReferenceException || ex is TypeLoadException || ex is IOException)
+            {
+                Log?.Write("host-language-failed", new { ex.Message });
+            }
+            var system = Loc.SystemLanguage();
+            var code = LanguageCodes.Resolve(Settings.Language, host, system);
+            Loc.Use(code);
+            Log?.Write("language", new { setting = Settings.Language, host, system, used = code });
+        }
 
         /// <summary>Подключён ли модуль с таким идентификатором (<see cref="ModuleIds"/>). От этого зависят разделы окна настроек.</summary>
         public bool HasModule(string id) => _modules.Any(m => m.Id == id);
@@ -221,12 +252,17 @@ namespace NetIntelligentChat.Wpf.Hosting
             {
                 var tools = BuildBuiltInTools(settings, sink, out var capabilities);
                 var prompt = ChatPrompts.System(Profile, settings.ExtraInstructions, capabilities);
-                return new BuiltInAgentConnection(Http(), settings.BuiltIn, settings.ModelId, prompt, tools, sink, Log.Write, Profile.ToolServerName);
+                var providerId = settings.BuiltIn.Id;
+                var model = settings.ModelId;
+                return new BuiltInAgentConnection(Http(), settings.BuiltIn, model, prompt, tools, sink, Log.Write, Profile.ToolServerName,
+                    effort: () => Settings.GetEffort(providerId, model),
+                    autoApprove: () => Mode.AutoApprove,
+                    effortDropped: () => SetEffort(providerId, model, ""));
             }
 
             var engine = _modules.OfType<IEngineModule>().FirstOrDefault(m => m.Handles(settings.EngineId));
             if (engine == null)
-                throw new EngineConfigurationException("Движок «" + EngineIds.DisplayName(settings.EngineId) + "» недоступен: в этой сборке чата нет модуля внешних движков. Выберите встроенный агент в настройках.");
+                throw new EngineConfigurationException(Loc.F("Движок «{0}» недоступен: в этой сборке чата нет модуля внешних движков. Выберите встроенный агент в настройках.", EngineIds.DisplayName(settings.EngineId)));
             return engine.CreateConnection(new EngineModuleContext
             {
                 Profile = Profile,
@@ -317,6 +353,24 @@ namespace NetIntelligentChat.Wpf.Hosting
             ChatTheme.Apply(updated.Theme);
         }
 
+        /// <summary>
+        /// Запоминает усилие рассуждения для модели. Чат не перезапускается и беседа не прерывается: следующий запрос уйдёт с новым значением.
+        /// Можно вызывать из любого потока.
+        /// </summary>
+        public void SetEffort(string providerId, string model, string effort)
+        {
+            ChatSettings updated;
+            lock (_gate)
+            {
+                updated = Settings.Clone();
+                updated.SetEffort(providerId, model, effort);
+                Store.Save(updated);
+                Settings = updated;
+            }
+            Log.Write("effort", new { model, effort = ReasoningEffort.Normalize(effort) });
+            EffortChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         public void ApplySettings(ChatSettings settings)
         {
             Store.Save(settings);
@@ -333,6 +387,9 @@ namespace NetIntelligentChat.Wpf.Hosting
                     _history = null;
             }
             Log.Write("settings-saved", new { engine = settings.EngineId, model = settings.ModelId, allowed = settings.AllowedDatabases });
+            if (!UnattendedWritesAvailable && Mode.Level == AccessLevel.Auto)
+                Mode.Set(AccessLevel.Ask); // разрешение сняли: запись без карточек сразу выключается
+            ApplyLanguage();
             SettingsChanged?.Invoke(this, EventArgs.Empty);
         }
 

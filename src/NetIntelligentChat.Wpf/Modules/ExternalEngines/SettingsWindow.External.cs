@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
@@ -15,7 +16,7 @@ namespace NetIntelligentChat.Wpf
     /// </summary>
     internal sealed partial class SettingsWindow
     {
-        private readonly TabItem _externalTab = new TabItem { Header = "Внешний движок" };
+        private readonly TabItem _externalTab = new TabItem { Header = Loc.T("Внешний движок") };
 
         private readonly StackPanel _openCodePanel = new StackPanel();
         private readonly TextBox _path = new TextBox();
@@ -27,7 +28,7 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBlock _externalModelHint = Note();
         private readonly CheckBox _askAgent = new CheckBox
         {
-            Content = Wrapped("Двойное подтверждение: спрашивать разрешение у движка перед каждым вызовом"),
+            Content = Wrapped(Loc.T("Двойное подтверждение: спрашивать разрешение у движка перед каждым вызовом")),
             Margin = new Thickness(0, 6, 0, 0),
         };
 
@@ -37,9 +38,9 @@ namespace NetIntelligentChat.Wpf
         {
             if (!ExternalEnabled)
                 return;
-            engines.Add(new KeyValuePair<string, string>(EngineIds.OpenCode, "OpenCode (внешняя программа)"));
-            engines.Add(new KeyValuePair<string, string>(EngineIds.Goose, "Goose (внешняя программа)"));
-            engines.Add(new KeyValuePair<string, string>(EngineIds.Custom, "Другой ACP-движок (внешняя программа)"));
+            engines.Add(new KeyValuePair<string, string>(EngineIds.OpenCode, Loc.T("OpenCode (внешняя программа)")));
+            engines.Add(new KeyValuePair<string, string>(EngineIds.Goose, Loc.T("Goose (внешняя программа)")));
+            engines.Add(new KeyValuePair<string, string>(EngineIds.Custom, Loc.T("Другой ACP-движок (внешняя программа)")));
         }
 
         partial void AddExternalTab()
@@ -65,13 +66,13 @@ namespace NetIntelligentChat.Wpf
             _openCodePanel.Visibility = engineId == EngineIds.OpenCode ? Visibility.Visible : Visibility.Collapsed;
             if (engineId == EngineIds.OpenCode)
             {
-                _externalModelLabel.Text = "Модель в виде провайдер/модель";
-                _externalModelHint.Text = "Пусто: модель по умолчанию из конфигурации OpenCode.";
+                _externalModelLabel.Text = Loc.T("Модель в виде провайдер/модель");
+                _externalModelHint.Text = Loc.T("Пусто: модель по умолчанию из конфигурации OpenCode.");
             }
             else
             {
-                _externalModelLabel.Text = "Модель (идентификатор движка; пусто: по умолчанию)";
-                _externalModelHint.Text = "Для Goose: идентификатор модели провайдера. Для другого движка: как его сообщает ACP.";
+                _externalModelLabel.Text = Loc.T("Модель (идентификатор движка; пусто: по умолчанию)");
+                _externalModelHint.Text = Loc.T("Для Goose: идентификатор модели провайдера. Для другого движка: как его сообщает ACP.");
             }
         }
 
@@ -110,23 +111,23 @@ namespace NetIntelligentChat.Wpf
             }
             catch (Newtonsoft.Json.JsonException ex)
             {
-                problem = "Наложение конфигурации OpenCode — некорректный JSON: " + ex.Message;
+                problem = Loc.F("Наложение конфигурации OpenCode — некорректный JSON: {0}", ex.Message);
             }
         }
 
         private StackPanel BuildExternalPage()
         {
             var page = new StackPanel();
-            page.Children.Add(Heading("Внешний движок", first: true));
+            page.Children.Add(Heading(Loc.T("Внешний движок"), first: true));
 
             var pathRow = new DockPanel();
-            var browse = new Button { Content = "Обзор…", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
+            var browse = new Button { Content = Loc.T("Обзор…"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
             DockPanel.SetDock(browse, Dock.Right);
             browse.Click += (s, e) => BrowseForExecutable();
             pathRow.Children.Add(browse);
             pathRow.Children.Add(_path);
-            page.Children.Add(Labeled("Путь к программе (пусто: искать в PATH и привычных папках)", pathRow));
-            page.Children.Add(Labeled("Дополнительные аргументы (для «другого движка» — вся команда после пути, например acp)", _args));
+            page.Children.Add(Labeled(Loc.T("Путь к программе (пусто: искать в PATH и привычных папках)"), pathRow));
+            page.Children.Add(Labeled(Loc.T("Дополнительные аргументы (для «другого движка» — вся команда после пути, например acp)"), _args));
 
             var modelPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
             AutomationProperties.SetAutomationId(_externalModel, UiIds.SettingsModel);
@@ -135,20 +136,19 @@ namespace NetIntelligentChat.Wpf
             modelPanel.Children.Add(_externalModelHint);
             page.Children.Add(modelPanel);
 
-            page.Children.Add(Labeled("Переменные окружения для движка (по одной в строке: ИМЯ=значение; ключи шифруются)", _env));
+            page.Children.Add(Labeled(Loc.T("Переменные окружения для движка (по одной в строке: ИМЯ=значение; ключи шифруются)"), _env));
             page.Children.Add(_askAgent);
-            page.Children.Add(Hint("Спрашивает сам движок, помимо карточки подтверждения в окне чата. Запись подтверждается карточкой в любом случае."));
+            page.Children.Add(Hint(Loc.T("Спрашивает сам движок, помимо карточки подтверждения в окне чата. Запись подтверждается карточкой в любом случае.")));
 
-            _openCodePanel.Children.Add(Labeled("Наложение на конфигурацию OpenCode (JSON, для своих провайдеров и адресов шлюза)", _overrideJson));
+            _openCodePanel.Children.Add(Labeled(Loc.T("Наложение на конфигурацию OpenCode (JSON, для своих провайдеров и адресов шлюза)"), _overrideJson));
             page.Children.Add(_openCodePanel);
-            page.Children.Add(Hint("Внешний движок запускается как дочерний процесс приложения. Он изолирован: свой каталог конфигурации и данных, оболочка и файлы запрещены, " +
-                                   "доступны только инструменты приложения. Файлы, сеть и расширения MCP относятся к встроенному агенту."));
+            page.Children.Add(Hint(Loc.T("Внешний движок запускается как дочерний процесс приложения. Он изолирован: свой каталог конфигурации и данных, оболочка и файлы запрещены, доступны только инструменты приложения. Файлы, сеть и расширения MCP относятся к встроенному агенту.")));
             return page;
         }
 
         private void BrowseForExecutable()
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Программа движка", Filter = "Программы (*.exe;*.cmd)|*.exe;*.cmd|Все файлы|*.*", CheckFileExists = true };
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = Loc.T("Программа движка"), Filter = Loc.T("Программы (*.exe;*.cmd)|*.exe;*.cmd|Все файлы|*.*"), CheckFileExists = true };
             if (dialog.ShowDialog(this) == true)
                 _path.Text = dialog.FileName;
         }

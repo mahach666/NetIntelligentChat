@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Settings
 {
@@ -11,7 +12,7 @@ namespace NetIntelligentChat.Core.Settings
             Name = name;
             BaseUrl = baseUrl;
             NeedsKey = needsKey;
-            Note = note;
+            _note = note;
             SessionHeader = sessionHeader;
             SessionHeaderHost = sessionHeaderHost;
         }
@@ -19,7 +20,10 @@ namespace NetIntelligentChat.Core.Settings
         public string Name { get; }
         public string BaseUrl { get; }
         public bool NeedsKey { get; }
-        public string Note { get; }
+        private readonly string _note;
+
+        /// <summary>Пояснение к шаблону на языке интерфейса.</summary>
+        public string Note => _note == null ? null : Loc.T(_note);
 
         /// <summary>Заголовок с идентификатором беседы, которого провайдер требует в каждом запросе (у OpenCode x-opencode-session). Чат подставляет его сам.</summary>
         public string SessionHeader { get; }

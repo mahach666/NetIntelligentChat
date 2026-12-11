@@ -1,3 +1,5 @@
+using NetIntelligentChat.Core.Localization;
+
 namespace NetIntelligentChat.Core.Chat
 {
     /// <summary>Тексты, которые чат показывает пользователю по событиям агента. В Core, чтобы окно и история показывали одно и то же.</summary>
@@ -8,9 +10,9 @@ namespace NetIntelligentChat.Core.Chat
         {
             switch (stopReason)
             {
-                case "cancelled": return "Ответ остановлен.";
-                case "max_tokens": return "Ответ оборван: модель достигла предела длины.";
-                case "refusal": return "Модель отказалась отвечать на этот запрос.";
+                case "cancelled": return Loc.T("Ответ остановлен.");
+                case "max_tokens": return Loc.T("Ответ оборван: модель достигла предела длины.");
+                case "refusal": return Loc.T("Модель отказалась отвечать на этот запрос.");
                 default: return null;
             }
         }
@@ -19,11 +21,11 @@ namespace NetIntelligentChat.Core.Chat
         {
             switch (status)
             {
-                case "completed": return "готово";
-                case "failed": return "ошибка";
-                case "declined": return "отклонено";
-                case "pending": return "ожидает";
-                default: return "выполняется…";
+                case "completed": return Loc.T("готово");
+                case "failed": return Loc.T("ошибка");
+                case "declined": return Loc.T("отклонено");
+                case "pending": return Loc.T("ожидает");
+                default: return Loc.T("выполняется…");
             }
         }
     }

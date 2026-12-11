@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
@@ -49,7 +50,7 @@ namespace NetIntelligentChat.Wpf
 
             var copy = new Button
             {
-                Content = UiKit.IconWithText("copy", "Копировать", 13, Ui.Caption + 0.5),
+                Content = UiKit.IconWithText("copy", Loc.T("Копировать"), 13, Ui.Caption + 0.5),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(0, 2, 4, 2),
                 Padding = new Thickness(7, 2, 8, 2),
@@ -57,7 +58,7 @@ namespace NetIntelligentChat.Wpf
             copy.Click += (s, e) =>
             {
                 if (Clipboard2.TrySetText(text))
-                    copy.Content = UiKit.IconWithText("check", "Скопировано", 13, Ui.Caption + 0.5, "Success");
+                    copy.Content = UiKit.IconWithText("check", Loc.T("Скопировано"), 13, Ui.Caption + 0.5, "Success");
             };
 
             var label = new TextBlock { Text = language ?? "", FontFamily = UiKit.Mono, FontSize = Ui.Caption, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) }
@@ -117,9 +118,9 @@ namespace NetIntelligentChat.Wpf
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
                 Opacity = 0,
-                ToolTip = UiKit.Tip("Копировать таблицу (вставляется в Excel)"),
+                ToolTip = UiKit.Tip(Loc.T("Копировать таблицу (вставляется в Excel)")),
             }.Styled("IconButton");
-            AutomationProperties.SetName(copy, "Копировать таблицу");
+            AutomationProperties.SetName(copy, Loc.T("Копировать таблицу"));
             copy.Click += (s, e) =>
             {
                 var tsv = string.Join("\n", block.Rows.Select(row => string.Join("\t", row)));

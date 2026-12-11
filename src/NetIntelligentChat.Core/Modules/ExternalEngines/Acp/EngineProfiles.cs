@@ -9,6 +9,7 @@ using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Acp
 {
@@ -54,9 +55,9 @@ namespace NetIntelligentChat.Core.Acp
                 case EngineIds.Custom:
                     return CustomProfile.Build(context, executable);
                 case EngineIds.BuiltIn:
-                    throw new EngineConfigurationException("Встроенный агент работает внутри клиента и не запускается как внешний процесс.");
+                    throw new EngineConfigurationException(Loc.T("Встроенный агент работает внутри клиента и не запускается как внешний процесс."));
                 default:
-                    throw new EngineConfigurationException("Неизвестный движок в настройках: " + settings.EngineId);
+                    throw new EngineConfigurationException(Loc.F("Неизвестный движок в настройках: {0}", settings.EngineId));
             }
         }
 
@@ -67,8 +68,8 @@ namespace NetIntelligentChat.Core.Acp
             if (path != null)
                 return path;
             throw new EngineConfigurationException(string.IsNullOrWhiteSpace(configured)
-                ? name + " не найден в PATH и привычных папках установки. Установите движок и укажите путь к нему в настройках чата."
-                : name + ": файл не найден по пути из настроек: " + configured);
+                ? Loc.F("{0} не найден в PATH и привычных папках установки. Установите движок и укажите путь к нему в настройках чата.", name)
+                : Loc.F("{0}: файл не найден по пути из настроек: {1}", name, configured));
         }
 
         /// <summary>Переменные пользователя из настроек и список значений-секретов для журнала.</summary>
@@ -226,7 +227,7 @@ namespace NetIntelligentChat.Core.Acp
                 }
                 catch (JsonException ex)
                 {
-                    throw new EngineConfigurationException("Наложение конфигурации OpenCode: некорректный JSON (" + ex.Message + ")");
+                    throw new EngineConfigurationException(Loc.F("Наложение конфигурации OpenCode: некорректный JSON ({0})", ex.Message));
                 }
                 config.Merge(overlay, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Replace, MergeNullValueHandling = MergeNullValueHandling.Merge });
             }
@@ -377,8 +378,8 @@ namespace NetIntelligentChat.Core.Acp
             var settings = context.Settings;
             if (executable == null)
                 throw new EngineConfigurationException(string.IsNullOrWhiteSpace(settings.ExecutablePath)
-                    ? "Для режима «Свой движок» укажите в настройках путь к исполняемому файлу ACP-движка."
-                    : "Свой движок: файл не найден по пути из настроек: " + settings.ExecutablePath);
+                    ? Loc.T("Для режима «Свой движок» укажите в настройках путь к исполняемому файлу ACP-движка.")
+                    : Loc.F("Свой движок: файл не найден по пути из настроек: {0}", settings.ExecutablePath));
 
             var environment = new Dictionary<string, string>();
             var secrets = new List<string>();

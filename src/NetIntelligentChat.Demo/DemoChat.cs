@@ -19,7 +19,40 @@ namespace NetIntelligentChat.Demo
     /// </summary>
     internal static class DemoChat
     {
-        public static ChatProfile Profile() => new ChatProfile
+        /// <summary>Английские тексты образца: чат показывает их, когда язык интерфейса английский. Свой хозяин делает то же через Loc.Register.</summary>
+        private static readonly System.Collections.Generic.Dictionary<string, string> English = new System.Collections.Generic.Dictionary<string, string>
+        {
+            ["Спросите агента о заметках или времени…"] = "Ask the agent about notes or the time…",
+            ["Это пробное приложение: у агента три учебных инструмента, чтобы посмотреть, как выглядит и работает чат."] = "This is a demo application: the agent has three sample tools so you can see how the chat looks and works.",
+            ["Проект"] = "Project",
+            ["без проекта"] = "no project",
+            ["Заметки"] = "Notes",
+            ["Агент видит заметки этого приложения."] = "The agent sees the notes of this application.",
+            ["Запись включена: агент сможет добавлять заметки. Каждое добавление подтверждается карточкой."] = "Writing is on: the agent can add notes. Every addition is confirmed with a card.",
+            ["Любое добавление заметки выполняется только после вашего подтверждения."] = "Any note is added only after your confirmation.",
+            ["Проекты, где чат разрешён (имена через запятую; пусто: любой)"] = "Projects where the chat is allowed (names separated by commas; empty: any)",
+            ["Чат отключён для проекта «{0}». Разрешённые проекты: {1}"] = "The chat is disabled for project “{0}”. Allowed projects: {1}",
+            ["Который час?"] = "What time is it?",
+            ["Агент вызовет инструмент get_time"] = "The agent will call the get_time tool",
+            ["Который сейчас час?"] = "What time is it now?",
+            ["Мои заметки"] = "My notes",
+            ["Список заметок приложения"] = "The application's notes",
+            ["Покажи мои заметки"] = "Show my notes",
+            ["Добавить заметку"] = "Add a note",
+            ["Нужна запись: появится карточка подтверждения"] = "Needs write access: a confirmation card will appear",
+            ["Добавь заметку: "] = "Add a note: ",
+            ["Что ты умеешь?"] = "What can you do?",
+            ["Кратко о доступных инструментах"] = "A short list of the available tools",
+            ["Какие у тебя есть инструменты?"] = "What tools do you have?",
+        };
+
+        public static ChatProfile Profile()
+        {
+            NetIntelligentChat.Core.Localization.Loc.Register("en", English);
+            return CreateProfile();
+        }
+
+        private static ChatProfile CreateProfile() => new ChatProfile
         {
             ProductId = "NetIntelligentChat.Demo",
             AppName = "пробное приложение",

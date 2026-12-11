@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
@@ -122,7 +123,7 @@ namespace NetIntelligentChat.Wpf
                 return;
             var verdict = index < 0 ? "faint" : index == _approveIndex ? "ok" : "no";
             if (_subject != null)
-                Collapse(verdict == "ok" ? "Подтверждено" : verdict == "no" ? "Отклонено" : "Без ответа (" + summary + ")", _subject, verdict);
+                Collapse(verdict == "ok" ? Loc.T("Подтверждено") : verdict == "no" ? Loc.T("Отклонено") : Loc.F("Без ответа ({0})", summary), _subject, verdict);
             else
                 Collapse(index < 0 ? summary : _title + ": " + summary, null, verdict);
         }

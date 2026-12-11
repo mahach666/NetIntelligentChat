@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
@@ -51,8 +52,8 @@ namespace NetIntelligentChat.Wpf
             Content = root;
         }
 
-        public static bool Ask(Window owner, string title, string message, string yes = "Да", string no = "Отмена", bool danger = false) =>
-            new ConfirmDialog(owner, title, message, yes, no, danger).ShowDialog() == true;
+        public static bool Ask(Window owner, string title, string message, string yes = null, string no = null, bool danger = false) =>
+            new ConfirmDialog(owner, title, message, yes ?? Loc.T("Да"), no ?? Loc.T("Отмена"), danger).ShowDialog() == true;
     }
 
     /// <summary>Окно с одной строкой ввода: переименование чата.</summary>
@@ -63,9 +64,9 @@ namespace NetIntelligentChat.Wpf
         private TextPrompt(Window owner, string title, string label, string initial) : base(owner, title)
         {
             _box.Text = initial ?? "";
-            var ok = DialogButton("Сохранить", true, isDefault: true);
+            var ok = DialogButton(Loc.T("Сохранить"), true, isDefault: true);
             ok.Click += (s, e) => DialogResult = true;
-            var cancel = DialogButton("Отмена", false, isCancel: true);
+            var cancel = DialogButton(Loc.T("Отмена"), false, isCancel: true);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
             buttons.Children.Add(cancel);
             buttons.Children.Add(ok);

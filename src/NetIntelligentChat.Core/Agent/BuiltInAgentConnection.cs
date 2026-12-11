@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Mcp;
 using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Core.Tools;
@@ -21,7 +22,7 @@ namespace NetIntelligentChat.Core.Agent
     /// </summary>
     public sealed class BuiltInAgentConnection : IAgentConnection, IRestorableAgent
     {
-        public const string DisplayNameText = "Встроенный агент";
+        public static string DisplayNameText => Loc.T("Встроенный агент");
         private const int MaxToolResultChars = 40000;
         private const string TrimmedStub = "[результат удалён из истории для экономии контекста; вызови инструмент снова, если он нужен]";
         private const string ImageStub = "[изображение убрано из контекста; запроси его инструментом снова, если оно нужно]";
@@ -44,10 +45,21 @@ namespace NetIntelligentChat.Core.Agent
         private CancellationTokenSource _current;
         private bool _started;
         private bool _imagesRejected;
+        private bool _effortRejected;
+        private readonly Func<string> _effort;
+        private readonly Func<bool> _autoApprove;
+        private readonly Action _effortDropped;
 
+        /// <param name="effort">Усилие рассуждения, выбранное пользователем (читается перед каждым запросом: смена действует со следующего ответа). Пусто: не отправлять.</param>
+        /// <param name="autoApprove">Запись идёт без карточек (режим «Без подтверждений»): модели об этом сообщается в каждом запросе.</param>
+        /// <param name="effortDropped">Провайдер отклонил усилие: хозяин убирает его из настроек этой модели.</param>
         public BuiltInAgentConnection(HttpClient http, BuiltInAgentSettings settings, string model, string systemPrompt,
-            IMcpToolProvider tools, IChatSink sink, Action<string, object> log = null, string toolLabel = null)
+            IMcpToolProvider tools, IChatSink sink, Action<string, object> log = null, string toolLabel = null,
+            Func<string> effort = null, Func<bool> autoApprove = null, Action effortDropped = null)
         {
+            _effort = effort;
+            _autoApprove = autoApprove;
+            _effortDropped = effortDropped;
             _toolLabel = string.IsNullOrWhiteSpace(toolLabel) ? "tool" : toolLabel;
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _client = new OpenAiChatClient(http, settings);
@@ -67,7 +79,7 @@ namespace NetIntelligentChat.Core.Agent
             // К модели здесь не ходим: ошибки адреса и ключа лучше показать сразу, а ошибки провайдера придут с первым ответом.
             OpenAiChatClient.EndpointOf(_settings.BaseUrl);
             if (_model.Length == 0)
-                throw new AgentException("Не указана модель. Выберите модель под полем ввода или в настройках, например gpt-4.1 или deepseek-chat.");
+                throw new AgentException(Loc.T("Не указана модель. Выберите модель под полем ввода или в настройках, например gpt-4.1 или deepseek-chat."));
 
             // Расширения (внешние серверы MCP) подключаются при старте. Недоступный сервер чат не останавливает: он сообщает о нём заметкой.
             if (_tools is IToolSession session)
@@ -162,7 +174,7 @@ namespace NetIntelligentChat.Core.Agent
                     ModelResponse response;
                     try
                     {
-                        response = await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation).ConfigureAwait(false);
+                        response = await CompleteAsync(messages, tools, cancellation).ConfigureAwait(false);
                     }
                     catch (AgentException ex) when (HasImages(messages) && (ex.StatusCode == 400 || ex.StatusCode == 415 || ex.StatusCode == 422))
                     {
@@ -170,9 +182,9 @@ namespace NetIntelligentChat.Core.Agent
                         _imagesRejected = true;
                         DropImages();
                         _log?.Invoke("images-rejected", new { model = _model, status = ex.StatusCode });
-                        _sink.Notice("Модель «" + _model + "» не приняла изображение: похоже, она не умеет читать картинки. В этом чате картинки больше не отправляются; выберите модель с поддержкой изображений, если они нужны.");
+                        _sink.Notice(Loc.F("Модель «{0}» не приняла изображение: похоже, она не умеет читать картинки. В этом чате картинки больше не отправляются; выберите модель с поддержкой изображений, если они нужны.", _model));
                         messages = BuildRequest(definitions);
-                        response = await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation).ConfigureAwait(false);
+                        response = await CompleteAsync(messages, tools, cancellation).ConfigureAwait(false);
                     }
                     _log?.Invoke("model-request", new
                     {
@@ -226,7 +238,7 @@ namespace NetIntelligentChat.Core.Agent
                     }
                 }
 
-                _sink.Notice("Достигнут предел шагов за один ответ (" + maxRounds + "). Напишите «продолжай», если нужно двигаться дальше.");
+                _sink.Notice(Loc.F("Достигнут предел шагов за один ответ ({0}). Напишите «продолжай», если нужно двигаться дальше.", maxRounds));
                 return "max_turn_requests";
             }
             catch (OperationCanceledException)
@@ -241,6 +253,35 @@ namespace NetIntelligentChat.Core.Agent
                 throw;
             }
         }
+
+        /// <summary>
+        /// Один запрос к модели с усилием рассуждения. Если провайдер отклонил именно его (400/422 и в тексте ошибки reasoning, effort или thinking),
+        /// запрос повторяется без него, пользователю сообщается об этом, а до конца беседы усилие больше не отправляется.
+        /// </summary>
+        private async Task<ModelResponse> CompleteAsync(IReadOnlyList<JObject> messages, IReadOnlyList<JObject> tools, CancellationToken cancellation)
+        {
+            var chosen = _effortRejected ? "" : ReasoningEffort.Normalize(_effort?.Invoke());
+            var request = ReasoningEffort.RequestFor(_settings.BaseUrl, chosen);
+            try
+            {
+                return await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation, request).ConfigureAwait(false);
+            }
+            catch (AgentException ex) when (request != null && (ex.StatusCode == 400 || ex.StatusCode == 422))
+            {
+                if (!MentionsEffort(ex.Message))
+                    throw new AgentException(ex.Message + "\n" + Loc.F("В запросе был указан effort «{0}». Если ошибка из-за него, выберите «Авто» в списке effort под полем ввода.", request.Value), ex.Fatal, ex, ex.StatusCode);
+                _effortRejected = true;
+                _log?.Invoke("effort-rejected", new { model = _model, effort = request.Value, status = ex.StatusCode });
+                _sink.Notice(Loc.F("Модель «{0}» не приняла effort «{1}», ответ получен без него. В этом чате он больше не отправляется.", _model, request.Value));
+                _effortDropped?.Invoke();
+                return await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation, null).ConfigureAwait(false);
+            }
+        }
+
+        private static bool MentionsEffort(string message) =>
+            message != null && (message.IndexOf("reasoning", StringComparison.OrdinalIgnoreCase) >= 0
+                                || message.IndexOf("effort", StringComparison.OrdinalIgnoreCase) >= 0
+                                || message.IndexOf("thinking", StringComparison.OrdinalIgnoreCase) >= 0);
 
         /// <summary>Выбрасывает недописанный ход: вызовы инструментов без результатов сломали бы следующий запрос.</summary>
         private void RollBack(int startCount, string userText, string assistantNote)
@@ -318,7 +359,7 @@ namespace NetIntelligentChat.Core.Agent
         private List<JObject> BuildRequest(IReadOnlyList<McpToolDefinition> definitions)
         {
             var messages = new List<JObject>();
-            var system = (_systemPrompt ?? "").TrimEnd() + "\n\n" + ModeNote(definitions);
+            var system = (_systemPrompt ?? "").TrimEnd() + "\n\n" + ModeNote(definitions, _autoApprove?.Invoke() ?? false);
             messages.Add(Message("system", system.Trim()));
             lock (_gate)
             {
@@ -388,9 +429,11 @@ namespace NetIntelligentChat.Core.Agent
         /// Что можно менять прямо сейчас. Режим записи переключается посреди чата, а модель по прежним ответам продолжает считать,
         /// что записи нет (или есть): актуальный список инструментов изменения сообщается в каждом запросе.
         /// </summary>
-        public static string ModeNote(IReadOnlyList<McpToolDefinition> definitions)
+        public static string ModeNote(IReadOnlyList<McpToolDefinition> definitions, bool autoApprove = false)
         {
             var writers = definitions.Where(t => !t.ReadOnly).Select(t => t.Name).ToList();
+            if (writers.Count > 0 && autoApprove)
+                return "Сейчас включён режим записи без подтверждений: тебе доступны инструменты изменения (" + string.Join(", ", writers) + "), и изменения выполняются сразу, без карточек. Действуй осторожно: меняй только то, о чём просил пользователь, и перед массовым изменением коротко опиши, что собираешься сделать. Если раньше в разговоре запись была недоступна, ориентируйся на этот список, а не на прежние ответы.";
             return writers.Count > 0
                 ? "Сейчас включён режим записи: тебе доступны инструменты изменения (" + string.Join(", ", writers) + "). Каждое изменение пользователь подтверждает карточкой. Если раньше в разговоре запись была недоступна, ориентируйся на этот список, а не на прежние ответы."
                 : "Сейчас режим «Только чтение»: инструментов изменения нет. Если пользователь просит что-то изменить, попроси включить запись переключателем в окне чата. Если раньше в разговоре запись была включена, ориентируйся на это, а не на прежние ответы.";

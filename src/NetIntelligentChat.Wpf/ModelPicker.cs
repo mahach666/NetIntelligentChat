@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
@@ -59,8 +60,8 @@ namespace NetIntelligentChat.Wpf
             // ---- окно выбора ----
             _search = new TextBox { FontSize = Ui.Body, VerticalAlignment = VerticalAlignment.Center }.Styled("BareTextBox");
             AutomationProperties.SetAutomationId(_search, UiIds.ModelSearch);
-            AutomationProperties.SetName(_search, "Поиск модели");
-            _placeholder = new TextBlock { Text = "Найти модель или ввести имя своей", FontSize = Ui.Body, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center }
+            AutomationProperties.SetName(_search, Loc.T("Поиск модели"));
+            _placeholder = new TextBlock { Text = Loc.T("Найти модель или ввести имя своей"), FontSize = Ui.Body, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center }
                 .Themed(TextBlock.ForegroundProperty, "Faint");
             var searchIcon = Icons.Create("search", 15, "Faint");
             searchIcon.Margin = new Thickness(0, 0, 9, 0);
@@ -83,9 +84,9 @@ namespace NetIntelligentChat.Wpf
             var divider1 = new Border { Height = 1 }.Themed(Border.BackgroundProperty, "Border");
             var divider2 = new Border { Height = 1, Margin = new Thickness(0, 2, 0, 2) }.Themed(Border.BackgroundProperty, "Border");
 
-            _refreshButton = FooterButton("refresh", "Обновить список моделей у провайдера", () => { Close(); _refresh(); });
+            _refreshButton = FooterButton("refresh", Loc.T("Обновить список моделей у провайдера"), () => { Close(); _refresh(); });
             AutomationProperties.SetAutomationId(_refreshButton, UiIds.RefreshModels);
-            var settingsButton = FooterButton("sliders", "Провайдеры, адреса и ключи…", () => { Close(); _openSettings(); });
+            var settingsButton = FooterButton("sliders", Loc.T("Провайдеры, адреса и ключи…"), () => { Close(); _openSettings(); });
 
             var stack = new StackPanel();
             stack.Children.Add(searchRow);
@@ -146,7 +147,7 @@ namespace NetIntelligentChat.Wpf
             var provider = settings.BuiltIn.Name;
             if (model.Length == 0)
             {
-                _chipModel.Text = "Выбрать модель";
+                _chipModel.Text = Loc.T("Выбрать модель");
                 _chipModel.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
                 _chipProvider.Text = "";
             }
@@ -157,10 +158,10 @@ namespace NetIntelligentChat.Wpf
                 _chipProvider.Text = settings.Providers.Count > 1 ? provider : "";
             }
             _chipProvider.Visibility = _compact || _chipProvider.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            AutomationProperties.SetName(Chip, "Модель: " + (model.Length == 0 ? "не выбрана" : model) + (settings.Providers.Count > 1 ? " (" + provider + ")" : ""));
+            AutomationProperties.SetName(Chip, Loc.F("Модель: {0}", (model.Length == 0 ? Loc.T("не выбрана") : model) + (settings.Providers.Count > 1 ? " (" + provider + ")" : "")));
             Chip.ToolTip = UiKit.Tip(model.Length == 0
-                ? "Модель не выбрана. Откройте список и выберите модель или введите её имя."
-                : "Модель «" + model + "», провайдер «" + provider + "». Нажмите, чтобы выбрать другую.");
+                ? Loc.T("Модель не выбрана. Откройте список и выберите модель или введите её имя.")
+                : Loc.F("Модель «{0}», провайдер «{1}». Нажмите, чтобы выбрать другую.", model, provider));
         }
 
         /// <summary>Содержимое окна выбора для снимков интерфейса: окно списка без вложенного дерева не рисуется.</summary>
@@ -231,8 +232,8 @@ namespace NetIntelligentChat.Wpf
 
             if (typed.Length > 0 && ModelCatalog.IsCustomModel(catalog, typed))
             {
-                var custom = new Button { Content = UiKit.IconWithText("plus", "Использовать «" + typed + "»", 14, Ui.Body, "Accent"), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(4, 4, 4, 0) }.Styled("RowButton");
-                AutomationProperties.SetName(custom, "Использовать «" + typed + "»");
+                var custom = new Button { Content = UiKit.IconWithText("plus", Loc.F("Использовать «{0}»", typed), 14, Ui.Body, "Accent"), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(4, 4, 4, 0) }.Styled("RowButton");
+                AutomationProperties.SetName(custom, Loc.F("Использовать «{0}»", typed));
                 custom.Click += (s, e) => Pick(settings.BuiltIn.Id, typed);
                 _list.Children.Add(custom);
             }
@@ -244,7 +245,7 @@ namespace NetIntelligentChat.Wpf
                 header.Children.Add(name);
                 if (provider.ActiveProvider && catalog.Count > 1)
                 {
-                    var tag = new TextBlock { Text = "текущий", FontSize = Ui.Caption, Margin = new Thickness(8, 0, 0, 0) }.Themed(TextBlock.ForegroundProperty, "Faint");
+                    var tag = new TextBlock { Text = Loc.T("текущий"), FontSize = Ui.Caption, Margin = new Thickness(8, 0, 0, 0) }.Themed(TextBlock.ForegroundProperty, "Faint");
                     header.Children.Add(tag);
                 }
                 _list.Children.Add(header);
@@ -253,7 +254,7 @@ namespace NetIntelligentChat.Wpf
                 {
                     _list.Children.Add(new TextBlock
                     {
-                        Text = "Список моделей не загружен. Нажмите «Обновить список» ниже или введите имя модели в поиске.",
+                        Text = Loc.T("Список моделей не загружен. Нажмите «Обновить список» ниже или введите имя модели в поиске."),
                         FontSize = Ui.Small,
                         TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(14, 2, 14, 8),
@@ -266,9 +267,9 @@ namespace NetIntelligentChat.Wpf
             }
 
             if (catalog.Count == 0 && typed.Length > 0 && !ModelCatalog.IsCustomModel(catalog, typed))
-                _list.Children.Add(new TextBlock { Text = "Ничего не найдено.", FontSize = Ui.Small, Margin = new Thickness(14, 12, 14, 12) }.Themed(TextBlock.ForegroundProperty, "Faint"));
+                _list.Children.Add(new TextBlock { Text = Loc.T("Ничего не найдено."), FontSize = Ui.Small, Margin = new Thickness(14, 12, 14, 12) }.Themed(TextBlock.ForegroundProperty, "Faint"));
             else if (catalog.Count == 0 && typed.Length == 0)
-                _list.Children.Add(new TextBlock { Text = "Провайдеров пока нет. Добавьте их в настройках.", FontSize = Ui.Small, Margin = new Thickness(14, 12, 14, 12) }.Themed(TextBlock.ForegroundProperty, "Faint"));
+                _list.Children.Add(new TextBlock { Text = Loc.T("Провайдеров пока нет. Добавьте их в настройках."), FontSize = Ui.Small, Margin = new Thickness(14, 12, 14, 12) }.Themed(TextBlock.ForegroundProperty, "Faint"));
         }
 
         private UIElement ModelRow(ModelChoice model, bool showProvider)
