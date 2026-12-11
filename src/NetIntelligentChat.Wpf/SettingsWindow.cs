@@ -118,6 +118,7 @@ namespace NetIntelligentChat.Wpf
             FontSize = Ui.Body;
             this.Themed(BackgroundProperty, "Bg");
             SetResourceReference(ForegroundProperty, "Text");
+            TitleBar.Follow(this);
 
             var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

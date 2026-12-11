@@ -569,7 +569,7 @@ namespace NetIntelligentChat.Wpf
             }
             else
             {
-                Add(MessageFactory.Notice("Продолжение этого чата начнёт новую беседу без памяти о прежней: чат вёл другой агент («" + EngineIds.DisplayName(record.EngineId ?? current) + "») или контекст не сохранился."));
+                Add(MessageFactory.Notice("Продолжение начнёт новую беседу: этот чат вёл другой агент («" + EngineIds.DisplayName(record.EngineId ?? current) + "») или контекст не сохранился."));
             }
             SetStatus("Открыт чат «" + record.Title + "».");
             UpdateTitle();
@@ -1392,6 +1392,9 @@ namespace NetIntelligentChat.Wpf
         internal void PreviewAdd(UIElement element) => Add(element);
 
         internal void PreviewSetInput(string text) => _input.Text = text;
+
+        /// <summary>Перерисовывает список чатов, чтобы открытый чат был в нём выбран (в живом окне это делает сам выбор пользователя).</summary>
+        internal void PreviewRefreshList() => RefreshList();
 
         /// <summary>Прокручивает беседу к началу (для снимка ответа целиком).</summary>
         internal void PreviewScrollTop() => _scroll.ScrollToHome();

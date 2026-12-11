@@ -93,7 +93,7 @@ namespace NetIntelligentChat.Wpf
             var columns = block.Rows.Count == 0 ? 0 : block.Rows[0].Length;
             var grid = new Grid();
             for (var c = 0; c < columns; c++)
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 340 });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             for (var r = 0; r < block.Rows.Count; r++)
             {
                 grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -149,6 +149,7 @@ namespace NetIntelligentChat.Wpf
             var block = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 320, // ячейка шире не растёт: длинный текст переносится (максимум ширины нужен самому блоку, колонка Auto его не ограничит)
                 FontSize = header ? Ui.Small : Ui.Body,
                 LineHeight = 19,
                 TextAlignment = align == "right" ? TextAlignment.Right : align == "center" ? TextAlignment.Center : TextAlignment.Left,

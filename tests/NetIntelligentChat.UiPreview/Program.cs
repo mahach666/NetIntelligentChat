@@ -117,6 +117,7 @@ namespace NetIntelligentChat.UiPreview
             var view = new ChatView(host);
             view.OpenChat("sample-answer");
             view.PreviewSetInput("");
+            view.PreviewRefreshList();
             Capture(view, 1280, 900, Path.Combine(output, theme + "-answer.png"), before: () => view.PreviewScrollTop());
         }
 
@@ -133,6 +134,7 @@ namespace NetIntelligentChat.UiPreview
             var host = CreateHost(work, theme, configured: true);
             var view = new ChatView(host);
             FillConversation(view);
+            view.PreviewRefreshList();
             Capture(view, 1280, 900, Path.Combine(output, theme + "-chat.png"));
         }
 
@@ -204,7 +206,7 @@ namespace NetIntelligentChat.UiPreview
             view.PreviewAdd(MessageFactory.Notice("Режим «Только чтение»: инструменты записи недоступны агенту."));
             // Уже решённая карточка (свёрнутая строка) и новая, ждущая решения.
             var decided = new DecisionCard("Агент просит: добавить заметку", new[] { "Текст: Позвонить поставщику" },
-                new[] { new CardButton("Подтвердить", "x"), new CardButton("Отклонить", "y") }, "Warn", approveIndex: 0);
+                new[] { new CardButton("Подтвердить", "x"), new CardButton("Отклонить", "y") }, "Warn", approveIndex: 0, subject: "добавить заметку");
             view.PreviewAdd(decided);
             decided.Resolve(0, "Подтвердить");
             var request = new ConfirmationRequest

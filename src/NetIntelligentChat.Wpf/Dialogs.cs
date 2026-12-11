@@ -20,6 +20,7 @@ namespace NetIntelligentChat.Wpf
             ChatTheme.Attach(this);
             this.Themed(BackgroundProperty, "Bg");
             SetResourceReference(ForegroundProperty, "Text");
+            TitleBar.Follow(this);
         }
 
         protected static Button DialogButton(string text, bool primary, bool isDefault = false, bool isCancel = false)
