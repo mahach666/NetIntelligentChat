@@ -1510,6 +1510,10 @@ namespace NetIntelligentChat.Wpf
 
         internal void PreviewSetInput(string text) => _input.Text = text;
 
+        internal string PreviewInput => _input.Text;
+
+        internal int PreviewTranscriptCount => _transcript.Children.Count;
+
         /// <summary>Перерисовывает список чатов, чтобы открытый чат был в нём выбран (в живом окне это делает сам выбор пользователя).</summary>
         internal void PreviewRefreshList() => RefreshList();
 

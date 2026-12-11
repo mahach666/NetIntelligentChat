@@ -47,6 +47,18 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("light-setup", () => Scenarios.Setup(work, ThemeModes.Light, output));
             failures += Run("dark-settings-access", () => Scenarios.Settings(work, ThemeModes.Dark, output, "access"));
             failures += Run("light-settings-general", () => Scenarios.Settings(work, ThemeModes.Light, output, "general"));
+            foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
+            {
+                failures += Run(theme + "-modes", () => Scenarios.Modes(work, theme, output, "ru"));
+                failures += Run(theme + "-effort", () => Scenarios.Effort(work, theme, output, "ru"));
+            }
+            // Английский интерфейс: снимки и проверка, что в нём не осталось русского текста (кроме данных образца).
+            failures += Run("en-light-welcome", () => Scenarios.EnglishWelcome(work, ThemeModes.Light, output));
+            failures += Run("en-dark-modes", () => Scenarios.Modes(work, ThemeModes.Dark, output, "en"));
+            failures += Run("en-light-effort", () => Scenarios.Effort(work, ThemeModes.Light, output, "en"));
+            failures += Run("en-light-settings", () => Scenarios.EnglishSettings(work, ThemeModes.Light, output));
+            failures += Run("en-dark-chat", () => Scenarios.EnglishChat(work, ThemeModes.Dark, output));
+            failures += Run("language-switch", () => Scenarios.LanguageSwitch(work, output));
 
             app.Shutdown();
             Console.WriteLine(failures == 0 ? "UI-PREVIEW OK" : "UI-PREVIEW FAILED: " + failures);
@@ -228,15 +240,139 @@ namespace NetIntelligentChat.UiPreview
             window.Close();
         }
 
+        /// <summary>Список «Режим» под полем ввода: три режима с описаниями, галочка у выбранного.</summary>
+        public static void Modes(string work, string theme, string output, string language)
+        {
+            var host = CreateHost(work, theme, configured: true, language: language, unattended: true);
+            var view = new ChatView(host);
+            host.Mode.Set(AccessLevel.Ask);
+            var panel = view.PreviewModeMenu();
+            var holder = Holder(panel, 520);
+            Capture(holder, 520, 340, Path.Combine(output, Prefix(language) + theme + "-modes.png"));
+            if (language == "en")
+                AssertNoRussian("modes", holder);
+        }
+
+        /// <summary>Список усилия рассуждения (effort) для модели, у которой такой параметр есть.</summary>
+        public static void Effort(string work, string theme, string output, string language)
+        {
+            var host = CreateHost(work, theme, configured: true, language: language, effortModel: true);
+            var view = new ChatView(host);
+            var panel = view.PreviewEffortMenu();
+            var holder = Holder(panel, 480);
+            Capture(holder, 480, 400, Path.Combine(output, Prefix(language) + theme + "-effort.png"));
+            if (language == "en")
+                AssertNoRussian("effort", holder);
+        }
+
+        /// <summary>Вся оболочка чата с рядом кнопок под полем ввода (модель, рассуждение, режим, доступ) на русском: для сравнения с английским.</summary>
+        public static void EnglishWelcome(string work, string theme, string output)
+        {
+            var host = CreateHost(work, theme, configured: true, language: "en", unattended: true, effortModel: true);
+            var view = new ChatView(host);
+            Capture(view, 1280, 820, Path.Combine(output, "en-" + theme + "-welcome.png"));
+            AssertNoRussian("welcome", view);
+        }
+
+        public static void EnglishChat(string work, string theme, string output)
+        {
+            var host = CreateHost(work, theme, configured: true, language: "en");
+            var view = new ChatView(host);
+            FillConversation(view);
+            view.PreviewRefreshList();
+            Capture(view, 1280, 900, Path.Combine(output, "en-" + theme + "-chat.png"));
+        }
+
+        public static void EnglishSettings(string work, string theme, string output)
+        {
+            var host = CreateHost(work, theme, configured: true, language: "en", unattended: true);
+            var window = new SettingsWindow(host) { Width = 780, Height = 760, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+            window.ShowTab("general");
+            window.Show();
+            Pump();
+            var content = (FrameworkElement)window.Content;
+            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, "en-" + theme + "-settings-general.png"), existingWindow: window);
+            AssertNoRussian("settings", content);
+            window.ShowTab("model");
+            Pump();
+            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, "en-" + theme + "-settings-model.png"), existingWindow: window);
+            window.Close();
+        }
+
+        /// <summary>Смена языка в работающем чате: оболочка пересобирается, набранный текст и беседа остаются, русский возвращается так же.</summary>
+        public static void LanguageSwitch(string work, string output)
+        {
+            var host = CreateHost(work, ThemeModes.Light, configured: true, language: "ru");
+            var view = new ChatView(host);
+            view.OpenChat("sample-open");
+            view.PreviewSetInput("черновик сообщения");
+            var items = view.PreviewTranscriptCount;
+            Pump();
+            Require(!Untranslated.Find(view, new HashSet<string>()).All(line => !line.Contains("Настройки")), "до смены язык должен быть русским");
+
+            var english = host.Settings.Clone();
+            english.Language = "en";
+            host.ApplySettings(english);
+            Pump();
+            Require(view.PreviewInput == "черновик сообщения", "набранный текст потерян при смене языка: «" + view.PreviewInput + "»");
+            Require(view.PreviewTranscriptCount >= items, "беседа потеряла сообщения при смене языка");
+            var chrome = Untranslated.Find(view, SampleData.Concat(new[] { "черновик сообщения" }).ToHashSet());
+            var remaining = chrome.Where(line => !IsConversationData(line)).ToList();
+            Require(remaining.Count == 0, "после смены языка остался русский текст:\n" + string.Join("\n", remaining));
+
+            var russian = host.Settings.Clone();
+            russian.Language = "ru";
+            host.ApplySettings(russian);
+            Pump();
+            Require(view.PreviewInput == "черновик сообщения", "набранный текст потерян при возврате на русский");
+            Require(Untranslated.Find(view, new HashSet<string>()).Any(line => line.Contains("Настройки")), "после возврата интерфейс остался английским");
+        }
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition)
+                throw new InvalidOperationException(message);
+        }
+
+        private static string Prefix(string language) => language == "en" ? "en-" : "";
+
+        private static Border Holder(FrameworkElement panel, double width)
+        {
+            var holder = new Border { Padding = new Thickness(30), Width = width };
+            holder.SetResourceReference(Border.BackgroundProperty, "Bg");
+            ChatTheme.Attach(holder);
+            holder.Child = panel;
+            return holder;
+        }
+
+        /// <summary>Данные образца (названия чатов, проект, имя провайдера): они русские в любом языке интерфейса.</summary>
+        private static readonly HashSet<string> SampleData = new HashSet<string>
+        {
+            "Склад-2025", "Локальная модель", "Покажи мои заметки и добавь напоминание", "Который сейчас час?",
+            "Сравни две заметки и предложи, какую сделать первой", "Подготовь список задач на неделю по моим заметкам",
+            "Что нужно проверить перед отправкой чертежей", "Очень длинное название чата", "Что у меня на этой неделе",
+        };
+
+        /// <summary>Строки беседы образца (сообщения пользователя и ответы): это содержимое чата, а не оболочка.</summary>
+        private static bool IsConversationData(string line) =>
+            line.Contains("AssistantMessage") || line.Contains("UserMessage") || line.Contains("ToolRow") || line.Contains("DecisionCard") || line.Contains("Notice");
+
+        private static void AssertNoRussian(string name, DependencyObject root)
+        {
+            var found = Untranslated.Find(root, SampleData);
+            if (found.Count > 0)
+                throw new InvalidOperationException("Русский текст в английском интерфейсе (" + name + "):\n" + string.Join("\n", found));
+        }
+
         // ---- данные ----
 
-        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false)
+        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false, string language = "ru", bool unattended = false, bool effortModel = false)
         {
             var root = Path.Combine(work, Guid.NewGuid().ToString("N"));
             var profile = DemoChat.Profile();
             var paths = ChatPaths.ForLocalAppData(root, profile.ProductId);
             paths.EnsureCreated();
-            var settings = new ChatSettings { Theme = theme };
+            var settings = new ChatSettings { Theme = theme, Language = language, AllowUnattendedWrites = unattended };
             settings.Providers.Clear();
             if (configured)
             {
@@ -253,6 +389,12 @@ namespace NetIntelligentChat.UiPreview
                 settings.Providers.Add(new BuiltInAgentSettings { Id = "local", Name = "Локальная модель", BaseUrl = "http://127.0.0.1:11434/v1" });
                 settings.ActiveProviderId = "go";
                 settings.ModelId = "glm-4.6";
+                if (effortModel)
+                {
+                    settings.ActiveProviderId = "router";
+                    settings.ModelId = "openai/gpt-5";
+                    settings.SetEffort("router", "openai/gpt-5", "high");
+                }
                 settings.Web.Enabled = true;
                 settings.Files.Enabled = true;
                 settings.Files.Folders.Add(new FolderGrant { Path = @"C:\Work\Docs", Write = false });

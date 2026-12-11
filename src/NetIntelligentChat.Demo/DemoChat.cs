@@ -59,6 +59,7 @@ namespace NetIntelligentChat.Demo
             Title = "Чат с ИИ",
             Version = "0.1.0",
             ToolServerName = "demo",
+            OfferUnattendedWrites = true,
             AutomationPrefix = "NetChat",
             SystemPrompt =
                 "Ты ассистент в пробном приложении. Отвечай по-русски, кратко и по делу.\n" +
