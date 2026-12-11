@@ -177,8 +177,12 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetName(_modeRead, "Только чтение");
             AutomationProperties.SetAutomationId(_modeWrite, UiIds.ModeWrite);
             AutomationProperties.SetName(_modeWrite, "Запись с подтверждением");
-            _modeRead.Click += (s, e) => OnModeClicked(WriteMode.ReadOnly);
-            _modeWrite.Click += (s, e) => OnModeClicked(WriteMode.ReadWrite);
+            // Режим меняется по Checked, а не по Click: автоматизация (UI Automation, экранные дикторы) переключает кнопки через паттерн Toggle без Click.
+            _modeRead.Checked += (s, e) => OnModeClicked(WriteMode.ReadOnly);
+            _modeWrite.Checked += (s, e) => OnModeClicked(WriteMode.ReadWrite);
+            // Щелчок по уже выбранному сегменту снимает отметку: возвращаем её, режим не меняется.
+            _modeRead.Unchecked += (s, e) => KeepModeButtons();
+            _modeWrite.Unchecked += (s, e) => KeepModeButtons();
             var modeRow = new StackPanel { Orientation = Orientation.Horizontal };
             modeRow.Children.Add(_modeRead);
             modeRow.Children.Add(_modeWrite);
@@ -699,6 +703,12 @@ namespace NetIntelligentChat.Wpf
             Add(MessageFactory.Notice(mode == WriteMode.ReadWrite
                 ? _host.Profile.Branding.WriteOnNotice
                 : _host.Profile.Branding.WriteOffNotice));
+        }
+
+        private void KeepModeButtons()
+        {
+            if (!_updatingMode)
+                UpdateModeButtons();
         }
 
         private void OnModeChangedElsewhere(object sender, EventArgs e) => Post(UpdateModeButtons);
