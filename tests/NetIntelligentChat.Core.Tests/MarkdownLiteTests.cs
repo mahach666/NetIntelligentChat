@@ -29,6 +29,16 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public void Code_fence_keeps_its_language_for_the_block_header()
+        {
+            var blocks = MarkdownLite.Parse("```json extra\n{ \"a\": 1 }\n```\n```\nбез языка\n```");
+
+            Assert.Equal("json", blocks[0].Language);
+            Assert.Equal("{ \"a\": 1 }", blocks[0].Text);
+            Assert.Null(blocks[1].Language);
+        }
+
+        [Fact]
         public void Unclosed_code_fence_while_streaming_is_shown_as_code()
         {
             var blocks = MarkdownLite.Parse("```\nline1\nline2");

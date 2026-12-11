@@ -41,6 +41,9 @@ namespace NetIntelligentChat.Core.Chat
 
         /// <summary>Текст блока Preformatted.</summary>
         public string Text { get; set; }
+
+        /// <summary>Язык, указанный после открывающих ``` (например, json), или null. Только у блоков кода.</summary>
+        public string Language { get; set; }
     }
 
     /// <summary>
@@ -71,10 +74,12 @@ namespace NetIntelligentChat.Core.Chat
                 {
                     FlushParagraph(blocks, paragraph);
                     FlushTable(blocks, table);
+                    var info = line.TrimStart().Substring(3).Trim();
+                    var language = info.Length == 0 ? null : info.Split(' ', '\t')[0];
                     var code = new List<string>();
                     for (i++; i < lines.Length && !lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal); i++)
                         code.Add(lines[i]);
-                    blocks.Add(new MdBlock { Kind = MdBlockKind.Preformatted, Text = string.Join("\n", code) });
+                    blocks.Add(new MdBlock { Kind = MdBlockKind.Preformatted, Text = string.Join("\n", code), Language = language });
                     continue;
                 }
 

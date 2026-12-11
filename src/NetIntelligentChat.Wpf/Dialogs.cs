@@ -16,7 +16,7 @@ namespace NetIntelligentChat.Wpf
             ShowInTaskbar = false;
             WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
             FontFamily = UiKit.Font;
-            FontSize = 13.5;
+            FontSize = Ui.Body;
             ChatTheme.Attach(this);
             this.Themed(BackgroundProperty, "Bg");
             SetResourceReference(ForegroundProperty, "Text");
@@ -45,7 +45,7 @@ namespace NetIntelligentChat.Wpf
             buttons.Children.Add(yesButton);
 
             var root = new StackPanel { Margin = new Thickness(24, 22, 24, 20), MinWidth = 360, MaxWidth = 480 };
-            root.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 14 });
+            root.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = Ui.Message });
             root.Children.Add(buttons);
             Content = root;
         }
@@ -70,7 +70,7 @@ namespace NetIntelligentChat.Wpf
             buttons.Children.Add(ok);
 
             var root = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
-            root.Children.Add(new TextBlock { Text = label, FontSize = 14 });
+            root.Children.Add(new TextBlock { Text = label, FontSize = Ui.Message });
             root.Children.Add(_box);
             root.Children.Add(buttons);
             Content = root;

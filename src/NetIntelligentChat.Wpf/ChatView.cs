@@ -31,8 +31,12 @@ namespace NetIntelligentChat.Wpf
     /// </summary>
     internal sealed class ChatView : Grid, IDisposable
     {
-        private const double SidebarWidth = 268;
-        private const double ColumnWidth = 820;
+        private const double SidebarWidth = 260;
+        // Колонка беседы: при 14 px это около 90 знаков в строке, дальше глаз теряет начало следующей. Шире её не растягиваем.
+        private const double ColumnWidth = 760;
+
+        /// <summary>Подсказка под полем ввода, пока чат ничем не занят: полезнее, чем «Готов к работе».</summary>
+        private const string IdleHint = "Enter — отправить, Shift+Enter — новая строка";
 
         private readonly ChatHost _host;
         private readonly Dispatcher _ui;
@@ -40,7 +44,7 @@ namespace NetIntelligentChat.Wpf
         private readonly UIElement _sidebar;
         private readonly ListBox _chatList = new ListBox();
         private readonly TextBox _chatSearch = new TextBox { Padding = new Thickness(32, 7, 10, 7), FontSize = 13 };
-        private readonly StackPanel _transcript = new StackPanel { Margin = new Thickness(24, 8, 24, 16), MaxWidth = ColumnWidth };
+        private readonly StackPanel _transcript = new StackPanel { Margin = new Thickness(28, 8, 28, 20), MaxWidth = ColumnWidth };
         private readonly ScrollViewer _scroll;
         private readonly TextBox _input;
         private readonly TextBlock _inputHint;
@@ -56,6 +60,7 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBlock _accessText;
         private readonly TextBlock _title;
         private readonly TextBlock _dbText;
+        private readonly Ellipse _dbDot;
         private readonly Button _themeToggle;
         private readonly TextBlock _status;
         private readonly List<DecisionCard> _openCards = new List<DecisionCard>();
@@ -73,6 +78,7 @@ namespace NetIntelligentChat.Wpf
         private bool _busy;
         private bool _updatingMode;
         private bool _updatingList;
+        private bool _restoring;
         private int _generation;
         private int _disposed;
 
@@ -87,6 +93,9 @@ namespace NetIntelligentChat.Wpf
             this.Themed(BackgroundProperty, "Bg");
             SetResourceReference(TextElement.ForegroundProperty, "Text");
             AutomationProperties.SetName(this, host.Title);
+            // Линии в 1 px остаются чёткими и при масштабе экрана 125% и 150%, а не расплываются на два пикселя.
+            UseLayoutRounding = true;
+            SnapsToDevicePixels = true;
             ColumnDefinitions.Add(_sidebarColumn);
             ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
@@ -102,7 +111,7 @@ namespace NetIntelligentChat.Wpf
             Children.Add(main);
 
             // ---- верхняя строка: список чатов, название беседы, база и тема ----
-            var top = new Grid { Height = 52, Margin = new Thickness(10, 0, 14, 0) };
+            var top = new Grid { Height = 48, Margin = new Thickness(10, 0, 14, 0) };
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -112,13 +121,13 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetName(toggle, "Список чатов");
             toggle.Click += (s, e) => ToggleSidebar();
 
-            _title = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 12, 0) }
+            _title = new TextBlock { FontSize = Ui.Message, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 12, 0) }
                 .Themed(TextBlock.ForegroundProperty, "Text");
             AutomationProperties.SetAutomationId(_title, UiIds.ChatTitle);
             SetColumn(_title, 1);
 
             var topRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var dbChip = BuildDatabaseChip(out _dbText);
+            var dbChip = BuildDatabaseChip(out _dbText, out _dbDot);
             _themeToggle = new Button { Content = Icons.Create("theme", 16, "Muted"), Margin = new Thickness(6, 0, 0, 0) }.Styled("IconButton");
             AutomationProperties.SetAutomationId(_themeToggle, UiIds.ThemeToggle);
             AutomationProperties.SetName(_themeToggle, "Тема оформления");
@@ -147,7 +156,7 @@ namespace NetIntelligentChat.Wpf
                 TextWrapping = TextWrapping.Wrap,
                 MinHeight = 46,
                 MaxHeight = 200,
-                FontSize = 14,
+                FontSize = Ui.Message,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Margin = new Thickness(2, 2, 2, 4),
             }.Styled("BareTextBox");
@@ -159,14 +168,14 @@ namespace NetIntelligentChat.Wpf
                 _inputHint.Visibility = _input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 UpdateSendEnabled();
             };
-            _inputHint = new TextBlock { Text = host.Profile.Branding.InputPlaceholder, FontSize = 14, IsHitTestVisible = false, Margin = new Thickness(5, 2, 0, 0), VerticalAlignment = VerticalAlignment.Top }
+            _inputHint = new TextBlock { Text = host.Profile.Branding.InputPlaceholder, FontSize = Ui.Message, IsHitTestVisible = false, Margin = new Thickness(5, 2, 0, 0), VerticalAlignment = VerticalAlignment.Top }
                 .Themed(TextBlock.ForegroundProperty, "Faint");
             var inputHost = new Grid();
             inputHost.Children.Add(_input);
             inputHost.Children.Add(_inputHint);
 
             _picker = new ModelPicker(() => _host.Settings, OnModelPicked, () => _ = RefreshModelsAsync(), () => RunGuarded(() => OpenSettings("model")));
-            _engineText = new TextBlock { FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 }.Themed(TextBlock.ForegroundProperty, "Text");
+            _engineText = new TextBlock { FontSize = Ui.Small, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 }.Themed(TextBlock.ForegroundProperty, "Text");
             _engineChip = new Button { Content = _engineText, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 4, 0) }.Styled("ChipButton");
             _engineChip.Click += (s, e) => RunGuarded(() => OpenSettings("model"));
             AutomationProperties.SetAutomationId(_engineChip, UiIds.Provider);
@@ -193,7 +202,7 @@ namespace NetIntelligentChat.Wpf
             host.Mode.Changed += OnModeChangedElsewhere;
             _modeBox.Visibility = host.Profile.ShowWriteToggle ? Visibility.Visible : Visibility.Collapsed;
 
-            _accessText = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Muted");
+            _accessText = new TextBlock { FontSize = Ui.Small, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Muted");
             var accessRow = new StackPanel { Orientation = Orientation.Horizontal };
             var accessIcon = Icons.Create("plug", 14, "Muted");
             accessIcon.Margin = new Thickness(0, 0, 7, 0);
@@ -234,7 +243,7 @@ namespace NetIntelligentChat.Wpf
             cardContent.Children.Add(toolbar);
             var card = new Border
             {
-                CornerRadius = new CornerRadius(16),
+                CornerRadius = new CornerRadius(Ui.RadiusComposer),
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(14, 12, 12, 10),
                 Child = cardContent,
@@ -246,11 +255,11 @@ namespace NetIntelligentChat.Wpf
                     _input.Focus();
             };
 
-            _status = new TextBlock { Margin = new Thickness(0, 7, 0, 0), FontSize = 11.5, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }
+            _status = new TextBlock { Margin = new Thickness(0, 8, 0, 0), FontSize = Ui.Caption, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }
                 .Themed(TextBlock.ForegroundProperty, "Faint");
             AutomationProperties.SetAutomationId(_status, UiIds.Status);
 
-            var footer = new StackPanel { Margin = new Thickness(24, 6, 24, 12), MaxWidth = ColumnWidth, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var footer = new StackPanel { Margin = new Thickness(28, 6, 28, 12), MaxWidth = ColumnWidth, HorizontalAlignment = HorizontalAlignment.Stretch };
             footer.Children.Add(card);
             footer.Children.Add(_status);
             SetRow(footer, 2);
@@ -272,7 +281,10 @@ namespace NetIntelligentChat.Wpf
             UpdateThemeToggle();
             UpdateSendEnabled();
             RefreshList();
-            SetStatus("Готов к работе.");
+            SetStatus(IdleHint);
+            // Узкое окно: подписи у значков под полем ввода прячем (полный текст в подсказках), чтобы ряд не ломался на два.
+            SizeChanged += (s, e) => ApplyCompact();
+            _scroll.SizeChanged += (s, e) => FitWelcome();
         }
 
         // ---- левая панель: чаты ----
@@ -284,7 +296,7 @@ namespace NetIntelligentChat.Wpf
             var top = new StackPanel { Margin = new Thickness(12, 14, 12, 8) };
             var newChat = new Button
             {
-                Content = UiKit.IconWithText("plus", "Новый чат", 15, 13.5, "Text"),
+                Content = UiKit.IconWithText("plus", "Новый чат", 15, Ui.Body, "Text"),
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(12, 8, 12, 8),
             };
@@ -293,11 +305,11 @@ namespace NetIntelligentChat.Wpf
             newChat.Click += (s, e) => RunGuarded(StartNewChat);
             top.Children.Add(newChat);
 
-            var searchIcon = Icons.Create("search", 15, "Faint");
+            var searchIcon = Icons.Create("search", 14, "Faint");
             searchIcon.HorizontalAlignment = HorizontalAlignment.Left;
             searchIcon.VerticalAlignment = VerticalAlignment.Center;
             searchIcon.Margin = new Thickness(11, 0, 0, 0);
-            var searchHint = new TextBlock { Text = "Поиск по чатам", FontSize = 13, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(33, 0, 0, 0) }
+            var searchHint = new TextBlock { Text = "Поиск по чатам", FontSize = Ui.Body, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(32, 0, 0, 0) }
                 .Themed(TextBlock.ForegroundProperty, "Faint");
             AutomationProperties.SetAutomationId(_chatSearch, UiIds.ChatSearch);
             AutomationProperties.SetName(_chatSearch, "Поиск по чатам");
@@ -314,15 +326,20 @@ namespace NetIntelligentChat.Wpf
             DockPanel.SetDock(top, Dock.Top);
             panel.Children.Add(top);
 
-            var footer = new StackPanel { Margin = new Thickness(8, 4, 8, 10) };
-            var settings = new Button { Content = UiKit.IconWithText("sliders", "Настройки", 15, 13, "Text"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 8, 10, 8) }
+            // Внизу одна строка: «Настройки» и значок очистки. Опасное действие не равно по весу безобидному и не лежит под пальцем рядом с ним.
+            var footer = new Grid { Margin = new Thickness(8, 4, 8, 10) };
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var settings = new Button { Content = UiKit.IconWithText("sliders", "Настройки", 15, Ui.Body, "Text"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 8, 10, 8) }
                 .Styled("GhostButton");
             AutomationProperties.SetAutomationId(settings, UiIds.Settings);
             AutomationProperties.SetName(settings, "Настройки");
             settings.Click += (s, e) => RunGuarded(() => OpenSettings(null));
-            var clear = new Button { Content = UiKit.IconWithText("trash", "Очистить историю", 15, 13), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 8, 10, 8) }
-                .Styled("GhostButton");
+            var clear = new Button { Content = Icons.Create("trash", 15, "Muted"), Width = 34, Height = 34, ToolTip = UiKit.Tip("Очистить историю…") }
+                .Styled("IconButton");
+            AutomationProperties.SetName(clear, "Очистить историю");
             clear.Click += (s, e) => RunGuarded(ClearHistory);
+            Grid.SetColumn(clear, 1);
             footer.Children.Add(settings);
             footer.Children.Add(clear);
             DockPanel.SetDock(footer, Dock.Bottom);
@@ -337,17 +354,17 @@ namespace NetIntelligentChat.Wpf
                 .Themed(Border.BackgroundProperty, "Surface").Themed(Border.BorderBrushProperty, "Border");
         }
 
-        private static Border BuildDatabaseChip(out TextBlock text)
+        private static Border BuildDatabaseChip(out TextBlock text, out Ellipse dot)
         {
-            var dot = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            dot = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             dot.SetResourceReference(Shape.FillProperty, "Success");
-            text = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220, VerticalAlignment = VerticalAlignment.Center }
+            text = new TextBlock { FontSize = Ui.Small, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220, VerticalAlignment = VerticalAlignment.Center }
                 .Themed(TextBlock.ForegroundProperty, "Muted");
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(dot);
             row.Children.Add(text);
-            return new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 11, 4), Child = row, VerticalAlignment = VerticalAlignment.Center }
-                .Themed(Border.BackgroundProperty, "Surface");
+            return new Border { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Padding = new Thickness(10, 3, 11, 3), Child = row, VerticalAlignment = VerticalAlignment.Center }
+                .Themed(Border.BorderBrushProperty, "Border");
         }
 
         private void ToggleSidebar()
@@ -356,6 +373,7 @@ namespace NetIntelligentChat.Wpf
             _sidebarColumn.Width = show ? new GridLength(SidebarWidth) : new GridLength(0);
             // Скрытый элемент закрывает и открытую подсказку списка: иначе она зависает над беседой.
             _sidebar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            ApplyCompact();
             // Подсказка, открытая над списком, сама не закрывается при скрытии (курсор не двигался): закрываем явно.
             if (!show)
                 CloseListToolTips();
@@ -396,7 +414,7 @@ namespace NetIntelligentChat.Wpf
                     var text = all.Count > 0 ? "Ничего не найдено." : _host.Settings.SaveHistory ? "Здесь появятся ваши чаты." : "История чатов выключена в настройках.";
                     var empty = new ListBoxItem
                     {
-                        Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6, 8, 6), FontSize = 12.5 }.Themed(TextBlock.ForegroundProperty, "Faint"),
+                        Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6, 8, 6), FontSize = Ui.Small }.Themed(TextBlock.ForegroundProperty, "Faint"),
                         IsEnabled = false,
                     };
                     AutomationProperties.SetName(empty, all.Count > 0 ? "Ничего не найдено" : "Список чатов пуст");
@@ -414,7 +432,7 @@ namespace NetIntelligentChat.Wpf
         {
             var item = new ListBoxItem
             {
-                Content = new TextBlock { Text = title, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 12, 8, 3) }.Themed(TextBlock.ForegroundProperty, "Faint"),
+                Content = new TextBlock { Text = title, FontSize = Ui.Caption, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 14, 8, 3) }.Themed(TextBlock.ForegroundProperty, "Faint"),
                 IsHitTestVisible = false,
                 Focusable = false,
             };
@@ -424,14 +442,14 @@ namespace NetIntelligentChat.Wpf
 
         private ListBoxItem BuildListItem(ChatSummary summary)
         {
-            var title = new TextBlock { Text = summary.Title, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13.5 }.Themed(TextBlock.ForegroundProperty, "Text");
+            var title = new TextBlock { Text = summary.Title, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = Ui.Body }.Themed(TextBlock.ForegroundProperty, "Text");
             var local = summary.UpdatedUtc.ToLocalTime();
             var when = local.Date == DateTime.Now.Date ? local.ToString("HH:mm") : local.ToString("dd.MM HH:mm");
             var sub = new TextBlock
             {
                 Text = when + (string.IsNullOrWhiteSpace(summary.Model) ? "" : " · " + summary.Model),
-                FontSize = 11.5,
-                Margin = new Thickness(0, 1, 0, 0),
+                FontSize = Ui.Caption,
+                Margin = new Thickness(0, 2, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             }.Themed(TextBlock.ForegroundProperty, "Faint");
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -531,7 +549,15 @@ namespace NetIntelligentChat.Wpf
             _record = record;
             _transcript.Children.Clear();
             _welcome = null;
-            Render(record);
+            _restoring = true; // сохранённая беседа появляется сразу целиком, без поочерёдного проявления сотни элементов
+            try
+            {
+                Render(record);
+            }
+            finally
+            {
+                _restoring = false;
+            }
 
             var current = _host.Settings.EngineId;
             if (record.EngineId == EngineIds.BuiltIn && current == EngineIds.BuiltIn && record.AgentHistory != null)
@@ -778,7 +804,7 @@ namespace NetIntelligentChat.Wpf
                 var models = await Task.Run(() => _host.RefreshModelsAsync(providerId, CancellationToken.None));
                 UpdateHeader();
                 Add(MessageFactory.Notice("Моделей у провайдера: " + models.Count + (models.Count == 0 ? ". Введите имя модели вручную." : ". Выберите её в списке под полем ввода.")));
-                SetStatus("Готов к работе.");
+                SetStatus(IdleHint);
             }
             catch (AgentException ex)
             {
@@ -806,6 +832,8 @@ namespace NetIntelligentChat.Wpf
 
             var branding = _host.Profile.Branding;
             _dbText.Text = string.IsNullOrWhiteSpace(_host.Context.Name) ? branding.ContextFallback : _host.Context.Name;
+            // Точка не «горит зелёным» по умолчанию: она говорит, разрешён ли чат в этом контексте (список разрешённых проектов в настройках).
+            _dbDot.SetResourceReference(Shape.FillProperty, _host.ContextAllowed ? "Success" : "Warn");
             _dbText.ToolTip = UiKit.Tip(branding.ContextLabel + ": " + _host.Context.Name + (string.IsNullOrWhiteSpace(_host.Context.Details) ? "" : " (" + _host.Context.Details + ")"));
             _accessText.Text = AccessSummary(settings);
             _accessChip.ToolTip = UiKit.Tip(AccessDetails(settings));
@@ -909,6 +937,7 @@ namespace NetIntelligentChat.Wpf
         {
             _welcome = BuildWelcome();
             _transcript.Children.Add(_welcome);
+            FitWelcome();
         }
 
         private void RemoveWelcome()
@@ -930,42 +959,34 @@ namespace NetIntelligentChat.Wpf
             _transcript.Children.RemoveAt(index);
             _welcome = BuildWelcome();
             _transcript.Children.Insert(index, _welcome);
+            FitWelcome();
         }
 
+        /// <summary>
+        /// Пустой экран: заголовок, одно предложение о том, что делает агент, и несколько готовых вопросов строками. Без значка над заголовком,
+        /// без сетки одинаковых карточек и без плашек «база, модель, режим»: всё это уже видно в шапке и под полем ввода.
+        /// </summary>
         private FrameworkElement BuildWelcome()
         {
             var settings = _host.Settings;
             var branding = _host.Profile.Branding;
-            var root = new StackPanel { Margin = new Thickness(0, 40, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 640 };
+            var root = new StackPanel { Margin = new Thickness(0, 24, 0, 56), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Width = 560 };
+            root.MaxWidth = 560;
 
-            var sparkIcon = Icons.Create("spark", 24, "Accent");
-            sparkIcon.HorizontalAlignment = HorizontalAlignment.Center;
-            sparkIcon.VerticalAlignment = VerticalAlignment.Center;
-            var mark = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(15), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 18), Child = sparkIcon }
-                .Themed(Border.BackgroundProperty, "AccentSoft");
-            root.Children.Add(mark);
-            root.Children.Add(new TextBlock { Text = branding.WelcomeTitle, FontSize = 26, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center }
+            root.Children.Add(new TextBlock { Text = branding.WelcomeTitle, FontSize = Ui.Display, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap }
                 .Themed(TextBlock.ForegroundProperty, "Text"));
             root.Children.Add(new TextBlock
             {
                 Text = branding.WelcomeSubtitle,
-                FontSize = 14,
+                FontSize = Ui.Message,
+                LineHeight = 22,
                 TextWrapping = TextWrapping.Wrap,
-                TextAlignment = TextAlignment.Center,
-                Margin = new Thickness(0, 8, 0, 22),
+                Margin = new Thickness(0, 8, 0, 24),
             }.Themed(TextBlock.ForegroundProperty, "Muted"));
-
-            // Что сейчас включено: база, модель и режим одной строкой значков.
-            var facts = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 22) };
-            facts.Children.Add(Fact(branding.ContextLabel, string.IsNullOrWhiteSpace(_host.Context.Name) ? "—" : _host.Context.Name));
-            facts.Children.Add(Fact(settings.EngineId == EngineIds.BuiltIn ? "Модель" : "Движок",
-                settings.EngineId == EngineIds.BuiltIn ? (string.IsNullOrWhiteSpace(settings.ModelId) ? "не выбрана" : settings.ModelId) : EngineIds.DisplayName(settings.EngineId)));
-            facts.Children.Add(Fact("Режим", _host.Mode.Mode == WriteMode.ReadWrite ? "запись с подтверждением" : "только чтение"));
-            root.Children.Add(facts);
 
             if (NeedsSetup(settings))
             {
-                var setupText = new TextBlock { Text = "Перед первым вопросом укажите провайдера и модель: адрес API, ключ и имя модели.", TextWrapping = TextWrapping.Wrap, FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center }
+                var setupText = new TextBlock { Text = "Перед первым вопросом укажите провайдера и модель: адрес API, ключ и имя модели.", TextWrapping = TextWrapping.Wrap, FontSize = Ui.Body, VerticalAlignment = VerticalAlignment.Center }
                     .Themed(TextBlock.ForegroundProperty, "Text");
                 var setupButton = new Button { Content = "Открыть настройки", Margin = new Thickness(14, 0, 0, 0) }.Styled("PrimaryButton");
                 setupButton.Click += (s, e) => RunGuarded(() => OpenSettings("model"));
@@ -973,16 +994,16 @@ namespace NetIntelligentChat.Wpf
                 DockPanel.SetDock(setupButton, Dock.Right);
                 setupRow.Children.Add(setupButton);
                 setupRow.Children.Add(setupText);
-                root.Children.Add(new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 14, 12), Margin = new Thickness(0, 0, 0, 18), Child = setupRow }
+                root.Children.Add(new Border { CornerRadius = new CornerRadius(Ui.RadiusPanel), Padding = new Thickness(16, 12, 14, 12), Margin = new Thickness(0, 0, 0, 20), Child = setupRow }
                     .Themed(Border.BackgroundProperty, "WarnSoft"));
             }
 
             if (branding.Suggestions.Count > 0)
             {
-                var grid = new UniformGrid { Columns = 2 };
+                var list = new StackPanel { Margin = new Thickness(-12, 0, -12, 0) };
                 foreach (var suggestion in branding.Suggestions)
-                    grid.Children.Add(Suggestion(suggestion.Title, suggestion.Subtitle, suggestion.Prompt, suggestion.SendNow));
-                root.Children.Add(grid);
+                    list.Children.Add(Suggestion(suggestion.Title, suggestion.Subtitle, suggestion.Prompt, suggestion.SendNow));
+                root.Children.Add(list);
             }
 
             var note = new List<string>
@@ -995,26 +1016,32 @@ namespace NetIntelligentChat.Wpf
                 note.Add("Дополнительный доступ: " + extras.Replace(branding.AccessHostName + " · ", "") + ".");
             if (!_host.ContextAllowed)
                 root.Children.Add(MessageFactory.Error(string.Format(branding.ContextDisabledFormat, _host.Context.Name, settings.AllowedDatabases)));
-            root.Children.Add(new TextBlock { Text = string.Join(" ", note), FontSize = 12, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 20, 0, 0) }
+            root.Children.Add(new TextBlock { Text = string.Join(" ", note), FontSize = Ui.Small, LineHeight = 18, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 24, 0, 0) }
                 .Themed(TextBlock.ForegroundProperty, "Faint"));
             return root;
         }
 
-        private static UIElement Fact(string label, string value)
+        /// <summary>Растягивает пустой экран на высоту видимой области, чтобы его содержимое стояло по центру, а не прижималось к верху.</summary>
+        private void FitWelcome()
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(new TextBlock { Text = label + "  ", FontSize = 12 }.Themed(TextBlock.ForegroundProperty, "Faint"));
-            row.Children.Add(new TextBlock { Text = value, FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 }.Themed(TextBlock.ForegroundProperty, "Text"));
-            return new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 5, 12, 5), Margin = new Thickness(4), Child = row }
-                .Themed(Border.BackgroundProperty, "Surface");
+            if (_welcome == null)
+                return;
+            _welcome.MinHeight = Math.Max(0, _scroll.ViewportHeight - _transcript.Margin.Top - _transcript.Margin.Bottom);
         }
 
         private Button Suggestion(string title, string description, string prompt, bool sendNow)
         {
-            var content = new StackPanel();
-            content.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, "Text"));
-            content.Children.Add(new TextBlock { Text = description, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) }.Themed(TextBlock.ForegroundProperty, "Muted"));
-            var button = new Button { Content = content, Margin = new Thickness(4), MinHeight = 66 }.Styled("SuggestionButton");
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = title, FontSize = Ui.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, "Text"));
+            text.Children.Add(new TextBlock { Text = description, FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) }.Themed(TextBlock.ForegroundProperty, "Muted"));
+            var arrow = Icons.Create("chevronRight", 13, "Faint");
+            arrow.VerticalAlignment = VerticalAlignment.Center;
+            arrow.Margin = new Thickness(12, 0, 0, 0);
+            var row = new DockPanel();
+            DockPanel.SetDock(arrow, Dock.Right);
+            row.Children.Add(arrow);
+            row.Children.Add(text);
+            var button = new Button { Content = row, Margin = new Thickness(0, 1, 0, 1) }.Styled("SuggestionButton");
             AutomationProperties.SetAutomationId(button, UiIds.Suggestion);
             AutomationProperties.SetName(button, title);
             button.Click += (s, e) =>
@@ -1050,7 +1077,7 @@ namespace NetIntelligentChat.Wpf
                     break;
                 case ChatState.Busy:
                     SetBusy(true);
-                    SetStatus("Агент отвечает…");
+                    SetStatus("Агент отвечает… Esc — остановить");
                     break;
                 case ChatState.Failed:
                     SetBusy(false);
@@ -1061,7 +1088,7 @@ namespace NetIntelligentChat.Wpf
                     break;
                 default:
                     SetBusy(false);
-                    SetStatus("Готов к работе.");
+                    SetStatus(IdleHint);
                     break;
             }
         });
@@ -1265,9 +1292,19 @@ namespace NetIntelligentChat.Wpf
             if (_thinking != null)
                 _transcript.Children.Remove(_thinking);
             _transcript.Children.Add(element);
+            if (!_restoring)
+                Ui.Appear(element);
             UpdateThinking();
             if (atBottom)
                 _scroll.ScrollToEnd();
+        }
+
+        /// <summary>Узкое окно: подписи под полем ввода сворачиваются до значков, полный текст остаётся в подсказках.</summary>
+        private void ApplyCompact()
+        {
+            var compact = ActualWidth - (_sidebar.Visibility == Visibility.Visible ? SidebarWidth : 0) < 640;
+            _accessText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            _picker.Compact(compact);
         }
 
         /// <summary>Мигающие точки под беседой, пока агент работает, а текста ответа ещё нет и вопроса к пользователю нет.</summary>

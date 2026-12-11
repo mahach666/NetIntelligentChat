@@ -24,11 +24,12 @@ namespace NetIntelligentChat.Wpf
 
         public AssistantMessage()
         {
-            Margin = new Thickness(0, 6, 0, 8);
+            Margin = new Thickness(0, 8, 0, 10);
+            Background = Brushes.Transparent; // вся площадь сообщения ловит мышь: по наведению появляется «Копировать»
             _body = new RichTextBox
             {
                 IsReadOnly = true,
-                FontSize = 14,
+                FontSize = Ui.Message,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Visibility = Visibility.Collapsed, // пока текста нет (идут только рассуждения или инструменты), пустое поле не занимает места
@@ -36,7 +37,7 @@ namespace NetIntelligentChat.Wpf
             };
             AutomationProperties.SetAutomationId(_body, UiIds.AssistantMessage);
 
-            _thoughtsText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontStyle = FontStyles.Italic, FontSize = 12.5, Margin = new Thickness(22, 2, 0, 6) }
+            _thoughtsText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, LineHeight = 18, Margin = new Thickness(19, 2, 0, 8) }
                 .Themed(TextBlock.ForegroundProperty, "Muted");
             _thoughtsExpander = new Expander
             {
@@ -44,7 +45,7 @@ namespace NetIntelligentChat.Wpf
                 IsExpanded = false,
                 Visibility = Visibility.Collapsed,
                 Content = _thoughtsText,
-                FontSize = 12.5,
+                FontSize = Ui.Small,
                 Margin = new Thickness(0, 0, 0, 4),
             };
 
@@ -55,19 +56,27 @@ namespace NetIntelligentChat.Wpf
                 Margin = new Thickness(-6, 4, 0, 0),
                 Padding = new Thickness(7, 3, 9, 3),
                 Visibility = Visibility.Collapsed,
+                Opacity = 0,
             }.Styled("GhostButton");
             AutomationProperties.SetAutomationId(_copy, UiIds.CopyAnswer);
             AutomationProperties.SetName(_copy, "Копировать ответ");
             _copy.Click += (s, e) =>
             {
                 if (Clipboard2.TrySetText(_text.ToString()))
-                    _copy.Content = UiKit.IconWithText("check", "Скопировано", 14, 12, "Success");
+                    _copy.Content = UiKit.IconWithText("check", "Скопировано", 14, Ui.Small, "Success");
             };
 
             Children.Add(_thoughtsExpander);
             Children.Add(_body);
             Children.Add(_copy);
+
+            // Действие над ответом нужно не всегда: показываем его при наведении мыши и при работе с клавиатуры, в покое оно не отвлекает.
+            MouseEnter += (s, e) => ShowActions(true);
+            MouseLeave += (s, e) => ShowActions(IsKeyboardFocusWithin);
+            IsKeyboardFocusWithinChanged += (s, e) => ShowActions(IsMouseOver || IsKeyboardFocusWithin);
         }
+
+        private void ShowActions(bool visible) => _copy.Opacity = visible ? 1 : 0;
 
         /// <summary>Ответ закончен: появляется кнопка копирования всего ответа.</summary>
         public void Complete()
@@ -107,31 +116,33 @@ namespace NetIntelligentChat.Wpf
         }
     }
 
-    /// <summary>Строка вызова инструмента: значок состояния, название и статус. Пока инструмент работает, значок мигает.</summary>
+    /// <summary>
+    /// Строка вызова инструмента: значок состояния, имя и, пока не готово, статус. Без рамки и подложки: вызовы идут тихой строкой между
+    /// репликами и не спорят с ответом за внимание. Состояние читается и с экрана, и из дерева UI Automation (в имени строки есть статус).
+    /// </summary>
     internal sealed class ToolRow : Border
     {
         private readonly ContentControl _state = new ContentControl { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
-        private readonly TextBlock _title = new TextBlock { FontFamily = UiKit.Mono, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-        private readonly TextBlock _status = new TextBlock { FontSize = 12, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock _title = new TextBlock { FontFamily = UiKit.Mono, FontSize = Ui.Small, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock _status = new TextBlock { FontSize = Ui.Small, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         private Ellipse _pulse;
 
         public ToolRow(string title, string status)
         {
-            CornerRadius = new CornerRadius(9);
-            BorderThickness = new Thickness(1);
-            Padding = new Thickness(10, 6, 12, 6);
-            Margin = new Thickness(0, 3, 0, 3);
+            CornerRadius = new CornerRadius(6);
+            Padding = new Thickness(0, 3, 10, 3);
+            Margin = new Thickness(0, 1, 0, 1);
             HorizontalAlignment = HorizontalAlignment.Left;
-            MaxWidth = 700;
-            this.Themed(BackgroundProperty, "Surface").Themed(BorderBrushProperty, "Border");
+            MaxWidth = 680;
+            Background = Brushes.Transparent;
 
-            _title.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-            _status.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            _title.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            _status.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            _state.Margin = new Thickness(0, 0, 9, 0);
+            _state.Margin = new Thickness(0, 0, 8, 0);
             Grid.SetColumn(_title, 1);
             Grid.SetColumn(_status, 2);
             grid.Children.Add(_state);
@@ -148,10 +159,15 @@ namespace NetIntelligentChat.Wpf
         {
             Label = string.IsNullOrWhiteSpace(title) ? "инструмент" : title;
             _title.Text = Label;
-            _status.Text = ChatTexts.ToolStatus(status);
+            var statusText = ChatTexts.ToolStatus(status);
+            // Готовый вызов не подписывается: галочка уже всё сказала. Остальные состояния словом, чтобы их не нужно было угадывать по цвету.
+            _status.Text = status == "completed" ? "" : statusText;
+            _status.Visibility = status == "completed" ? Visibility.Collapsed : Visibility.Visible;
             ToolTip = UiKit.Tip(Label);
+            AutomationProperties.SetName(this, Label + ", " + statusText);
 
             StopPulse();
+            _title.SetResourceReference(TextBlock.ForegroundProperty, status == "failed" || status == "declined" ? "Faint" : "Muted");
             switch (status)
             {
                 case "completed":
@@ -159,20 +175,19 @@ namespace NetIntelligentChat.Wpf
                     break;
                 case "failed":
                     _state.Content = Icons.Create("close", 13, "Danger", 1.9);
-                    _status.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
                     break;
                 case "declined":
                     _state.Content = Icons.Create("close", 13, "Faint", 1.9);
                     break;
                 default:
-                    _pulse = new Ellipse { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                    _pulse = new Ellipse { Width = 7, Height = 7, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                     _pulse.SetResourceReference(Shape.FillProperty, "Accent");
                     _state.Content = _pulse;
-                    _pulse.BeginAnimation(OpacityProperty, new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(650)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+                    if (Ui.Animations)
+                        _pulse.BeginAnimation(OpacityProperty, new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(650)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
                     break;
             }
-            if (status != "failed")
-                _status.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            _status.SetResourceReference(TextBlock.ForegroundProperty, status == "failed" ? "Danger" : "Faint");
         }
 
         private void StopPulse()
@@ -194,14 +209,17 @@ namespace NetIntelligentChat.Wpf
             HorizontalAlignment = HorizontalAlignment.Left;
             for (var i = 0; i < 3; i++)
             {
-                var dot = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(0, 0, 6, 0) };
+                var dot = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(0, 0, 6, 0) };
                 dot.SetResourceReference(Shape.FillProperty, "Faint");
-                dot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(600))
+                if (Ui.Animations)
                 {
-                    AutoReverse = true,
-                    RepeatBehavior = RepeatBehavior.Forever,
-                    BeginTime = TimeSpan.FromMilliseconds(i * 180),
-                });
+                    dot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(600))
+                    {
+                        AutoReverse = true,
+                        RepeatBehavior = RepeatBehavior.Forever,
+                        BeginTime = TimeSpan.FromMilliseconds(i * 180),
+                    });
+                }
                 Children.Add(dot);
             }
         }
@@ -234,23 +252,24 @@ namespace NetIntelligentChat.Wpf
                 Text = text,
                 IsReadOnly = true,
                 TextWrapping = TextWrapping.Wrap,
-                FontSize = 14,
+                FontSize = Ui.Message,
             }.Styled("BareTextBox");
             AutomationProperties.SetAutomationId(box, UiIds.UserMessage);
+            // Реплика пользователя начинает новый ход: над ней больший отступ, чем между частями ответа.
             return new Border
             {
-                CornerRadius = new CornerRadius(14, 14, 4, 14),
-                Padding = new Thickness(14, 9, 14, 10),
-                Margin = new Thickness(0, 14, 0, 8),
+                CornerRadius = new CornerRadius(Ui.RadiusPanel),
+                Padding = new Thickness(14, 10, 14, 10),
+                Margin = new Thickness(0, 22, 0, 8),
                 HorizontalAlignment = HorizontalAlignment.Right,
-                MaxWidth = 620,
+                MaxWidth = 560,
                 Child = box,
             }.Themed(Border.BackgroundProperty, "Bubble");
         }
 
         public static UIElement Error(string text)
         {
-            var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 13 }.Themed(TextBlock.ForegroundProperty, "Text");
+            var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = Ui.Body }.Themed(TextBlock.ForegroundProperty, "Text");
             AutomationProperties.SetAutomationId(block, UiIds.ErrorMessage);
             var icon = Icons.Create("warning", 16, "Danger");
             icon.VerticalAlignment = VerticalAlignment.Top;
@@ -263,7 +282,7 @@ namespace NetIntelligentChat.Wpf
             row.Children.Add(block);
             return new Border
             {
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = new CornerRadius(Ui.RadiusControl),
                 Padding = new Thickness(13, 10, 13, 10),
                 Margin = new Thickness(0, 8, 0, 8),
                 Child = row,
@@ -275,7 +294,8 @@ namespace NetIntelligentChat.Wpf
         {
             Text = text,
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 12.5,
+            FontSize = Ui.Small,
+            LineHeight = 18,
             Margin = new Thickness(0, 6, 0, 6),
         }.Themed(TextBlock.ForegroundProperty, "Muted");
     }

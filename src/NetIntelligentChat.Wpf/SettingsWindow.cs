@@ -61,7 +61,7 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBox _timeout = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly TextBox _toolRounds = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly Button _test = new Button { Content = "Проверить подключение", Padding = new Thickness(12, 4, 12, 4) };
-        private readonly TextBlock _testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        private readonly TextBlock _testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small };
 
         // ---- вкладка «Доступ» ----
         private readonly CheckBox _filesEnabled = new CheckBox { Content = "Разрешить агенту работать с файлами на этом компьютере" };
@@ -115,7 +115,7 @@ namespace NetIntelligentChat.Wpf
             ChatTheme.Apply(host.Settings.Theme);
             ChatTheme.Attach(this);
             FontFamily = UiKit.Font;
-            FontSize = 13.5;
+            FontSize = Ui.Body;
             this.Themed(BackgroundProperty, "Bg");
             SetResourceReference(ForegroundProperty, "Text");
 
@@ -1003,16 +1003,17 @@ namespace NetIntelligentChat.Wpf
         private static TextBlock Heading(string text, bool first = false) => new TextBlock
         {
             Text = text,
-            FontSize = 15,
+            FontSize = Ui.Heading,
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, first ? 8 : 22, 0, 6),
+            Margin = new Thickness(0, first ? 8 : 26, 0, 6),
         }.Themed(TextBlock.ForegroundProperty, "Text");
 
         private static TextBlock Hint(string text) => new TextBlock
         {
             Text = text,
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 12.5,
+            FontSize = Ui.Small,
+            LineHeight = 17,
             Margin = new Thickness(0, 4, 0, 4),
         }.Themed(TextBlock.ForegroundProperty, "Muted");
 
@@ -1022,14 +1023,14 @@ namespace NetIntelligentChat.Wpf
         private static TextBlock Note() => new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 12.5,
+            FontSize = Ui.Small,
             Margin = new Thickness(0, 2, 0, 0),
         }.Themed(TextBlock.ForegroundProperty, "Muted");
 
         private static UIElement Labeled(string label, UIElement control)
         {
             var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 4), TextWrapping = TextWrapping.Wrap, FontSize = 13 }.Themed(TextBlock.ForegroundProperty, "Text"));
+            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 5), TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small }.Themed(TextBlock.ForegroundProperty, "Muted"));
             panel.Children.Add(control);
             return panel;
         }

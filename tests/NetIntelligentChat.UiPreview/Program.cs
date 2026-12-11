@@ -25,6 +25,7 @@ namespace NetIntelligentChat.UiPreview
         {
             var output = args.Length > 0 ? args[0] : "ui-preview";
             Directory.CreateDirectory(output);
+            Ui.Animations = false; // кадр не должен прийтись на середину появления или мигания
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var failures = 0;
@@ -39,6 +40,8 @@ namespace NetIntelligentChat.UiPreview
             }
             failures += Run("theme-auto-follows-host", ThemeAutoFollowsHost);
             failures += Run("light-narrow", () => Scenarios.Narrow(work, ThemeModes.Light, output));
+            failures += Run("dark-narrow", () => Scenarios.Narrow(work, ThemeModes.Dark, output));
+            failures += Run("light-setup", () => Scenarios.Setup(work, ThemeModes.Light, output));
             failures += Run("dark-settings-access", () => Scenarios.Settings(work, ThemeModes.Dark, output, "access"));
             failures += Run("light-settings-general", () => Scenarios.Settings(work, ThemeModes.Light, output, "general"));
 
@@ -95,6 +98,14 @@ namespace NetIntelligentChat.UiPreview
             var host = CreateHost(work, theme, configured: true);
             var view = new ChatView(host);
             Capture(view, 1280, 820, Path.Combine(output, theme + "-welcome.png"));
+        }
+
+        /// <summary>Первый запуск: провайдер не настроен, на пустом экране предложение открыть настройки.</summary>
+        public static void Setup(string work, string theme, string output)
+        {
+            var host = CreateHost(work, theme, configured: false);
+            var view = new ChatView(host);
+            Capture(view, 1280, 820, Path.Combine(output, theme + "-setup.png"));
         }
 
         public static void Narrow(string work, string theme, string output)
@@ -179,10 +190,15 @@ namespace NetIntelligentChat.UiPreview
             view.OpenChat("sample-open");
             view.PreviewAdd(new ToolRow("list_notes", "in_progress"));
             view.PreviewAdd(MessageFactory.Notice("Режим «Только чтение»: инструменты записи недоступны агенту."));
+            // Уже решённая карточка (свёрнутая строка) и новая, ждущая решения.
+            var decided = new DecisionCard("Агент просит: добавить заметку", new[] { "Текст: Позвонить поставщику" },
+                new[] { new CardButton("Подтвердить", "x"), new CardButton("Отклонить", "y") }, "Warn", approveIndex: 0);
+            view.PreviewAdd(decided);
+            decided.Resolve(0, "Подтвердить");
             var request = new ConfirmationRequest
             {
                 Title = "добавить заметку",
-                Lines = new[] { "Текст: Проверить чертежи листа 12" },
+                Lines = new[] { "Текст: Проверить чертежи листа 12", "Список: Рабочие" },
             };
             _ = view.RequestConfirmationAsync(request, TimeSpan.FromMinutes(5), CancellationToken.None);
             view.PreviewBusy();
@@ -287,7 +303,7 @@ namespace NetIntelligentChat.UiPreview
             record.Items.Add(new TranscriptItem
             {
                 Kind = TranscriptKind.Assistant,
-                Text = "Нашёл **2 заметки**. Вот что стоит сделать сегодня:\n\n## Список\n- «Позвонить поставщику» — срочно\n- «Проверить чертежи листа 12» — до конца дня\n\nЧтобы добавить напоминание, агент вызывает инструмент:\n```\nadd_note text=\"Проверить чертежи листа 12\"\n```\nИмя инструмента `add_note` видно в карточке подтверждения. Дальше можно:\n\n1. Добавить напоминание с временем.\n2. Выгрузить список вместе с датами.\n\nОдну заметку добавить не удалось: запись выключена.",
+                Text = "Нашёл **2 заметки**. Вот что стоит сделать сегодня:\n\n## Список\n- «Позвонить поставщику» — срочно\n- «Проверить чертежи листа 12» — до конца дня\n\nЧтобы добавить напоминание, агент вызывает инструмент:\n```json\n{ \"tool\": \"add_note\", \"text\": \"Проверить чертежи листа 12\" }\n```\nИмя инструмента `add_note` видно в карточке подтверждения. Дальше можно:\n\n1. Добавить напоминание с временем.\n2. Выгрузить список вместе с датами.\n\nОдну заметку добавить не удалось: запись выключена.",
             });
             record.Items.Add(new TranscriptItem { Kind = TranscriptKind.User, Text = "Добавь заметку про звонок поставщику." });
             record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Error, Text = "Модель не ответила за 120 с. Проверьте подключение и попробуйте ещё раз." });

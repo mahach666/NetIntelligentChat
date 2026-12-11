@@ -1,9 +1,71 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace NetIntelligentChat.Wpf
 {
+    /// <summary>
+    /// Шкалы оформления. Размеры шрифта идут ступенями, между которыми видна разница (раньше было шесть почти одинаковых от 11.5 до 14,
+    /// и иерархию делал только вес). Скругления тоже три, а не десять. Менять размеры в разметке «на глаз» не нужно: берём ступень отсюда.
+    /// </summary>
+    internal static class Ui
+    {
+        /// <summary>Подписи, время, названия групп.</summary>
+        public const double Caption = 11;
+
+        /// <summary>Второстепенное: подсказки, значки под полем ввода, статус.</summary>
+        public const double Small = 12;
+
+        /// <summary>Элементы интерфейса: кнопки, списки, подписи полей.</summary>
+        public const double Body = 13;
+
+        /// <summary>Текст сообщений и поле ввода.</summary>
+        public const double Message = 14;
+
+        /// <summary>Моноширинный текст (код, имена инструментов): у Cascadia Mono глифы крупнее, поэтому на полступени ниже текста.</summary>
+        public const double Code = 12.5;
+
+        /// <summary>Заголовок раздела.</summary>
+        public const double Heading = 16;
+
+        /// <summary>Заголовок первого уровня в ответе.</summary>
+        public const double Title = 20;
+
+        /// <summary>Заголовок пустого экрана.</summary>
+        public const double Display = 24;
+
+        public const double RadiusControl = 8;
+        public const double RadiusPanel = 12;
+        public const double RadiusComposer = 14;
+
+        /// <summary>
+        /// Движение включено. Берётся из настройки Windows «Анимация в окнах» (в удалённом сеансе она выключена): выключена значит
+        /// никаких появлений и мигания, элементы просто стоят. Снимки интерфейса тоже выключают движение, чтобы кадр не пришёлся на середину.
+        /// </summary>
+        public static bool Animations { get; set; } = SystemParameters.ClientAreaAnimation;
+
+        /// <summary>Новый элемент беседы появляется плавно: за 180 мс проявляется и поднимается на 6 px. Без нужды не мельтешит: только ease-out, без отскоков.</summary>
+        public static void Appear(UIElement element)
+        {
+            if (!Animations || element == null)
+                return;
+            var move = new TranslateTransform(0, 6);
+            var duration = TimeSpan.FromMilliseconds(180);
+            var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
+            var fade = new DoubleAnimation(0, 1, duration) { EasingFunction = ease };
+            fade.Completed += (s, e) =>
+            {
+                element.BeginAnimation(UIElement.OpacityProperty, null);
+                element.ClearValue(UIElement.RenderTransformProperty);
+            };
+            element.RenderTransform = move;
+            element.BeginAnimation(UIElement.OpacityProperty, fade);
+            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, duration) { EasingFunction = ease });
+        }
+    }
+
     /// <summary>Общие мелочи оформления: шрифты, подсказки, цвет по ключу палитры.</summary>
     internal static class UiKit
     {
@@ -32,13 +94,13 @@ namespace NetIntelligentChat.Wpf
             {
                 Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 },
                 FontFamily = Font,
-                FontSize = 12,
+                FontSize = Ui.Small,
             };
             ChatTheme.Attach(tip);
             return tip;
         }
 
-        public static TextBlock Text(string text, double size = 13.5, string brush = "Text", FontWeight? weight = null, bool wrap = true)
+        public static TextBlock Text(string text, double size = Ui.Body, string brush = "Text", FontWeight? weight = null, bool wrap = true)
         {
             var block = new TextBlock { Text = text, FontSize = size, TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap };
             if (weight.HasValue)
@@ -50,7 +112,7 @@ namespace NetIntelligentChat.Wpf
         /// <summary>Контекстное меню в общем оформлении.</summary>
         public static ContextMenu Menu()
         {
-            var menu = new ContextMenu { FontFamily = Font, FontSize = 13 };
+            var menu = new ContextMenu { FontFamily = Font, FontSize = Ui.Body };
             ChatTheme.Attach(menu);
             return menu;
         }
@@ -63,7 +125,7 @@ namespace NetIntelligentChat.Wpf
         }
 
         /// <summary>Кнопка со значком и подписью в ряд.</summary>
-        public static object IconWithText(string icon, string text, double iconSize = 14, double textSize = 12, string brush = null)
+        public static object IconWithText(string icon, string text, double iconSize = 14, double textSize = Ui.Small, string brush = null)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             var image = Icons.Create(icon, iconSize, brush ?? "Muted");
