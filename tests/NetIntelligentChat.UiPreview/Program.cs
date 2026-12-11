@@ -39,6 +39,7 @@ namespace NetIntelligentChat.UiPreview
                 failures += Run(theme + "-settings-model", () => Scenarios.Settings(work, theme, output, "model"));
             }
             failures += Run("theme-auto-follows-host", ThemeAutoFollowsHost);
+            failures += Run("palette-contrast", PaletteContrast);
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
                 failures += Run(theme + "-answer", () => Scenarios.Answer(work, theme, output));
             failures += Run("light-narrow", () => Scenarios.Narrow(work, ThemeModes.Light, output));
@@ -75,6 +76,71 @@ namespace NetIntelligentChat.UiPreview
             {
                 ChatTheme.HostPrefersDark = previous;
             }
+        }
+
+        /// <summary>
+        /// Цвет текста и цвет акцента читаются на любой подложке палитры: отношение яркостей по WCAG не ниже 4.5:1 (обычный текст, уровень AA).
+        /// Раньше «Faint» давал 2.6:1 на светлой и 3.4:1 на тёмной теме; теперь шаг падает, если такое вернётся.
+        /// </summary>
+        private static void PaletteContrast()
+        {
+            var surfaces = new[] { "Bg", "Surface", "Raised", "Bubble", "CodeBg", "Hover" };
+            var texts = new[] { "Text", "Muted", "Faint", "Accent", "Danger", "Warn", "Success" };
+            var problems = new List<string>();
+            foreach (var entry in new Dictionary<string, IReadOnlyDictionary<string, string>> { ["light"] = ChatTheme.LightPalette, ["dark"] = ChatTheme.DarkPalette })
+            {
+                var palette = entry.Value;
+                foreach (var surface in surfaces)
+                {
+                    foreach (var text in texts)
+                    {
+                        var ratio = Contrast(palette[text], palette[surface]);
+                        if (ratio < 4.5)
+                            problems.Add(entry.Key + ": " + text + " на " + surface + " " + ratio.ToString("0.00"));
+                    }
+                }
+                // Текст на заливке: надпись на кнопке акцента; предупреждение и ошибка на своих полупрозрачных подложках поверх фона.
+                var onAccent = Contrast(palette["AccentText"], palette["Accent"]);
+                if (onAccent < 4.5)
+                    problems.Add(entry.Key + ": AccentText на Accent " + onAccent.ToString("0.00"));
+                foreach (var pair in new[] { new[] { "Warn", "WarnSoft" }, new[] { "Danger", "DangerSoft" }, new[] { "Text", "WarnSoft" } })
+                {
+                    var soft = Blend(palette[pair[1]], palette["Bg"]);
+                    var ratio = Contrast(palette[pair[0]], soft);
+                    if (ratio < 4.5)
+                        problems.Add(entry.Key + ": " + pair[0] + " на " + pair[1] + " " + ratio.ToString("0.00"));
+                }
+            }
+            if (problems.Count > 0)
+                throw new InvalidOperationException("Контраст ниже 4.5:1: " + string.Join("; ", problems));
+        }
+
+        private static Color ParseColor(string text) => (Color)ColorConverter.ConvertFromString(text);
+
+        private static string Blend(string soft, string background)
+        {
+            var top = ParseColor(soft);
+            var bottom = ParseColor(background);
+            double a = top.A / 255.0;
+            Func<byte, byte, int> mix = (t, b) => (int)Math.Round(t * a + b * (1 - a));
+            return string.Format("#{0:X2}{1:X2}{2:X2}", mix(top.R, bottom.R), mix(top.G, bottom.G), mix(top.B, bottom.B));
+        }
+
+        private static double Luminance(Color color)
+        {
+            Func<byte, double> channel = value =>
+            {
+                var c = value / 255.0;
+                return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * channel(color.R) + 0.7152 * channel(color.G) + 0.0722 * channel(color.B);
+        }
+
+        private static double Contrast(string foreground, string background)
+        {
+            var a = Luminance(ParseColor(foreground));
+            var b = Luminance(ParseColor(background));
+            return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
         }
 
         private static int Run(string name, Action scenario)

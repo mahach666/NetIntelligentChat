@@ -155,6 +155,11 @@ namespace NetIntelligentChat.Wpf
         // Контраст текста проверен: Text, Muted и Faint не ниже 4.5:1 на всех подложках обеих тем (Faint раньше давал 2.6:1 на светлой и 3.4:1 на тёмной).
         // Прозрачные «мягкие» варианты (#AARRGGBB) нужны для подложек: предупреждение, ошибка, выбранное.
 
+        /// <summary>Палитры для проверки контраста в снимках интерфейса (UiPreview).</summary>
+        internal static IReadOnlyDictionary<string, string> LightPalette => Light;
+
+        internal static IReadOnlyDictionary<string, string> DarkPalette => Dark;
+
         private static Dictionary<string, string> Light => new Dictionary<string, string>
         {
             ["Bg"] = "#FBFBFC",
