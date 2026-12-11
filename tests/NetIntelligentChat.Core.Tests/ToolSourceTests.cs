@@ -252,11 +252,13 @@ namespace NetIntelligentChat.Core.Tests
         public async Task A_tool_that_hangs_is_cut_off_and_a_write_says_its_result_is_unknown()
         {
             var mode = new WriteModeSwitch(WriteMode.ReadWrite);
+            // Блокирующий модуль держит поток пула, пока тест не отпустит его: иначе он мешал бы соседним тестам.
+            using var release = new ManualResetEventSlim(false);
             var source = new FakeSource
             {
                 Describe = tools => tools
                     .Read("hang", "x", NoArgs, async (args, ct) => { await Task.Delay(TimeSpan.FromSeconds(30)); return null; })
-                    .Read("block", "x", NoArgs, (args, ct) => { Thread.Sleep(TimeSpan.FromSeconds(3)); return Task.FromResult<object>(null); })
+                    .Read("block", "x", NoArgs, (args, ct) => { release.Wait(TimeSpan.FromSeconds(30)); return Task.FromResult<object>(null); })
                     .Write("slow", "x", NoArgs, args => new ConfirmationRequest { Title = "t", Lines = new string[0] }, async (args, ct) => { await Task.Delay(TimeSpan.FromSeconds(30)); return null; }),
             };
             var tools = SourceTools.Create(source, mode, new FakeConfirmations(), callTimeout: TimeSpan.FromMilliseconds(150));
@@ -264,6 +266,7 @@ namespace NetIntelligentChat.Core.Tests
             var hang = await tools.CallAsync("clash_hang", new JObject(), CancellationToken.None);
             var block = await tools.CallAsync("clash_block", new JObject(), CancellationToken.None);
             var slow = await tools.CallAsync("clash_slow", new JObject(), CancellationToken.None);
+            release.Set();
 
             Assert.True(hang.IsError);
             Assert.Contains("не ответил", hang.Text);
@@ -277,12 +280,14 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public async Task Stopping_the_chat_cancels_the_call_instead_of_reporting_a_failure()
         {
-            var seen = new TaskCompletionSource<bool>();
+            var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var seen = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var source = new FakeSource
             {
                 Describe = tools => tools.Read("wait", "x", NoArgs, async (args, ct) =>
                 {
                     ct.Register(() => seen.TrySetResult(true));
+                    started.TrySetResult(true);
                     await Task.Delay(Timeout.Infinite, ct);
                     return null;
                 }),
@@ -291,10 +296,12 @@ namespace NetIntelligentChat.Core.Tests
             using (var stop = new CancellationTokenSource())
             {
                 var call = tools.CallAsync("clash_wait", new JObject(), stop.Token);
-                stop.CancelAfter(50);
+                // Останавливаем, когда модуль уже работает: на медленном раннере поток пула может запуститься не сразу.
+                Assert.True(await Task.WhenAny(started.Task, Task.Delay(20000)) == started.Task, "модуль не запустился");
+                stop.Cancel();
 
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
-                Assert.True(await Task.WhenAny(seen.Task, Task.Delay(2000)) == seen.Task, "модуль не получил отмену");
+                Assert.True(await Task.WhenAny(seen.Task, Task.Delay(20000)) == seen.Task, "модуль не получил отмену");
             }
         }
 
