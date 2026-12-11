@@ -778,7 +778,7 @@ namespace NetIntelligentChat.Wpf
             if (_host.UnattendedWritesAvailable)
             {
                 options.Add(new ChoiceOption("auto", "bolt", "Danger", Loc.T("Без подтверждений"),
-                    Loc.T("Агент меняет данные сразу, без карточек. Не сохраняется: после перезапуска чат вернётся к обычному режиму."), UiIds.ModeAuto));
+                    Loc.T("Агент меняет данные сразу, без карточек. Опасные действия приложение подтверждает всё равно. Не сохраняется: после перезапуска чат вернётся к обычному режиму."), UiIds.ModeAuto));
             }
             return options;
         }
@@ -798,7 +798,7 @@ namespace NetIntelligentChat.Wpf
             }
             var branding = _host.Profile.Branding;
             Add(MessageFactory.Notice(level == AccessLevel.Auto
-                ? Loc.T("Режим «Без подтверждений»: агент меняет данные сразу, карточки не показываются. Вернуться к подтверждению можно в списке «Режим» или клавишей Shift+Tab.")
+                ? Loc.T("Режим «Без подтверждений»: агент меняет данные сразу, карточки не показываются (опасные действия приложение подтверждает всё равно). Вернуться к подтверждению можно в списке «Режим» или клавишей Shift+Tab.")
                 : level == AccessLevel.Ask ? Loc.T(branding.WriteOnNotice) : Loc.T(branding.WriteOffNotice)));
         }
 

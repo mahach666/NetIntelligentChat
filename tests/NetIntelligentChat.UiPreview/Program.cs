@@ -348,14 +348,13 @@ namespace NetIntelligentChat.UiPreview
         /// <summary>Данные образца (названия чатов, проект, имя провайдера): они русские в любом языке интерфейса.</summary>
         private static readonly HashSet<string> SampleData = new HashSet<string>
         {
-            "Склад-2025", "Локальная модель", "Покажи мои заметки и добавь напоминание", "Который сейчас час?",
+            "Склад-2025", "Локальная модель", "Чат с ИИ" /* название вкладки: по нему вкладку находят, не переводится */, "Русский" /* название языка пишется на нём самом */, "Покажи мои заметки и добавь напоминание", "Который сейчас час?",
             "Сравни две заметки и предложи, какую сделать первой", "Подготовь список задач на неделю по моим заметкам",
             "Что нужно проверить перед отправкой чертежей", "Очень длинное название чата", "Что у меня на этой неделе",
         };
 
         /// <summary>Строки беседы образца (сообщения пользователя и ответы): это содержимое чата, а не оболочка.</summary>
-        private static bool IsConversationData(string line) =>
-            line.Contains("AssistantMessage") || line.Contains("UserMessage") || line.Contains("ToolRow") || line.Contains("DecisionCard") || line.Contains("Notice");
+        private static bool IsConversationData(string line) => line.StartsWith("ChatView/Grid/ScrollViewer/");
 
         private static void AssertNoRussian(string name, DependencyObject root)
         {

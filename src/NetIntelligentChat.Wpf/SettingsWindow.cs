@@ -207,10 +207,10 @@ namespace NetIntelligentChat.Wpf
             buttons.Children.Add(_test);
             var logs = new Button { Content = Loc.T("Папка журналов"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 16, 0) };
             logs.Click += (s, e) => OpenFolder(_host.Paths.Logs);
-            var save = new Button { Content = "Сохранить", Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true }.Styled("PrimaryButton");
+            var save = new Button { Content = Loc.T("Сохранить"), Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true }.Styled("PrimaryButton");
             AutomationProperties.SetAutomationId(save, UiIds.SettingsSave);
             save.Click += (s, e) => Save();
-            var cancel = new Button { Content = "Отмена", Padding = new Thickness(18, 6, 18, 6), IsCancel = true };
+            var cancel = new Button { Content = Loc.T("Отмена"), Padding = new Thickness(18, 6, 18, 6), IsCancel = true };
             AutomationProperties.SetAutomationId(cancel, UiIds.SettingsCancel);
             buttons.Children.Add(logs);
             buttons.Children.Add(save);

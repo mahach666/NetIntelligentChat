@@ -13,8 +13,8 @@ namespace NetIntelligentChat.Core.Localization
             add("С подтверждением", "Ask first");
             add("Агент предлагает изменения, вы подтверждаете каждое карточкой в этом окне.", "The agent proposes changes and you confirm each one with a card in this window.");
             add("Без подтверждений", "No confirmations");
-            add("Агент меняет данные сразу, без карточек. Не сохраняется: после перезапуска чат вернётся к обычному режиму.", "The agent changes data right away, with no cards. Not saved: after a restart the chat goes back to the normal mode.");
-            add("Режим «Без подтверждений»: агент меняет данные сразу, карточки не показываются. Вернуться к подтверждению можно в списке «Режим» или клавишей Shift+Tab.", "“No confirmations” mode: the agent changes data right away and no cards are shown. Switch back in the Mode list or with Shift+Tab.");
+            add("Агент меняет данные сразу, без карточек. Опасные действия приложение подтверждает всё равно. Не сохраняется: после перезапуска чат вернётся к обычному режиму.", "The agent changes data right away, with no cards. The application still asks about dangerous actions. Not saved: after a restart the chat goes back to the normal mode.");
+            add("Режим «Без подтверждений»: агент меняет данные сразу, карточки не показываются (опасные действия приложение подтверждает всё равно). Вернуться к подтверждению можно в списке «Режим» или клавишей Shift+Tab.", "“No confirmations” mode: the agent changes data right away and no cards are shown (the application still asks about dangerous actions). Switch back in the Mode list or with Shift+Tab.");
             add("Режим доступа", "Access mode");
             add("Shift+Tab: переключить режим.", "Shift+Tab switches the mode.");
             add("выбрано", "selected");
