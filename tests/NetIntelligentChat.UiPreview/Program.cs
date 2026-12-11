@@ -248,7 +248,7 @@ namespace NetIntelligentChat.UiPreview
             host.Mode.Set(AccessLevel.Ask);
             var panel = view.PreviewModeMenu();
             var holder = Holder(panel, 520);
-            Capture(holder, 520, 340, Path.Combine(output, Prefix(language) + theme + "-modes.png"));
+            Capture(holder, 520, 470, Path.Combine(output, Prefix(language) + theme + "-modes.png"));
             if (language == "en")
                 AssertNoRussian("modes", holder);
         }
@@ -260,7 +260,7 @@ namespace NetIntelligentChat.UiPreview
             var view = new ChatView(host);
             var panel = view.PreviewEffortMenu();
             var holder = Holder(panel, 480);
-            Capture(holder, 480, 400, Path.Combine(output, Prefix(language) + theme + "-effort.png"));
+            Capture(holder, 480, 500, Path.Combine(output, Prefix(language) + theme + "-effort.png"));
             if (language == "en")
                 AssertNoRussian("effort", holder);
         }
