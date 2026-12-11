@@ -48,7 +48,7 @@ var host = new ChatHostBuilder(new ChatProfile
 host.OpenChat();
 ```
 
-Подробно: [docs/hosting.md](docs/hosting.md). Рабочий пример: [src/NetIntelligentChat.Demo](src/NetIntelligentChat.Demo) (три учебных инструмента, обычное окно).
+Подробно: [docs/hosting.md](docs/hosting.md). Принципы оформления и порядок проверки окна: [docs/design.md](docs/design.md). Рабочий пример: [src/NetIntelligentChat.Demo](src/NetIntelligentChat.Demo) (три учебных инструмента, обычное окно).
 
 ## Модули
 
