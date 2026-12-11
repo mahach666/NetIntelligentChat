@@ -103,6 +103,11 @@ namespace NetIntelligentChat.Wpf.Hosting
         /// <summary>Подключён ли модуль с таким идентификатором (<see cref="ModuleIds"/>). От этого зависят разделы окна настроек.</summary>
         public bool HasModule(string id) => _modules.Any(m => m.Id == id);
 
+        /// <summary>Подключённые модули приложения (источники инструментов), которые зарегистрировались к этому моменту. Пусто, если модуль «toolsources» не подключён.</summary>
+        public IReadOnlyList<NetIntelligentChat.Core.Extensibility.IChatToolSource> ToolSources =>
+            _modules.OfType<NetIntelligentChat.Core.Modules.ToolSourcesModule>().FirstOrDefault()?.Registry.Sources
+            ?? (IReadOnlyList<NetIntelligentChat.Core.Extensibility.IChatToolSource>)new NetIntelligentChat.Core.Extensibility.IChatToolSource[0];
+
         /// <summary>Чат разрешён в текущем контексте приложения (база, модель) по списку в настройках.</summary>
         public bool ContextAllowed => Settings.IsDatabaseAllowed(Context.Name);
 

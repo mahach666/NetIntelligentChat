@@ -262,6 +262,13 @@ namespace NetIntelligentChat.Core.Settings
             return group?.EnabledByDefault ?? true;
         }
 
+        /// <summary>Ключ в <see cref="ToolGroups"/> для источника инструментов (модуль приложения, <see cref="Extensibility.IChatToolSource"/>).</summary>
+        public static string ToolSourceKey(string id) => "source:" + id;
+
+        /// <summary>Включил ли пользователь источник инструментов. Нет записи: выключен, подключённый модуль сам ничего не получает.</summary>
+        public bool IsToolSourceEnabled(string id) =>
+            ToolGroups != null && ToolGroups.TryGetValue(ToolSourceKey(id), out var chosen) && chosen;
+
         public bool IsDatabaseAllowed(string database)
         {
             if (string.IsNullOrWhiteSpace(AllowedDatabases))

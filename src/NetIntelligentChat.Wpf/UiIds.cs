@@ -47,6 +47,9 @@ namespace NetIntelligentChat.Wpf
 
         /// <summary>Флажок группы инструментов приложения: «…SettingsToolGroup» + идентификатор группы.</summary>
         public static string SettingsToolGroup(string id) => Prefix + "SettingsToolGroup" + id;
+
+        /// <summary>Флажок подключённого модуля приложения (источника инструментов): «…SettingsToolSource» + идентификатор источника.</summary>
+        public static string SettingsToolSource(string id) => Prefix + "SettingsToolSource" + id;
         public static string SettingsFilesEnabled => Prefix + "SettingsFilesEnabled";
         public static string SettingsFolders => Prefix + "SettingsFolders";
         public static string SettingsWebEnabled => Prefix + "SettingsWebEnabled";
