@@ -22,7 +22,7 @@ namespace NetIntelligentChat.Core.Agent
     /// </summary>
     public sealed class BuiltInAgentConnection : IAgentConnection, IRestorableAgent
     {
-        public static string DisplayNameText => Loc.T("Встроенный агент");
+        public static string DisplayNameText => Loc.T("Built-in agent");
         private const int MaxToolResultChars = 40000;
         private const string TrimmedStub = "[результат удалён из истории для экономии контекста; вызови инструмент снова, если он нужен]";
         private const string ImageStub = "[изображение убрано из контекста; запроси его инструментом снова, если оно нужно]";
@@ -79,7 +79,7 @@ namespace NetIntelligentChat.Core.Agent
             // К модели здесь не ходим: ошибки адреса и ключа лучше показать сразу, а ошибки провайдера придут с первым ответом.
             OpenAiChatClient.EndpointOf(_settings.BaseUrl);
             if (_model.Length == 0)
-                throw new AgentException(Loc.T("Не указана модель. Выберите модель под полем ввода или в настройках, например gpt-4.1 или deepseek-chat."));
+                throw new AgentException(Loc.T("No model is set. Choose a model under the input box or in Settings, for example gpt-4.1 or deepseek-chat."));
 
             // Расширения (внешние серверы MCP) подключаются при старте. Недоступный сервер чат не останавливает: он сообщает о нём заметкой.
             if (_tools is IToolSession session)
@@ -182,7 +182,7 @@ namespace NetIntelligentChat.Core.Agent
                         _imagesRejected = true;
                         DropImages();
                         _log?.Invoke("images-rejected", new { model = _model, status = ex.StatusCode });
-                        _sink.Notice(Loc.F("Модель «{0}» не приняла изображение: похоже, она не умеет читать картинки. В этом чате картинки больше не отправляются; выберите модель с поддержкой изображений, если они нужны.", _model));
+                        _sink.Notice(Loc.F("Model “{0}” did not accept the image: it seems unable to read pictures. Pictures are no longer sent in this chat; choose a model with image support if you need them.", _model));
                         messages = BuildRequest(definitions);
                         response = await CompleteAsync(messages, tools, cancellation).ConfigureAwait(false);
                     }
@@ -238,7 +238,7 @@ namespace NetIntelligentChat.Core.Agent
                     }
                 }
 
-                _sink.Notice(Loc.F("Достигнут предел шагов за один ответ ({0}). Напишите «продолжай», если нужно двигаться дальше.", maxRounds));
+                _sink.Notice(Loc.F("The step limit for one answer was reached ({0}). Type “continue” if the work should go on.", maxRounds));
                 return "max_turn_requests";
             }
             catch (OperationCanceledException)
@@ -269,10 +269,10 @@ namespace NetIntelligentChat.Core.Agent
             catch (AgentException ex) when (request != null && (ex.StatusCode == 400 || ex.StatusCode == 422))
             {
                 if (!MentionsEffort(ex.Message))
-                    throw new AgentException(ex.Message + "\n" + Loc.F("В запросе был указан effort «{0}». Если ошибка из-за него, выберите «Авто» в списке effort под полем ввода.", ReasoningEffort.Title(request.Value)), ex.Fatal, ex, ex.StatusCode);
+                    throw new AgentException(ex.Message + "\n" + Loc.F("The request carried effort “{0}”. If it caused the error, choose “Auto” in the effort list under the input box.", ReasoningEffort.Title(request.Value)), ex.Fatal, ex, ex.StatusCode);
                 _effortRejected = true;
                 _log?.Invoke("effort-rejected", new { model = _model, effort = request.Value, status = ex.StatusCode });
-                _sink.Notice(Loc.F("Модель «{0}» не приняла effort «{1}», ответ получен без него. В этом чате он больше не отправляется.", _model, ReasoningEffort.Title(request.Value)));
+                _sink.Notice(Loc.F("Model “{0}” did not accept effort “{1}”, so the answer was requested without it. It will not be sent again in this chat.", _model, ReasoningEffort.Title(request.Value)));
                 _effortDropped?.Invoke();
                 return await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation, null).ConfigureAwait(false);
             }

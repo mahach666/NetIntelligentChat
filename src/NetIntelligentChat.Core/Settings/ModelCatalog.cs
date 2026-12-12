@@ -87,7 +87,7 @@ namespace NetIntelligentChat.Core.Settings
                 result.Add(new ProviderChoices
                 {
                     ProviderId = provider.Id,
-                    ProviderName = string.IsNullOrWhiteSpace(provider.Name) ? "Провайдер" : provider.Name,
+                    ProviderName = string.IsNullOrWhiteSpace(provider.Name) ? "Provider" : provider.Name,
                     ActiveProvider = isActive,
                     NoModels = names.Count == 0,
                     Models = shown.Select(n => new ModelChoice

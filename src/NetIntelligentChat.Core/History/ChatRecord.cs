@@ -53,7 +53,7 @@ namespace NetIntelligentChat.Core.History
         {
             var line = (text ?? "").Replace("\r", "").Split('\n')[0].Trim();
             if (line.Length == 0)
-                return "Новый чат";
+                return "New chat";
             return line.Length <= MaxTitleLength ? line : line.Substring(0, MaxTitleLength - 1).TrimEnd() + "…";
         }
     }

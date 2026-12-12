@@ -84,13 +84,13 @@ namespace NetIntelligentChat.Core.Chat
             {
                 var detail = Diagnostics();
                 Stop();
-                throw new AgentException(Loc.F("Не удалось запустить движок: {0}", ex.Message) + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6)), true, ex);
+                throw new AgentException(Loc.F("Could not start the engine: {0}", ex.Message) + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6)), true, ex);
             }
 
             _hadEngineBefore = true;
             _firstPromptSent = false;
             if (restarted)
-                _sink.Notice(Loc.T("Движок перезапущен: контекст прежней беседы потерян."));
+                _sink.Notice(Loc.T("The engine was restarted: the earlier conversation context is lost."));
         }
 
         public async Task<string> PromptAsync(string text, CancellationToken cancellation)
@@ -103,7 +103,7 @@ namespace NetIntelligentChat.Core.Chat
                 sessionId = _sessionId;
             }
             if (acp == null || sessionId == null)
-                throw new AgentException(Loc.T("Движок не запущен."), true);
+                throw new AgentException(Loc.T("The engine is not running."), true);
 
             try
             {
@@ -114,12 +114,12 @@ namespace NetIntelligentChat.Core.Chat
             catch (PeerClosedException ex)
             {
                 var detail = Diagnostics();
-                throw new AgentException(Loc.T("Движок завершился во время ответа.") + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6)), true, ex);
+                throw new AgentException(Loc.T("The engine exited during the answer.") + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6)), true, ex);
             }
             catch (JsonRpcException ex)
             {
                 _log?.Invoke("prompt-error", new { ex.Code, ex.Message });
-                throw new AgentException(Loc.F("Движок вернул ошибку: {0}", ex.Message), false, ex);
+                throw new AgentException(Loc.F("The engine returned an error: {0}", ex.Message), false, ex);
             }
         }
 
@@ -230,7 +230,7 @@ namespace NetIntelligentChat.Core.Chat
                 {
                     // Выбор модели по ACP нестабилен и есть не у всех движков: остаёмся на модели движка и говорим об этом.
                     _log?.Invoke("set-model-failed", new { wanted, ex.Message });
-                    _sink.Notice(Loc.F("Движок не принял выбор модели «{0}», используется модель по умолчанию.", wanted));
+                    _sink.Notice(Loc.F("The engine did not accept the model choice “{0}”, the default model is used.", wanted));
                 }
             }
         }

@@ -26,11 +26,11 @@ namespace NetIntelligentChat.Core.Settings
         {
             switch (Normalize(value))
             {
-                case Low: return Loc.T("Низкое");
-                case Medium: return Loc.T("Среднее");
-                case High: return Loc.T("Высокое");
-                case Max: return Loc.T("Максимальное");
-                default: return Loc.T("Авто");
+                case Low: return Loc.T("Low");
+                case Medium: return Loc.T("Medium");
+                case High: return Loc.T("High");
+                case Max: return Loc.T("Maximum");
+                default: return Loc.T("Auto");
             }
         }
 

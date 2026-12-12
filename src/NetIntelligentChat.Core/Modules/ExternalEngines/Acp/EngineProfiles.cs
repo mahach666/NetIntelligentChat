@@ -55,9 +55,9 @@ namespace NetIntelligentChat.Core.Acp
                 case EngineIds.Custom:
                     return CustomProfile.Build(context, executable);
                 case EngineIds.BuiltIn:
-                    throw new EngineConfigurationException(Loc.T("Встроенный агент работает внутри клиента и не запускается как внешний процесс."));
+                    throw new EngineConfigurationException(Loc.T("The built-in agent runs inside the client and is not started as an external process."));
                 default:
-                    throw new EngineConfigurationException(Loc.F("Неизвестный движок в настройках: {0}", settings.EngineId));
+                    throw new EngineConfigurationException(Loc.F("Unknown engine in settings: {0}", settings.EngineId));
             }
         }
 
@@ -68,8 +68,8 @@ namespace NetIntelligentChat.Core.Acp
             if (path != null)
                 return path;
             throw new EngineConfigurationException(string.IsNullOrWhiteSpace(configured)
-                ? Loc.F("{0} не найден в PATH и привычных папках установки. Установите движок и укажите путь к нему в настройках чата.", name)
-                : Loc.F("{0}: файл не найден по пути из настроек: {1}", name, configured));
+                ? Loc.F("{0} was not found in PATH or the usual install folders. Install the engine and set its path in the chat settings.", name)
+                : Loc.F("{0}: file not found at the path from the settings: {1}", name, configured));
         }
 
         /// <summary>Переменные пользователя из настроек и список значений-секретов для журнала.</summary>
@@ -227,7 +227,7 @@ namespace NetIntelligentChat.Core.Acp
                 }
                 catch (JsonException ex)
                 {
-                    throw new EngineConfigurationException(Loc.F("Наложение конфигурации OpenCode: некорректный JSON ({0})", ex.Message));
+                    throw new EngineConfigurationException(Loc.F("OpenCode configuration overlay: invalid JSON ({0})", ex.Message));
                 }
                 config.Merge(overlay, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Replace, MergeNullValueHandling = MergeNullValueHandling.Merge });
             }
@@ -378,8 +378,8 @@ namespace NetIntelligentChat.Core.Acp
             var settings = context.Settings;
             if (executable == null)
                 throw new EngineConfigurationException(string.IsNullOrWhiteSpace(settings.ExecutablePath)
-                    ? Loc.T("Для режима «Свой движок» укажите в настройках путь к исполняемому файлу ACP-движка.")
-                    : Loc.F("Свой движок: файл не найден по пути из настроек: {0}", settings.ExecutablePath));
+                    ? Loc.T("For the “Custom engine” mode, set the path to the ACP engine executable in Settings.")
+                    : Loc.F("Custom engine: file not found at the path from the settings: {0}", settings.ExecutablePath));
 
             var environment = new Dictionary<string, string>();
             var secrets = new List<string>();

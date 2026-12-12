@@ -25,10 +25,10 @@ namespace NetIntelligentChat.Core.Settings
         {
             switch (engineId)
             {
-                case BuiltIn: return Loc.T("Встроенный агент");
+                case BuiltIn: return Loc.T("Built-in agent");
                 case OpenCode: return "OpenCode";
                 case Goose: return "Goose";
-                default: return Loc.T("Свой движок");
+                default: return Loc.T("Custom engine");
             }
         }
     }
@@ -54,7 +54,7 @@ namespace NetIntelligentChat.Core.Settings
         /// <summary>Стабильный идентификатор: по нему настройки и шапка чата находят провайдера.</summary>
         public string Id { get; set; } = DefaultId;
 
-        public string Name { get; set; } = "Провайдер";
+        public string Name { get; set; } = "Provider";
 
         /// <summary>Адрес API без /chat/completions, например https://api.openai.com/v1 или http://localhost:11434/v1.</summary>
         public string BaseUrl { get; set; }
@@ -456,7 +456,7 @@ namespace NetIntelligentChat.Core.Settings
                 return;
             legacy.Id = BuiltInAgentSettings.DefaultId;
             var preset = ProviderPreset.All.FirstOrDefault(p => string.Equals(p.BaseUrl, (legacy.BaseUrl ?? "").TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
-            legacy.Name = preset?.Name ?? "Провайдер";
+            legacy.Name = preset?.Name ?? "Provider";
             if (string.IsNullOrWhiteSpace(legacy.LastModel))
                 legacy.LastModel = settings.ModelId;
             settings.Providers.Add(legacy);

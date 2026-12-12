@@ -68,7 +68,7 @@ namespace NetIntelligentChat.Demo
             Branding = new ChatBranding
             {
                 InputPlaceholder = "Спросите агента о заметках или времени…",
-                WelcomeTitle = "Чем помочь?",
+                WelcomeTitle = "How can I help?",
                 WelcomeSubtitle = "Это пробное приложение: у агента три учебных инструмента, чтобы посмотреть, как выглядит и работает чат.",
                 ContextLabel = "Проект",
                 ContextFallback = "без проекта",
@@ -77,7 +77,7 @@ namespace NetIntelligentChat.Demo
                 WriteOnNotice = "Запись включена: агент сможет добавлять заметки. Каждое добавление подтверждается карточкой.",
                 WriteConfirmationNote = "Любое добавление заметки выполняется только после вашего подтверждения.",
                 AllowedContextLabel = "Проекты, где чат разрешён (имена через запятую; пусто: любой)",
-                BuiltInEngineLabel = "Встроенный агент (внутри приложения, без внешних программ)",
+                BuiltInEngineLabel = "Built-in agent (inside the application, no external programs)",
                 ContextDisabledFormat = "Чат отключён для проекта «{0}». Разрешённые проекты: {1}",
                 Suggestions = new[]
                 {

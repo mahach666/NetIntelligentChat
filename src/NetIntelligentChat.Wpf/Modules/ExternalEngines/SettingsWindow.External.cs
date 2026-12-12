@@ -16,7 +16,7 @@ namespace NetIntelligentChat.Wpf
     /// </summary>
     internal sealed partial class SettingsWindow
     {
-        private readonly TabItem _externalTab = new TabItem { Header = Loc.T("Внешний движок") };
+        private readonly TabItem _externalTab = new TabItem { Header = Loc.T("External engine") };
 
         private readonly StackPanel _openCodePanel = new StackPanel();
         private readonly TextBox _path = new TextBox();
@@ -28,7 +28,7 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBlock _externalModelHint = Note();
         private readonly CheckBox _askAgent = new CheckBox
         {
-            Content = Wrapped(Loc.T("Двойное подтверждение: спрашивать разрешение у движка перед каждым вызовом")),
+            Content = Wrapped(Loc.T("Double confirmation: ask the engine for permission before every call")),
             Margin = new Thickness(0, 6, 0, 0),
         };
 
@@ -38,9 +38,9 @@ namespace NetIntelligentChat.Wpf
         {
             if (!ExternalEnabled)
                 return;
-            engines.Add(new KeyValuePair<string, string>(EngineIds.OpenCode, Loc.T("OpenCode (внешняя программа)")));
-            engines.Add(new KeyValuePair<string, string>(EngineIds.Goose, Loc.T("Goose (внешняя программа)")));
-            engines.Add(new KeyValuePair<string, string>(EngineIds.Custom, Loc.T("Другой ACP-движок (внешняя программа)")));
+            engines.Add(new KeyValuePair<string, string>(EngineIds.OpenCode, Loc.T("OpenCode (external program)")));
+            engines.Add(new KeyValuePair<string, string>(EngineIds.Goose, Loc.T("Goose (external program)")));
+            engines.Add(new KeyValuePair<string, string>(EngineIds.Custom, Loc.T("Another ACP engine (external program)")));
         }
 
         partial void AddExternalTab()
@@ -66,13 +66,13 @@ namespace NetIntelligentChat.Wpf
             _openCodePanel.Visibility = engineId == EngineIds.OpenCode ? Visibility.Visible : Visibility.Collapsed;
             if (engineId == EngineIds.OpenCode)
             {
-                _externalModelLabel.Text = Loc.T("Модель в виде провайдер/модель");
-                _externalModelHint.Text = Loc.T("Пусто: модель по умолчанию из конфигурации OpenCode.");
+                _externalModelLabel.Text = Loc.T("Model as provider/model");
+                _externalModelHint.Text = Loc.T("Empty: the default model from the OpenCode configuration.");
             }
             else
             {
-                _externalModelLabel.Text = Loc.T("Модель (идентификатор движка; пусто: по умолчанию)");
-                _externalModelHint.Text = Loc.T("Для Goose: идентификатор модели провайдера. Для другого движка: как его сообщает ACP.");
+                _externalModelLabel.Text = Loc.T("Model (engine identifier; empty: default)");
+                _externalModelHint.Text = Loc.T("For Goose: the provider's model identifier. For another engine: as it reports over ACP.");
             }
         }
 
@@ -111,23 +111,23 @@ namespace NetIntelligentChat.Wpf
             }
             catch (Newtonsoft.Json.JsonException ex)
             {
-                problem = Loc.F("Наложение конфигурации OpenCode — некорректный JSON: {0}", ex.Message);
+                problem = Loc.F("OpenCode configuration overlay is not valid JSON: {0}", ex.Message);
             }
         }
 
         private StackPanel BuildExternalPage()
         {
             var page = new StackPanel();
-            page.Children.Add(Heading(Loc.T("Внешний движок"), first: true));
+            page.Children.Add(Heading(Loc.T("External engine"), first: true));
 
             var pathRow = new DockPanel();
-            var browse = new Button { Content = Loc.T("Обзор…"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
+            var browse = new Button { Content = Loc.T("Browse…"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
             DockPanel.SetDock(browse, Dock.Right);
             browse.Click += (s, e) => BrowseForExecutable();
             pathRow.Children.Add(browse);
             pathRow.Children.Add(_path);
-            page.Children.Add(Labeled(Loc.T("Путь к программе (пусто: искать в PATH и привычных папках)"), pathRow));
-            page.Children.Add(Labeled(Loc.T("Дополнительные аргументы (для «другого движка» — вся команда после пути, например acp)"), _args));
+            page.Children.Add(Labeled(Loc.T("Path to the program (empty: look in PATH and the usual folders)"), pathRow));
+            page.Children.Add(Labeled(Loc.T("Extra arguments (for “another engine” the whole command after the path, for example acp)"), _args));
 
             var modelPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
             AutomationProperties.SetAutomationId(_externalModel, UiIds.SettingsModel);
@@ -136,19 +136,19 @@ namespace NetIntelligentChat.Wpf
             modelPanel.Children.Add(_externalModelHint);
             page.Children.Add(modelPanel);
 
-            page.Children.Add(Labeled(Loc.T("Переменные окружения для движка (по одной в строке: ИМЯ=значение; ключи шифруются)"), _env));
+            page.Children.Add(Labeled(Loc.T("Environment variables for the engine (one per line: NAME=value; keys are encrypted)"), _env));
             page.Children.Add(_askAgent);
-            page.Children.Add(Hint(Loc.T("Спрашивает сам движок, помимо карточки подтверждения в окне чата. Запись подтверждается карточкой в любом случае.")));
+            page.Children.Add(Hint(Loc.T("The engine asks by itself, in addition to the confirmation card in the chat window. Writes are confirmed with a card in any case.")));
 
-            _openCodePanel.Children.Add(Labeled(Loc.T("Наложение на конфигурацию OpenCode (JSON, для своих провайдеров и адресов шлюза)"), _overrideJson));
+            _openCodePanel.Children.Add(Labeled(Loc.T("Overlay on the OpenCode configuration (JSON, for your own providers and gateway addresses)"), _overrideJson));
             page.Children.Add(_openCodePanel);
-            page.Children.Add(Hint(Loc.T("Внешний движок запускается как дочерний процесс приложения. Он изолирован: свой каталог конфигурации и данных, оболочка и файлы запрещены, доступны только инструменты приложения. Файлы, сеть и расширения MCP относятся к встроенному агенту.")));
+            page.Children.Add(Hint(Loc.T("An external engine runs as a child process of the application. It is isolated: its own configuration and data folder, no shell and no files; only the application's tools are available. Files, network and MCP extensions belong to the built-in agent.")));
             return page;
         }
 
         private void BrowseForExecutable()
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Title = Loc.T("Программа движка"), Filter = Loc.T("Программы (*.exe;*.cmd)|*.exe;*.cmd|Все файлы|*.*"), CheckFileExists = true };
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = Loc.T("Engine program"), Filter = Loc.T("Programs (*.exe;*.cmd)|*.exe;*.cmd|All files|*.*"), CheckFileExists = true };
             if (dialog.ShowDialog(this) == true)
                 _path.Text = dialog.FileName;
         }

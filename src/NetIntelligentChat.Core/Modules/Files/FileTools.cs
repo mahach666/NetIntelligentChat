@@ -63,11 +63,11 @@ namespace NetIntelligentChat.Core.Tools
             var path = (string)arguments?["path"];
             switch (toolName)
             {
-                case "fs_list": return Loc.F("Файлы: список {0}", path);
-                case "fs_read": return Loc.F("Файлы: чтение {0}", path);
-                case "fs_search": return Loc.F("Файлы: поиск «{0}» в {1}", (string)arguments?["pattern"], path);
-                case "fs_write": return Loc.F("Файлы: запись {0}", path);
-                case "fs_edit": return Loc.F("Файлы: правка {0}", path);
+                case "fs_list": return Loc.F("Files: list {0}", path);
+                case "fs_read": return Loc.F("Files: read {0}", path);
+                case "fs_search": return Loc.F("Files: search “{0}” in {1}", (string)arguments?["pattern"], path);
+                case "fs_write": return Loc.F("Files: write {0}", path);
+                case "fs_edit": return Loc.F("Files: edit {0}", path);
                 default: return null;
             }
         }
@@ -336,13 +336,13 @@ namespace NetIntelligentChat.Core.Tools
 
             var lines = new List<string>
             {
-                Loc.F("Файл: {0}", path),
-                exists ? Loc.F("Перезапись существующего файла ({0} байт).", new FileInfo(path).Length) : Loc.T("Новый файл."),
-                Loc.F("Размер нового содержимого: {0} байт, строк: {1}.", Encoding.UTF8.GetByteCount(content), content.Split('\n').Length),
+                Loc.F("File: {0}", path),
+                exists ? Loc.F("Overwriting an existing file ({0} bytes).", new FileInfo(path).Length) : Loc.T("New file."),
+                Loc.F("New content size: {0} bytes, {1} lines.", Encoding.UTF8.GetByteCount(content), content.Split('\n').Length),
             };
-            lines.AddRange(Preview(Loc.T("Начало содержимого:"), content));
+            lines.AddRange(Preview(Loc.T("Beginning of the content:"), content));
 
-            var decision = await _mode.ConfirmWriteAsync(_confirmations, new ConfirmationRequest { Title = Loc.T("Записать файл на диск"), Lines = lines.ToArray() }, ConfirmTimeout, ct, _log, "fs_write").ConfigureAwait(false);
+            var decision = await _mode.ConfirmWriteAsync(_confirmations, new ConfirmationRequest { Title = Loc.T("Write a file to disk"), Lines = lines.ToArray() }, ConfirmTimeout, ct, _log, "fs_write").ConfigureAwait(false);
             _log?.Invoke("confirmation", new { tool = "fs_write", decision = decision.ToString() });
             var refusal = Refusal(decision);
             if (refusal != null)
@@ -388,10 +388,10 @@ namespace NetIntelligentChat.Core.Tools
             if (crlf)
                 updated = updated.Replace("\n", "\r\n");
 
-            var lines = new List<string> { Loc.F("Файл: {0}", path), Loc.F("Замен: {0}.", replaceAll ? count : 1) };
-            lines.AddRange(Preview(Loc.T("Было:"), search));
-            lines.AddRange(Preview(Loc.T("Станет:"), newText));
-            var decision = await _mode.ConfirmWriteAsync(_confirmations, new ConfirmationRequest { Title = Loc.T("Изменить файл на диске"), Lines = lines.ToArray() }, ConfirmTimeout, ct, _log, "fs_edit").ConfigureAwait(false);
+            var lines = new List<string> { Loc.F("File: {0}", path), Loc.F("Replacements: {0}.", replaceAll ? count : 1) };
+            lines.AddRange(Preview(Loc.T("Before:"), search));
+            lines.AddRange(Preview(Loc.T("After:"), newText));
+            var decision = await _mode.ConfirmWriteAsync(_confirmations, new ConfirmationRequest { Title = Loc.T("Edit a file on disk"), Lines = lines.ToArray() }, ConfirmTimeout, ct, _log, "fs_edit").ConfigureAwait(false);
             _log?.Invoke("confirmation", new { tool = "fs_edit", decision = decision.ToString() });
             var refusal = Refusal(decision);
             if (refusal != null)
@@ -419,7 +419,7 @@ namespace NetIntelligentChat.Core.Tools
             foreach (var line in lines.Take(PreviewLines))
                 yield return "  " + (line.Length > 160 ? line.Substring(0, 160) + "…" : line);
             if (lines.Length > PreviewLines)
-                yield return Loc.F("  … ещё строк: {0}", lines.Length - PreviewLines);
+                yield return Loc.F("  … more lines: {0}", lines.Length - PreviewLines);
         }
 
         private static int CountOccurrences(string text, string value)

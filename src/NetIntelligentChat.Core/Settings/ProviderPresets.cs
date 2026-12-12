@@ -53,19 +53,19 @@ namespace NetIntelligentChat.Core.Settings
         public static IReadOnlyList<ProviderPreset> All { get; } = new[]
         {
             new ProviderPreset("OpenAI", "https://api.openai.com/v1", true),
-            new ProviderPreset("Anthropic (Claude)", "https://api.anthropic.com/v1", true, Loc.K("Слой совместимости с OpenAI; часть возможностей Claude через него недоступна.")),
-            new ProviderPreset("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", true, Loc.K("Слой совместимости с OpenAI.")),
+            new ProviderPreset("Anthropic (Claude)", "https://api.anthropic.com/v1", true, Loc.K("OpenAI compatibility layer; some Claude features are not available through it.")),
+            new ProviderPreset("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", true, Loc.K("OpenAI compatibility layer.")),
             new ProviderPreset("DeepSeek", "https://api.deepseek.com", true),
-            new ProviderPreset("OpenRouter", "https://openrouter.ai/api/v1", true, Loc.K("Один ключ ко многим моделям.")),
+            new ProviderPreset("OpenRouter", "https://openrouter.ai/api/v1", true, Loc.K("One key for many models.")),
             new ProviderPreset("OpenCode Go", "https://opencode.ai/zen/go/v1", true,
-                Loc.K("Подписка OpenCode Go: ключ из консоли OpenCode. Заголовок x-opencode-session чат отправляет сам."),
+                Loc.K("OpenCode Go subscription: the key comes from the OpenCode console. The chat sends the x-opencode-session header itself."),
                 "x-opencode-session", "opencode.ai"),
             new ProviderPreset("OpenCode Zen", "https://opencode.ai/zen/v1", true,
-                Loc.K("Оплата по использованию. Бесплатные модели Zen дают ошибку лимита; для подписки Go выберите шаблон «OpenCode Go»."),
+                Loc.K("Pay as you go. Free Zen models return a limit error; for a Go subscription choose the “OpenCode Go” template."),
                 "x-opencode-session", "opencode.ai"),
             new ProviderPreset("Groq", "https://api.groq.com/openai/v1", true),
             new ProviderPreset("Mistral", "https://api.mistral.ai/v1", true),
-            new ProviderPreset("Ollama (локально)", "http://localhost:11434/v1", false, Loc.K("Модель должна поддерживать инструменты (tools).")),
+            new ProviderPreset("Ollama (локально)", "http://localhost:11434/v1", false, Loc.K("The model must support tools.")),
             new ProviderPreset("LM Studio (локально)", "http://localhost:1234/v1", false),
         };
     }

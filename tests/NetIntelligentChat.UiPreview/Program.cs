@@ -353,7 +353,7 @@ namespace NetIntelligentChat.UiPreview
             view.PreviewSetInput("черновик сообщения");
             var items = view.PreviewTranscriptCount;
             Pump();
-            Require(!Untranslated.Find(view, new HashSet<string>()).All(line => !line.Contains("Настройки")), "до смены язык должен быть русским");
+            Require(!Untranslated.Find(view, new HashSet<string>()).All(line => !line.Contains("Settings")), "до смены язык должен быть русским");
 
             var english = host.Settings.Clone();
             english.Language = "en";
@@ -370,7 +370,7 @@ namespace NetIntelligentChat.UiPreview
             host.ApplySettings(russian);
             Pump();
             Require(view.PreviewInput == "черновик сообщения", "набранный текст потерян при возврате на русский");
-            Require(Untranslated.Find(view, new HashSet<string>()).Any(line => line.Contains("Настройки")), "после возврата интерфейс остался английским");
+            Require(Untranslated.Find(view, new HashSet<string>()).Any(line => line.Contains("Settings")), "после возврата интерфейс остался английским");
         }
 
         private static void Require(bool condition, string message)
@@ -455,12 +455,12 @@ namespace NetIntelligentChat.UiPreview
         {
             view.OpenChat("sample-open");
             view.PreviewAdd(new ToolRow("list_notes", "in_progress"));
-            view.PreviewAdd(MessageFactory.Notice("Режим «Только чтение»: инструменты записи недоступны агенту."));
+            view.PreviewAdd(MessageFactory.Notice("“Read only” mode: the agent has no write tools."));
             // Уже решённая карточка (свёрнутая строка) и новая, ждущая решения.
             var decided = new DecisionCard("Агент просит: добавить заметку", new[] { "Текст: Позвонить поставщику" },
-                new[] { new CardButton("Подтвердить", "x"), new CardButton("Отклонить", "y") }, "Warn", approveIndex: 0, subject: "добавить заметку");
+                new[] { new CardButton("Confirm", "x"), new CardButton("Decline", "y") }, "Warn", approveIndex: 0, subject: "добавить заметку");
             view.PreviewAdd(decided);
-            decided.Resolve(0, "Подтвердить");
+            decided.Resolve(0, "Confirm");
             var request = new ConfirmationRequest
             {
                 Title = "добавить заметку",

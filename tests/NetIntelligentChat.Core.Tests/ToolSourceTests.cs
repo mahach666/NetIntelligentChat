@@ -153,7 +153,7 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void A_write_tool_cannot_be_declared_without_a_confirmation()
         {
-            var source = new FakeSource { Describe = tools => tools.Write("drop", "Удалить", NoArgs, null, (args, ct) => Task.FromResult<object>(null)) };
+            var source = new FakeSource { Describe = tools => tools.Write("drop", "Delete", NoArgs, null, (args, ct) => Task.FromResult<object>(null)) };
 
             Assert.Throws<ArgumentException>(() => SourceTools.Create(source, new WriteModeSwitch(), new FakeConfirmations()));
         }

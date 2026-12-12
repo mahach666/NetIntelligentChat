@@ -189,7 +189,7 @@ namespace NetIntelligentChat.Core.Chat
             }
             catch (OperationCanceledException)
             {
-                Fail(Loc.F("«{0}» не ответил за {1} с. Проверьте настройки и ключи провайдера.", _agent.DisplayName, (int)_startTimeout.TotalSeconds));
+                Fail(Loc.F("“{0}” did not answer within {1} s. Check the provider settings and keys.", _agent.DisplayName, (int)_startTimeout.TotalSeconds));
                 return false;
             }
             catch (AgentException ex)

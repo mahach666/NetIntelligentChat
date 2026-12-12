@@ -249,7 +249,7 @@ namespace NetIntelligentChat.Core.Tests
                 var result = await rig.Call("fs_write", new { path = "n.txt", content = "x" });
 
                 Assert.True(result.IsError);
-                Assert.Contains("Только чтение", result.Text);
+                Assert.Contains("Read only", result.Text);
                 Assert.Empty(rig.Confirmations.Requests);
                 Assert.False(File.Exists(Path.Combine(rig.Dir.Path, "n.txt")));
             }
@@ -322,8 +322,8 @@ namespace NetIntelligentChat.Core.Tests
                 Assert.False(result.IsError);
                 Assert.Equal("строка 1\r\nвторая\r\nстрока 3\r\n", File.ReadAllText(path));
                 var lines = rig.Confirmations.Requests.Single().Lines;
-                Assert.Contains("Было:", lines);
-                Assert.Contains("Станет:", lines);
+                Assert.Contains("Before:", lines);
+                Assert.Contains("After:", lines);
             }
         }
 

@@ -10,9 +10,9 @@ namespace NetIntelligentChat.Core.Chat
         {
             switch (stopReason)
             {
-                case "cancelled": return Loc.T("Ответ остановлен.");
-                case "max_tokens": return Loc.T("Ответ оборван: модель достигла предела длины.");
-                case "refusal": return Loc.T("Модель отказалась отвечать на этот запрос.");
+                case "cancelled": return Loc.T("The answer was stopped.");
+                case "max_tokens": return Loc.T("The answer was cut off: the model reached its length limit.");
+                case "refusal": return Loc.T("The model declined to answer this request.");
                 default: return null;
             }
         }
@@ -21,11 +21,11 @@ namespace NetIntelligentChat.Core.Chat
         {
             switch (status)
             {
-                case "completed": return Loc.T("готово");
-                case "failed": return Loc.T("ошибка");
-                case "declined": return Loc.T("отклонено");
-                case "pending": return Loc.T("ожидает");
-                default: return Loc.T("выполняется…");
+                case "completed": return Loc.T("done");
+                case "failed": return Loc.T("error");
+                case "declined": return Loc.T("declined");
+                case "pending": return Loc.T("waiting");
+                default: return Loc.T("running…");
             }
         }
     }

@@ -42,7 +42,7 @@ namespace NetIntelligentChat.Wpf
                 .Themed(TextBlock.ForegroundProperty, "Muted");
             _thoughtsExpander = new Expander
             {
-                Header = Loc.T("Ход рассуждений"),
+                Header = Loc.T("Reasoning"),
                 IsExpanded = false,
                 Visibility = Visibility.Collapsed,
                 Content = _thoughtsText,
@@ -52,7 +52,7 @@ namespace NetIntelligentChat.Wpf
 
             _copy = new Button
             {
-                Content = UiKit.IconWithText("copy", Loc.T("Копировать")),
+                Content = UiKit.IconWithText("copy", Loc.T("Copy")),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(-6, 4, 0, 0),
                 Padding = new Thickness(7, 3, 9, 3),
@@ -60,11 +60,11 @@ namespace NetIntelligentChat.Wpf
                 Opacity = 0,
             }.Styled("GhostButton");
             AutomationProperties.SetAutomationId(_copy, UiIds.CopyAnswer);
-            AutomationProperties.SetName(_copy, Loc.T("Копировать ответ"));
+            AutomationProperties.SetName(_copy, Loc.T("Copy the answer"));
             _copy.Click += (s, e) =>
             {
                 if (Clipboard2.TrySetText(_text.ToString()))
-                    _copy.Content = UiKit.IconWithText("check", Loc.T("Скопировано"), 14, Ui.Small, "Success");
+                    _copy.Content = UiKit.IconWithText("check", Loc.T("Copied"), 14, Ui.Small, "Success");
             };
 
             Children.Add(_thoughtsExpander);
@@ -158,7 +158,7 @@ namespace NetIntelligentChat.Wpf
 
         public void Update(string title, string status)
         {
-            Label = string.IsNullOrWhiteSpace(title) ? Loc.T("инструмент") : title;
+            Label = string.IsNullOrWhiteSpace(title) ? Loc.T("tool") : title;
             _title.Text = Label;
             var statusText = ChatTexts.ToolStatus(status);
             // Готовый вызов не подписывается: галочка уже всё сказала. Остальные состояния словом, чтобы их не нужно было угадывать по цвету.

@@ -267,7 +267,7 @@ namespace NetIntelligentChat.Wpf.Hosting
 
             var engine = _modules.OfType<IEngineModule>().FirstOrDefault(m => m.Handles(settings.EngineId));
             if (engine == null)
-                throw new EngineConfigurationException(Loc.F("Движок «{0}» недоступен: в этой сборке чата нет модуля внешних движков. Выберите встроенный агент в настройках.", EngineIds.DisplayName(settings.EngineId)));
+                throw new EngineConfigurationException(Loc.F("Engine “{0}” is unavailable: this chat build has no external engines module. Choose the built-in agent in Settings.", EngineIds.DisplayName(settings.EngineId)));
             return engine.CreateConnection(new EngineModuleContext
             {
                 Profile = Profile,

@@ -123,7 +123,7 @@ namespace NetIntelligentChat.Wpf
                 return;
             var verdict = index < 0 ? "faint" : index == _approveIndex ? "ok" : "no";
             if (_subject != null)
-                Collapse(verdict == "ok" ? Loc.T("Подтверждено") : verdict == "no" ? Loc.T("Отклонено") : Loc.F("Без ответа ({0})", summary), _subject, verdict);
+                Collapse(verdict == "ok" ? Loc.T("Confirmed") : verdict == "no" ? Loc.T("Declined") : Loc.F("No answer ({0})", summary), _subject, verdict);
             else
                 Collapse(index < 0 ? summary : _title + ": " + summary, null, verdict);
         }

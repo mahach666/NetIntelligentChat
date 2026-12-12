@@ -260,7 +260,7 @@ namespace NetIntelligentChat.Wpf
                 button.SetResourceReference(Control.BackgroundProperty, "Hover");
             if (!string.IsNullOrEmpty(option.AutomationId))
                 AutomationProperties.SetAutomationId(button, option.AutomationId);
-            AutomationProperties.SetName(button, option.Title + (selected ? " (" + Loc.T("выбрано") + ")" : "") + ". " + option.Description);
+            AutomationProperties.SetName(button, option.Title + (selected ? " (" + Loc.T("selected") + ")" : "") + ". " + option.Description);
             button.Click += (s, e) =>
             {
                 Close();

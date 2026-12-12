@@ -38,7 +38,7 @@ namespace NetIntelligentChat.Wpf
         private const double ColumnWidth = 760;
 
         /// <summary>Подсказка под полем ввода, пока чат ничем не занят: полезнее, чем «Готов к работе».</summary>
-        private static string IdleHint => Loc.T("Enter — отправить, Shift+Enter — новая строка");
+        private static string IdleHint => Loc.T("Enter to send, Shift+Enter for a new line");
 
         private readonly ChatHost _host;
         private readonly Dispatcher _ui;
@@ -173,9 +173,9 @@ namespace NetIntelligentChat.Wpf
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            var toggle = new Button { Content = Icons.Create("sidebar", 17, "Muted"), ToolTip = UiKit.Tip(Loc.T("Показать или скрыть список чатов")) }.Styled("IconButton");
+            var toggle = new Button { Content = Icons.Create("sidebar", 17, "Muted"), ToolTip = UiKit.Tip(Loc.T("Show or hide the chat list")) }.Styled("IconButton");
             AutomationProperties.SetAutomationId(toggle, UiIds.Sidebar);
-            AutomationProperties.SetName(toggle, Loc.T("Список чатов"));
+            AutomationProperties.SetName(toggle, Loc.T("Chat list"));
             toggle.Click += (s, e) => ToggleSidebar();
 
             _title = new TextBlock { FontSize = Ui.Message, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 12, 0) }
@@ -187,7 +187,7 @@ namespace NetIntelligentChat.Wpf
             var dbChip = BuildDatabaseChip(out _dbText, out _dbDot);
             _themeToggle = new Button { Content = Icons.Create("theme", 16, "Muted"), Margin = new Thickness(6, 0, 0, 0) }.Styled("IconButton");
             AutomationProperties.SetAutomationId(_themeToggle, UiIds.ThemeToggle);
-            AutomationProperties.SetName(_themeToggle, Loc.T("Тема оформления"));
+            AutomationProperties.SetName(_themeToggle, Loc.T("Appearance theme"));
             _themeToggle.Click += (s, e) => RunGuarded(() => _host.SetTheme(ChatTheme.NextMode()));
             _themeToggle.Visibility = _host.Profile.ShowThemeToggle ? Visibility.Visible : Visibility.Collapsed;
             topRight.Children.Add(dbChip);
@@ -221,7 +221,7 @@ namespace NetIntelligentChat.Wpf
                 Margin = new Thickness(2, 2, 2, 4),
             }.Styled("BareTextBox");
             AutomationProperties.SetAutomationId(_input, UiIds.Input);
-            AutomationProperties.SetName(_input, Loc.T("Сообщение агенту"));
+            AutomationProperties.SetName(_input, Loc.T("Message to the agent"));
             _input.PreviewKeyDown += OnInputKeyDown;
             _input.TextChanged += (s, e) =>
             {
@@ -241,10 +241,10 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(_engineChip, UiIds.Provider);
 
             // Режим доступа и усилие рассуждения: кнопка под полем ввода открывает список с пояснениями (значок, название, описание, галочка).
-            _modeMenu = new ChoiceMenu(Loc.T("Режим"), new[] { "⇧", "Tab" }, Loc.T("переключить"), OnModePicked);
+            _modeMenu = new ChoiceMenu(Loc.T("Mode"), new[] { "⇧", "Tab" }, Loc.T("switch"), OnModePicked);
             AutomationProperties.SetAutomationId(_modeMenu.Chip, UiIds.Mode);
             _modeMenu.Chip.Visibility = _host.Profile.ShowWriteToggle ? Visibility.Visible : Visibility.Collapsed;
-            _effortMenu = new ChoiceMenu(Loc.T("Рассуждение модели"), null, null, OnEffortPicked, 360);
+            _effortMenu = new ChoiceMenu(Loc.T("Model effort"), null, null, OnEffortPicked, 360);
             AutomationProperties.SetAutomationId(_effortMenu.Chip, UiIds.Effort);
 
             _accessText = new TextBlock { FontSize = Ui.Small, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Muted");
@@ -258,13 +258,13 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(_accessChip, UiIds.Access);
             _accessChip.Click += (s, e) => RunGuarded(() => OpenSettings("access"));
 
-            _send = new Button { Content = Icons.Create("send", 16, "AccentText", 2), ToolTip = UiKit.Tip(Loc.T("Отправить (Enter)")) }.Styled("RoundSendButton");
+            _send = new Button { Content = Icons.Create("send", 16, "AccentText", 2), ToolTip = UiKit.Tip(Loc.T("Send (Enter)")) }.Styled("RoundSendButton");
             AutomationProperties.SetAutomationId(_send, UiIds.Send);
-            AutomationProperties.SetName(_send, Loc.T("Отправить"));
+            AutomationProperties.SetName(_send, Loc.T("Send"));
             _send.Click += (s, e) => Send();
-            _stop = new Button { Content = Icons.Create("stop", 14, "Text"), Visibility = Visibility.Collapsed, ToolTip = UiKit.Tip(Loc.T("Остановить ответ (Esc)")) }.Styled("RoundStopButton");
+            _stop = new Button { Content = Icons.Create("stop", 14, "Text"), Visibility = Visibility.Collapsed, ToolTip = UiKit.Tip(Loc.T("Stop the answer (Esc)")) }.Styled("RoundStopButton");
             AutomationProperties.SetAutomationId(_stop, UiIds.Stop);
-            AutomationProperties.SetName(_stop, Loc.T("Стоп"));
+            AutomationProperties.SetName(_stop, Loc.T("Stop"));
             _stop.Click += (s, e) => _session?.CancelTurn();
 
             var toolbar = new Grid { Margin = new Thickness(0, 2, 0, 0) };
@@ -352,12 +352,12 @@ namespace NetIntelligentChat.Wpf
             var top = new StackPanel { Margin = new Thickness(12, 14, 12, 8) };
             var newChat = new Button
             {
-                Content = UiKit.IconWithText("plus", Loc.T("Новый чат"), 15, Ui.Body, "Text"),
+                Content = UiKit.IconWithText("plus", Loc.T("New chat"), 15, Ui.Body, "Text"),
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(12, 8, 12, 8),
             };
             AutomationProperties.SetAutomationId(newChat, UiIds.NewChat);
-            AutomationProperties.SetName(newChat, Loc.T("Новый чат"));
+            AutomationProperties.SetName(newChat, Loc.T("New chat"));
             newChat.Click += (s, e) => RunGuarded(StartNewChat);
             top.Children.Add(newChat);
 
@@ -365,10 +365,10 @@ namespace NetIntelligentChat.Wpf
             searchIcon.HorizontalAlignment = HorizontalAlignment.Left;
             searchIcon.VerticalAlignment = VerticalAlignment.Center;
             searchIcon.Margin = new Thickness(11, 0, 0, 0);
-            var searchHint = new TextBlock { Text = Loc.T("Поиск по чатам"), FontSize = Ui.Body, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(32, 0, 0, 0) }
+            var searchHint = new TextBlock { Text = Loc.T("Search chats"), FontSize = Ui.Body, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(32, 0, 0, 0) }
                 .Themed(TextBlock.ForegroundProperty, "Faint");
             AutomationProperties.SetAutomationId(_chatSearch, UiIds.ChatSearch);
-            AutomationProperties.SetName(_chatSearch, Loc.T("Поиск по чатам"));
+            AutomationProperties.SetName(_chatSearch, Loc.T("Search chats"));
             _chatSearch.TextChanged += (s, e) =>
             {
                 searchHint.Visibility = _chatSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -386,14 +386,14 @@ namespace NetIntelligentChat.Wpf
             var footer = new Grid { Margin = new Thickness(8, 4, 8, 10) };
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var settings = new Button { Content = UiKit.IconWithText("sliders", Loc.T("Настройки"), 15, Ui.Body, "Text"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 8, 10, 8) }
+            var settings = new Button { Content = UiKit.IconWithText("sliders", Loc.T("Settings"), 15, Ui.Body, "Text"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 8, 10, 8) }
                 .Styled("GhostButton");
             AutomationProperties.SetAutomationId(settings, UiIds.Settings);
-            AutomationProperties.SetName(settings, Loc.T("Настройки"));
+            AutomationProperties.SetName(settings, Loc.T("Settings"));
             settings.Click += (s, e) => RunGuarded(() => OpenSettings(null));
-            var clear = new Button { Content = Icons.Create("trash", 15, "Muted"), Width = 34, Height = 34, ToolTip = UiKit.Tip(Loc.T("Очистить историю…")) }
+            var clear = new Button { Content = Icons.Create("trash", 15, "Muted"), Width = 34, Height = 34, ToolTip = UiKit.Tip(Loc.T("Clear history…")) }
                 .Styled("IconButton");
-            AutomationProperties.SetName(clear, Loc.T("Очистить историю"));
+            AutomationProperties.SetName(clear, Loc.T("Clear history"));
             clear.Click += (s, e) => RunGuarded(ClearHistory);
             Grid.SetColumn(clear, 1);
             footer.Children.Add(settings);
@@ -497,13 +497,13 @@ namespace NetIntelligentChat.Wpf
                 _chatList.SelectedItem = selected;
                 if (shown.Count == 0)
                 {
-                    var text = all.Count > 0 ? Loc.T("Ничего не найдено.") : _host.Settings.SaveHistory ? Loc.T("Здесь появятся ваши чаты.") : Loc.T("История чатов выключена в настройках.");
+                    var text = all.Count > 0 ? Loc.T("Nothing found.") : _host.Settings.SaveHistory ? Loc.T("Your chats will appear here.") : Loc.T("Chat history is turned off in Settings.");
                     var empty = new ListBoxItem
                     {
                         Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6, 8, 6), FontSize = Ui.Small }.Themed(TextBlock.ForegroundProperty, "Faint"),
                         IsEnabled = false,
                     };
-                    AutomationProperties.SetName(empty, all.Count > 0 ? Loc.T("Ничего не найдено") : Loc.T("Список чатов пуст"));
+                    AutomationProperties.SetName(empty, all.Count > 0 ? Loc.T("Nothing found") : Loc.T("The chat list is empty"));
                     _chatList.Items.Add(empty);
                 }
             }
@@ -543,10 +543,10 @@ namespace NetIntelligentChat.Wpf
             texts.Children.Add(sub);
 
             var menu = UiKit.Menu();
-            menu.Items.Add(UiKit.MenuItem(Loc.T("Переименовать…"), (s, e) => RunGuarded(() => RenameChat(summary))));
-            menu.Items.Add(UiKit.MenuItem(Loc.T("Удалить"), (s, e) => RunGuarded(() => DeleteChat(summary))));
+            menu.Items.Add(UiKit.MenuItem(Loc.T("Rename…"), (s, e) => RunGuarded(() => RenameChat(summary))));
+            menu.Items.Add(UiKit.MenuItem(Loc.T("Delete"), (s, e) => RunGuarded(() => DeleteChat(summary))));
 
-            var more = new Button { Content = Icons.Create("dots", 15, "Muted"), Width = 26, Height = 26, Opacity = 0, VerticalAlignment = VerticalAlignment.Center, ToolTip = UiKit.Tip(Loc.T("Переименовать или удалить")) }.Styled("IconButton");
+            var more = new Button { Content = Icons.Create("dots", 15, "Muted"), Width = 26, Height = 26, Opacity = 0, VerticalAlignment = VerticalAlignment.Center, ToolTip = UiKit.Tip(Loc.T("Rename or delete")) }.Styled("IconButton");
             more.Click += (s, e) =>
             {
                 menu.PlacementTarget = more;
@@ -554,7 +554,7 @@ namespace NetIntelligentChat.Wpf
                 menu.IsOpen = true;
                 e.Handled = true;
             };
-            AutomationProperties.SetName(more, Loc.T("Действия с чатом"));
+            AutomationProperties.SetName(more, Loc.T("Chat actions"));
 
             var grid = new Grid { Margin = new Thickness(10, 7, 4, 7) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -575,7 +575,7 @@ namespace NetIntelligentChat.Wpf
         private void UpdateTitle()
         {
             var title = _record?.Title;
-            _title.Text = string.IsNullOrWhiteSpace(title) ? Loc.T("Новый чат") : title;
+            _title.Text = string.IsNullOrWhiteSpace(title) ? Loc.T("New chat") : title;
         }
 
         private void OnChatSelected(object sender, SelectionChangedEventArgs e)
@@ -593,7 +593,7 @@ namespace NetIntelligentChat.Wpf
 
         private void RenameChat(ChatSummary summary)
         {
-            var title = TextPrompt.Ask(OwnerWindow(), Loc.T("Переименовать чат"), Loc.T("Название чата:"), summary.Title);
+            var title = TextPrompt.Ask(OwnerWindow(), Loc.T("Rename chat"), Loc.T("Chat name:"), summary.Title);
             if (title == null)
                 return;
             _host.History.Rename(summary.Id, title);
@@ -604,7 +604,7 @@ namespace NetIntelligentChat.Wpf
 
         private void DeleteChat(ChatSummary summary)
         {
-            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, Loc.F("Удалить чат «{0}»?", summary.Title), Loc.T("Удалить"), Loc.T("Отмена"), danger: true))
+            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, Loc.F("Delete the chat “{0}”?", summary.Title), Loc.T("Delete"), Loc.T("Cancel"), danger: true))
                 return;
             _host.History.Delete(summary.Id);
             if (_record != null && _record.Id == summary.Id)
@@ -617,7 +617,7 @@ namespace NetIntelligentChat.Wpf
         {
             if (_host.History.List().Count == 0)
                 return;
-            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, Loc.T("Удалить все сохранённые чаты? Это нельзя отменить."), Loc.T("Удалить всё"), Loc.T("Отмена"), danger: true))
+            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, Loc.T("Delete all saved chats? This cannot be undone."), Loc.T("Delete all"), Loc.T("Cancel"), danger: true))
                 return;
             _host.History.Clear();
             StartNewChat();
@@ -630,7 +630,7 @@ namespace NetIntelligentChat.Wpf
             var record = _host.History.Load(id);
             if (record == null)
             {
-                Add(MessageFactory.Error(Loc.T("Не удалось прочитать чат: файл повреждён или удалён.")));
+                Add(MessageFactory.Error(Loc.T("Could not read the chat: the file is damaged or deleted.")));
                 RefreshList();
                 return;
             }
@@ -656,9 +656,9 @@ namespace NetIntelligentChat.Wpf
             }
             else
             {
-                Add(MessageFactory.Notice(Loc.F("Продолжение начнёт новую беседу: этот чат вёл другой агент («{0}») или контекст не сохранился.", EngineIds.DisplayName(record.EngineId ?? current))));
+                Add(MessageFactory.Notice(Loc.F("Continuing will start a new conversation: this chat was handled by another agent (“{0}”) or its context was not saved.", EngineIds.DisplayName(record.EngineId ?? current))));
             }
-            SetStatus(Loc.F("Открыт чат «{0}».", record.Title));
+            SetStatus(Loc.F("Opened the chat “{0}”.", record.Title));
             UpdateTitle();
             _input.Focus();
         }
@@ -742,7 +742,7 @@ namespace NetIntelligentChat.Wpf
                 catch (Exception ex)
                 {
                     _host.Log.Write("send-crashed", ex.GetType().Name + ": " + ex.Message);
-                    Post(() => Add(MessageFactory.Error(Loc.F("Внутренняя ошибка чата: {0}", ex.Message))));
+                    Post(() => Add(MessageFactory.Error(Loc.F("Internal chat error: {0}", ex.Message))));
                 }
             });
         }
@@ -819,15 +819,15 @@ namespace NetIntelligentChat.Wpf
         {
             var options = new List<ChoiceOption>
             {
-                new ChoiceOption("read", "eye", "Muted", Loc.T("Только чтение"),
-                    Loc.T("Агент смотрит и считает, но ничего не меняет. Инструменты записи ему не видны."), UiIds.ModeRead),
-                new ChoiceOption("ask", "shieldCheck", "Warn", Loc.T("С подтверждением"),
-                    Loc.T("Агент предлагает изменения, вы подтверждаете каждое карточкой в этом окне."), UiIds.ModeWrite),
+                new ChoiceOption("read", "eye", "Muted", Loc.T("Read only"),
+                    Loc.T("The agent looks things up and calculates but changes nothing. Write tools are hidden from it."), UiIds.ModeRead),
+                new ChoiceOption("ask", "shieldCheck", "Warn", Loc.T("Ask first"),
+                    Loc.T("The agent proposes changes and you confirm each one with a card in this window."), UiIds.ModeWrite),
             };
             if (_host.UnattendedWritesAvailable)
             {
-                options.Add(new ChoiceOption("auto", "bolt", "Danger", Loc.T("Без подтверждений"),
-                    Loc.T("Агент меняет данные сразу, без карточек. Опасные действия приложение подтверждает всё равно. Не сохраняется: после перезапуска чат вернётся к обычному режиму."), UiIds.ModeAuto));
+                options.Add(new ChoiceOption("auto", "bolt", "Danger", Loc.T("No confirmations"),
+                    Loc.T("The agent changes data right away, with no cards. The application still asks about dangerous actions. Not saved: after a restart the chat goes back to the normal mode."), UiIds.ModeAuto));
             }
             return options;
         }
@@ -847,7 +847,7 @@ namespace NetIntelligentChat.Wpf
             }
             var branding = _host.Profile.Branding;
             Add(MessageFactory.Notice(level == AccessLevel.Auto
-                ? Loc.T("Режим «Без подтверждений»: агент меняет данные сразу, карточки не показываются (опасные действия приложение подтверждает всё равно). Вернуться к подтверждению можно в списке «Режим» или клавишей Shift+Tab.")
+                ? Loc.T("“No confirmations” mode: the agent changes data right away and no cards are shown (the application still asks about dangerous actions). Switch back in the Mode list or with Shift+Tab.")
                 : level == AccessLevel.Ask ? Loc.T(branding.WriteOnNotice) : Loc.T(branding.WriteOffNotice)));
         }
 
@@ -862,19 +862,19 @@ namespace NetIntelligentChat.Wpf
             var options = ModeOptions();
             _modeMenu.SetOptions(options, IdOf(level));
             var current = options.First(o => o.Id == IdOf(level));
-            var hotkey = Loc.T("Shift+Tab: переключить режим.");
-            _modeMenu.Describe(Loc.T("Режим доступа") + ": " + current.Title, Loc.T("Режим доступа") + ": " + current.Title + ". " + current.Description + " " + hotkey);
+            var hotkey = Loc.T("Shift+Tab switches the mode.");
+            _modeMenu.Describe(Loc.T("Access mode") + ": " + current.Title, Loc.T("Access mode") + ": " + current.Title + ". " + current.Description + " " + hotkey);
         }
 
         // ---- рассуждение модели ----
 
         private List<ChoiceOption> EffortOptions() => new List<ChoiceOption>
         {
-            new ChoiceOption(ReasoningEffort.Auto, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Auto), Loc.T("Как решит модель или провайдер: параметр не отправляется.")),
-            new ChoiceOption(ReasoningEffort.Low, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Low), Loc.T("Быстрее и дешевле: модель рассуждает коротко.")),
-            new ChoiceOption(ReasoningEffort.Medium, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Medium), Loc.T("Баланс скорости и качества.")),
-            new ChoiceOption(ReasoningEffort.High, "gauge", "Accent", ReasoningEffort.Title(ReasoningEffort.High), Loc.T("Дольше и дороже: для сложных вопросов и разбора данных.")),
-            new ChoiceOption(ReasoningEffort.Max, "gauge", "Accent", ReasoningEffort.Title(ReasoningEffort.Max), Loc.T("Самое долгое рассуждение. Принимают не все модели.")),
+            new ChoiceOption(ReasoningEffort.Auto, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Auto), Loc.T("Left to the model or provider: the parameter is not sent.")),
+            new ChoiceOption(ReasoningEffort.Low, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Low), Loc.T("Faster and cheaper: the model reasons briefly.")),
+            new ChoiceOption(ReasoningEffort.Medium, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Medium), Loc.T("A balance of speed and quality.")),
+            new ChoiceOption(ReasoningEffort.High, "gauge", "Accent", ReasoningEffort.Title(ReasoningEffort.High), Loc.T("Slower and costlier: for hard questions and data analysis.")),
+            new ChoiceOption(ReasoningEffort.Max, "gauge", "Accent", ReasoningEffort.Title(ReasoningEffort.Max), Loc.T("The longest reasoning. Not every model accepts it.")),
         };
 
         private void OnEffortPicked(string effort)
@@ -882,8 +882,8 @@ namespace NetIntelligentChat.Wpf
             var settings = _host.Settings;
             _host.SetEffort(settings.BuiltIn.Id, settings.ModelId, effort);
             SetStatus(effort.Length == 0
-                ? Loc.T("Рассуждение: авто (параметр не отправляется).")
-                : Loc.F("Рассуждение: {0}. Применится к следующему ответу.", EffortOptions().First(o => o.Id == effort).Title.ToLowerInvariant()));
+                ? Loc.T("Effort: auto (the parameter is not sent).")
+                : Loc.F("Effort: {0}. It applies to the next answer.", EffortOptions().First(o => o.Id == effort).Title.ToLowerInvariant()));
         }
 
         private void OnEffortChangedElsewhere(object sender, EventArgs e) => Post(UpdateEffortMenu);
@@ -903,8 +903,8 @@ namespace NetIntelligentChat.Wpf
             var options = EffortOptions();
             _effortMenu.SetOptions(options, chosen);
             var current = options.First(o => o.Id == chosen);
-            var label = Loc.T("Рассуждение") + ": " + current.Title.ToLowerInvariant();
-            _effortMenu.Describe(label, Loc.T("Сколько модель «думает» перед ответом (effort). Не все модели и провайдеры учитывают этот параметр: если провайдер его отклонит, чат отправит запрос без него.") + " " + current.Description, label);
+            var label = Loc.T("Effort") + ": " + current.Title.ToLowerInvariant();
+            _effortMenu.Describe(label, Loc.T("How much the model “thinks” before answering (effort). Not every model or provider honours it: if the provider rejects it, the chat sends the request without it.") + " " + current.Description, label);
         }
 
         // ---- провайдер, модель, настройки, тема ----
@@ -925,9 +925,9 @@ namespace NetIntelligentChat.Wpf
             // Тот же агент: беседа продолжается с новыми настройками, историю сообщений переносим в новое соединение.
             KeepHistoryAndReset();
             if (interrupted)
-                Add(MessageFactory.Notice(Loc.T("Ответ прерван: настройки изменены. Задайте вопрос ещё раз, чат продолжится с новыми настройками.")));
+                Add(MessageFactory.Notice(Loc.T("The answer was interrupted because the settings changed. Ask again and the chat will continue with the new settings.")));
             RefreshWelcome();
-            SetStatus(Loc.T("Настройки применены."));
+            SetStatus(Loc.T("Settings applied."));
         });
 
         private void OnThemeChanged(object sender, EventArgs e) => Post(UpdateThemeToggle);
@@ -935,8 +935,10 @@ namespace NetIntelligentChat.Wpf
         private void UpdateThemeToggle()
         {
             var mode = _host.Settings.Theme;
-            var name = mode == ThemeModes.Dark ? Loc.T("тёмная") : mode == ThemeModes.Light ? Loc.T("светлая") : Loc.F("как в {0} ({1})", _host.Profile.Branding.ThemeFollowName, ChatTheme.IsDark ? Loc.T("тёмная") : Loc.T("светлая"));
-            _themeToggle.ToolTip = UiKit.Tip(Loc.F("Тема: {0}. Нажмите, чтобы переключить на {1}.", name, ChatTheme.IsDark ? Loc.T("светлую") : Loc.T("тёмную")));
+            var name = mode == ThemeModes.Dark ? Loc.T("dark") : mode == ThemeModes.Light ? Loc.T("light") : Loc.F("like {0} ({1})", _host.Profile.Branding.ThemeFollowName, ChatTheme.IsDark ? Loc.T("dark") : Loc.T("light"));
+            _themeToggle.ToolTip = UiKit.Tip(ChatTheme.IsDark
+                ? Loc.F("Theme: {0}. Click to switch to the light theme.", name)
+                : Loc.F("Theme: {0}. Click to switch to the dark theme.", name));
         }
 
         /// <summary>Пользователь выбрал модель в окне выбора: другой провайдер делает активным, модель запоминает как последнюю.</summary>
@@ -953,18 +955,18 @@ namespace NetIntelligentChat.Wpf
         private async Task RefreshModelsAsync()
         {
             var providerId = _host.Settings.ActiveProviderId;
-            SetStatus(Loc.T("Запрашиваю список моделей…"));
+            SetStatus(Loc.T("Requesting the model list…"));
             try
             {
                 var models = await Task.Run(() => _host.RefreshModelsAsync(providerId, CancellationToken.None));
                 UpdateHeader();
-                Add(MessageFactory.Notice(Loc.F("Моделей у провайдера: {0}.", models.Count) + " " + (models.Count == 0 ? Loc.T("Введите имя модели вручную.") : Loc.T("Выберите её в списке под полем ввода."))));
+                Add(MessageFactory.Notice(Loc.F("Models at the provider: {0}.", models.Count) + " " + (models.Count == 0 ? Loc.T("Enter the model name by hand.") : Loc.T("Pick it in the list under the input box."))));
                 SetStatus(IdleHint);
             }
             catch (AgentException ex)
             {
                 Add(MessageFactory.Error(ex.Message));
-                SetStatus(Loc.T("Список моделей получить не удалось."));
+                SetStatus(Loc.T("Could not get the model list."));
             }
         }
 
@@ -983,8 +985,8 @@ namespace NetIntelligentChat.Wpf
                 if (!string.IsNullOrWhiteSpace(settings.ModelId))
                     text += " · " + settings.ModelId;
                 _engineText.Text = text;
-                AutomationProperties.SetName(_engineChip, Loc.F("Движок: {0}", text));
-                _engineChip.ToolTip = UiKit.Tip(Loc.T("Внешний движок. Нажмите, чтобы открыть настройки."));
+                AutomationProperties.SetName(_engineChip, Loc.F("Engine: {0}", text));
+                _engineChip.ToolTip = UiKit.Tip(Loc.T("External engine. Click to open Settings."));
             }
 
             var branding = _host.Profile.Branding;
@@ -994,7 +996,7 @@ namespace NetIntelligentChat.Wpf
             _dbText.ToolTip = UiKit.Tip(branding.ContextLabel + ": " + _host.Context.Name + (string.IsNullOrWhiteSpace(_host.Context.Details) ? "" : " (" + _host.Context.Details + ")"));
             _accessText.Text = AccessSummary(settings);
             _accessChip.ToolTip = UiKit.Tip(AccessDetails(settings));
-            AutomationProperties.SetName(_accessChip, Loc.F("Доступ агента: {0}", _accessText.Text));
+            AutomationProperties.SetName(_accessChip, Loc.F("Agent access: {0}", _accessText.Text));
             _accessChip.Visibility = builtIn ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -1003,12 +1005,12 @@ namespace NetIntelligentChat.Wpf
         {
             var parts = new List<string> { _host.Profile.Branding.AccessHostName };
             if (settings.Files.Enabled && settings.Files.Folders.Any(f => !string.IsNullOrWhiteSpace(f.Path)))
-                parts.Add(Loc.T("файлы"));
+                parts.Add(Loc.T("files"));
             if (settings.Web.Enabled)
-                parts.Add(Loc.T("сеть"));
+                parts.Add(Loc.T("network"));
             var servers = settings.McpServers.Count(s => s.Enabled);
             if (servers > 0)
-                parts.Add(Loc.F("расширения {0}", servers));
+                parts.Add(Loc.F("extensions {0}", servers));
             return string.Join(" · ", parts);
         }
 
@@ -1016,9 +1018,9 @@ namespace NetIntelligentChat.Wpf
         {
             var lines = new List<string> { _host.Profile.Branding.AccessHostLine };
             var folders = settings.Files.Enabled ? settings.Files.Folders.Where(f => !string.IsNullOrWhiteSpace(f.Path)).ToList() : new List<FolderGrant>();
-            lines.Add(folders.Count > 0 ? Loc.F("Файлы: {0}.", string.Join("; ", folders.Select(f => f.Write ? Loc.F("{0} (чтение и запись)", f.Path) : Loc.F("{0} (чтение)", f.Path)))) : Loc.T("Файлы компьютера выключены."));
-            lines.Add(settings.Web.Enabled ? (string.IsNullOrWhiteSpace(settings.Web.AllowedHosts) ? Loc.T("Сеть включена: каждый новый узел подтверждается.") : Loc.T("Сеть включена.")) : Loc.T("Сеть выключена."));
-            lines.Add(Loc.T("Нажмите, чтобы изменить доступ."));
+            lines.Add(folders.Count > 0 ? Loc.F("Files: {0}.", string.Join("; ", folders.Select(f => f.Write ? Loc.F("{0} (read and write)", f.Path) : Loc.F("{0} (read)", f.Path)))) : Loc.T("Computer files are turned off."));
+            lines.Add(settings.Web.Enabled ? (string.IsNullOrWhiteSpace(settings.Web.AllowedHosts) ? Loc.T("Network is on: every new host needs your confirmation.") : Loc.T("Network is on.")) : Loc.T("Network is off."));
+            lines.Add(Loc.T("Click to change access."));
             return string.Join("\n", lines);
         }
 
@@ -1058,7 +1060,7 @@ namespace NetIntelligentChat.Wpf
             _welcome = null;
             ShowWelcome();
             RefreshList();
-            SetStatus(Loc.T("Новый чат."));
+            SetStatus(Loc.T("New chat."));
             CloseSidebarOverlay();
             _input.Focus();
         }
@@ -1144,9 +1146,9 @@ namespace NetIntelligentChat.Wpf
 
             if (NeedsSetup(settings))
             {
-                var setupText = new TextBlock { Text = Loc.T("Перед первым вопросом укажите провайдера и модель: адрес API, ключ и имя модели."), TextWrapping = TextWrapping.Wrap, FontSize = Ui.Body, VerticalAlignment = VerticalAlignment.Center }
+                var setupText = new TextBlock { Text = Loc.T("Before the first question, set the provider and model: API address, key and model name."), TextWrapping = TextWrapping.Wrap, FontSize = Ui.Body, VerticalAlignment = VerticalAlignment.Center }
                     .Themed(TextBlock.ForegroundProperty, "Text");
-                var setupButton = new Button { Content = Loc.T("Открыть настройки"), Margin = new Thickness(14, 0, 0, 0) }.Styled("PrimaryButton");
+                var setupButton = new Button { Content = Loc.T("Open settings"), Margin = new Thickness(14, 0, 0, 0) }.Styled("PrimaryButton");
                 setupButton.Click += (s, e) => RunGuarded(() => OpenSettings("model"));
                 var setupRow = new DockPanel();
                 DockPanel.SetDock(setupButton, Dock.Right);
@@ -1166,12 +1168,12 @@ namespace NetIntelligentChat.Wpf
 
             var note = new List<string>
             {
-                Loc.F("Данные, которые запрашивает агент, уходят выбранной модели: {0}.", Destination(settings)),
+                Loc.F("Data the agent requests is sent to the selected model: {0}.", Destination(settings)),
                 branding.WriteConfirmationNote,
             };
             var extras = settings.EngineId == EngineIds.BuiltIn ? AccessSummary(settings) : null;
             if (extras != null && extras != branding.AccessHostName)
-                note.Add(Loc.F("Дополнительный доступ: {0}.", extras.Replace(branding.AccessHostName + " · ", "")));
+                note.Add(Loc.F("Additional access: {0}.", extras.Replace(branding.AccessHostName + " · ", "")));
             if (!_host.ContextAllowed)
                 root.Children.Add(MessageFactory.Error(string.Format(branding.ContextDisabledFormat, _host.Context.Name, settings.AllowedDatabases)));
             root.Children.Add(new TextBlock { Text = string.Join(" ", note), FontSize = Ui.Small, LineHeight = 18, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 24, 0, 0) }
@@ -1219,8 +1221,8 @@ namespace NetIntelligentChat.Wpf
         private static string Destination(ChatSettings settings)
         {
             if (settings.EngineId == EngineIds.BuiltIn)
-                return Uri.TryCreate(settings.BuiltIn.BaseUrl, UriKind.Absolute, out var uri) ? uri.Host : Loc.T("адрес API не задан");
-            return Loc.F("через движок «{0}» к провайдеру, указанному в его настройках", EngineIds.DisplayName(settings.EngineId));
+                return Uri.TryCreate(settings.BuiltIn.BaseUrl, UriKind.Absolute, out var uri) ? uri.Host : Loc.T("API address not set");
+            return Loc.F("via the “{0}” engine to the provider set in its settings", EngineIds.DisplayName(settings.EngineId));
         }
 
         // ---- IChatSink: события агента из фоновых потоков (через GatedSink) ----
@@ -1231,15 +1233,15 @@ namespace NetIntelligentChat.Wpf
             {
                 case ChatState.Starting:
                     SetBusy(true);
-                    SetStatus(Loc.F("Запуск: {0}…", detail));
+                    SetStatus(Loc.F("Starting: {0}…", detail));
                     break;
                 case ChatState.Busy:
                     SetBusy(true);
-                    SetStatus(Loc.T("Агент отвечает… Esc — остановить"));
+                    SetStatus(Loc.T("The agent is answering… Esc to stop"));
                     break;
                 case ChatState.Failed:
                     SetBusy(false);
-                    SetStatus(Loc.T("Агент недоступен. Исправьте настройки или повторите сообщение."));
+                    SetStatus(Loc.T("The agent is unavailable. Fix the settings or resend the message."));
                     break;
                 case ChatState.Stopped:
                     SetBusy(false);
@@ -1364,16 +1366,16 @@ namespace NetIntelligentChat.Wpf
                 _assistant = null;
                 var lines = new List<string>();
                 if (!string.IsNullOrWhiteSpace(request.Kind))
-                    lines.Add(Loc.F("Тип: {0}", request.Kind));
+                    lines.Add(Loc.F("Type: {0}", request.Kind));
                 if (!string.IsNullOrWhiteSpace(request.RawInput))
                     lines.Add(request.RawInput.Length > 600 ? request.RawInput.Substring(0, 600) + "…" : request.RawInput);
                 var buttons = request.Options.Select((o, i) => new CardButton(string.IsNullOrWhiteSpace(o.Name) ? o.OptionId : o.Name, UiIds.PermissionPrefix + i)).ToList();
-                var created = new DecisionCard(Loc.F("Движок «{0}» просит разрешение", request.Title ?? Loc.T("инструмент")), lines, buttons, "Accent");
+                var created = new DecisionCard(Loc.F("The “{0}” engine asks for permission", request.Title ?? Loc.T("tool")), lines, buttons, "Accent");
                 AddCard(created);
                 return created;
             }).Task.ConfigureAwait(false);
 
-            using (cancellation.Register(() => Post(() => card.Resolve(-1, Loc.T("отменено")))))
+            using (cancellation.Register(() => Post(() => card.Resolve(-1, Loc.T("cancelled")))))
             {
                 var index = await card.Result.ConfigureAwait(false);
                 return index >= 0 && index < request.Options.Length ? request.Options[index].OptionId : null;
@@ -1388,21 +1390,21 @@ namespace NetIntelligentChat.Wpf
                 _assistant = null;
                 var lines = new List<string>(request.Lines ?? new string[0])
                 {
-                    Loc.F("Ожидает вашего решения до {0}.", DateTime.Now.Add(timeout).ToString("HH:mm:ss")),
+                    Loc.F("Waiting for your decision until {0}.", DateTime.Now.Add(timeout).ToString("HH:mm:ss")),
                 };
-                var created = new DecisionCard(Loc.F("Агент просит: {0}", request.Title), lines,
-                    new[] { new CardButton(Loc.T("Подтвердить"), UiIds.Approve), new CardButton(Loc.T("Отклонить"), UiIds.Reject) }, "Warn", approveIndex: 0, subject: request.Title);
+                var created = new DecisionCard(Loc.F("The agent asks: {0}", request.Title), lines,
+                    new[] { new CardButton(Loc.T("Confirm"), UiIds.Approve), new CardButton(Loc.T("Decline"), UiIds.Reject) }, "Warn", approveIndex: 0, subject: request.Title);
                 AddCard(created);
-                SetStatus(Loc.T("Ожидается ваше решение."));
+                SetStatus(Loc.T("Waiting for your decision."));
                 return created;
             }).Task.ConfigureAwait(false);
 
-            using (cancellation.Register(() => Post(() => card.Resolve(-1, Loc.T("отменено")))))
+            using (cancellation.Register(() => Post(() => card.Resolve(-1, Loc.T("cancelled")))))
             {
                 var finished = await Task.WhenAny(card.Result, Task.Delay(timeout)).ConfigureAwait(false);
                 if (finished != card.Result)
                 {
-                    Post(() => card.Resolve(-1, Loc.T("время ожидания вышло")));
+                    Post(() => card.Resolve(-1, Loc.T("timed out")));
                     return ConfirmationDecision.TimedOut;
                 }
                 var index = await card.Result.ConfigureAwait(false);
@@ -1440,7 +1442,7 @@ namespace NetIntelligentChat.Wpf
         private void CancelOpenCards()
         {
             foreach (var card in _openCards.ToArray())
-                card.Resolve(-1, Loc.T("отменено"));
+                card.Resolve(-1, Loc.T("cancelled"));
             _openCards.Clear();
         }
 
@@ -1597,7 +1599,7 @@ namespace NetIntelligentChat.Wpf
             _session = null;
             session?.Dispose();
             foreach (var card in _openCards.ToArray())
-                card.Resolve(-1, Loc.T("отменено"));
+                card.Resolve(-1, Loc.T("cancelled"));
         }
     }
 }

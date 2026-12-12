@@ -21,10 +21,10 @@ namespace NetIntelligentChat.Core.History
     /// <summary>Разбивка списка чатов по давности и поиск по названию. Не зависит от окон, поэтому проверяется тестами.</summary>
     public static class ChatListGrouping
     {
-        public static string Today => Loc.T("Сегодня");
-        public static string Yesterday => Loc.T("Вчера");
-        public static string ThisWeek => Loc.T("На этой неделе");
-        public static string Earlier => Loc.T("Ранее");
+        public static string Today => Loc.T("Today");
+        public static string Yesterday => Loc.T("Yesterday");
+        public static string ThisWeek => Loc.T("This week");
+        public static string Earlier => Loc.T("Earlier");
 
         /// <summary>
         /// Раскладывает чаты по группам. Давность считается по местному календарному дню, а не по часам:
