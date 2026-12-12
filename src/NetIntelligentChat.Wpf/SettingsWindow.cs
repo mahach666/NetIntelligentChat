@@ -283,6 +283,7 @@ namespace NetIntelligentChat.Wpf
             page.Children.Add(Labeled(Loc.T("API key (leave empty to keep the current one)"), _apiKey));
             page.Children.Add(_clearKey);
             page.Children.Add(Hint(Loc.T("The key is stored encrypted (DPAPI) and never reaches the log. Local models do not need one.")));
+            AddAccountSignIn(page);
 
             page.Children.Add(Heading(Loc.T("Model")));
             var modelRow = new DockPanel();
@@ -492,6 +493,10 @@ namespace NetIntelligentChat.Wpf
         // ---- точки подключения модуля внешних движков ----
         // Реализация лежит в Modules\ExternalEngines и исключается из сборки вместе с модулем (NicWithExternalEngines=false);
         // без реализации вызовы пропадают, а в окне остаются только встроенный агент и обычные вкладки.
+        // ---- hook points of the Accounts module (Modules\Accounts) ----
+        partial void AddAccountSignIn(StackPanel page);
+        partial void UpdateAccountSignIn();
+
         partial void AddEngines(List<KeyValuePair<string, string>> engines);
         partial void AddExternalTab();
         partial void ExternalTab(ref TabItem tab);
@@ -608,6 +613,7 @@ namespace NetIntelligentChat.Wpf
                 _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 _modelsResult.Text = (_provider.Models?.Count ?? 0) > 0 ? Loc.F("Models in the list: {0}.", _provider.Models.Count) : "";
                 _testResult.Text = "";
+                UpdateAccountSignIn();
             }
             finally
             {
@@ -851,8 +857,8 @@ namespace NetIntelligentChat.Wpf
                 _engine.SelectedValue = _settings.EngineId;
 
                 _provider = _settings.BuiltIn;
-                if (!string.IsNullOrWhiteSpace(_settings.ModelId))
-                    _provider.LastModel = _settings.ModelId;
+                if (_settings.EngineId == EngineIds.BuiltIn && !string.IsNullOrWhiteSpace(_settings.ModelId))
+                    _provider.LastModel = _settings.ModelId; // with an external engine ModelId is that engine's model, not the provider's
                 _providers.ItemsSource = _settings.Providers;
                 _providers.SelectedItem = _provider;
 

@@ -78,6 +78,12 @@ namespace NetIntelligentChat.Wpf
         public static string SettingsModel => Prefix + "SettingsModel";
         public static string SettingsApiKey => Prefix + "SettingsApiKey";
         public static string SettingsTest => Prefix + "SettingsTest";
+        public static string SettingsSignIn => Prefix + "SettingsSignIn";
+        public static string SettingsSignInLink => Prefix + "SettingsSignInLink";
+        public static string SettingsEngineCheck => Prefix + "SettingsEngineCheck";
+        public static string SettingsEngineSignIn => Prefix + "SettingsEngineSignIn";
+        public static string SettingsAllowRunners => Prefix + "SettingsAllowRunners";
+        public static string SettingsEngineModels => Prefix + "SettingsEngineModels";
         public static string SettingsSave => Prefix + "SettingsSave";
         public static string SettingsCancel => Prefix + "SettingsCancel";
     }

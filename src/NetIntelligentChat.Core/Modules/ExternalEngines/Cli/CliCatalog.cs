@@ -211,6 +211,58 @@ namespace NetIntelligentChat.Core.Acp
             return result;
         }
 
+        private static volatile IReadOnlyList<CliEngine> _current = BuiltIn;
+
+        /// <summary>The list the chat works with: built-in entries plus the user's <c>engines.json</c> as of the last <see cref="Reload"/>.</summary>
+        public static IReadOnlyList<CliEngine> Current => _current;
+
+        /// <summary>Reads <c>engines.json</c> from the chat's data folder again and makes the result the current list. Returns the problems found in the file.</summary>
+        public static IReadOnlyList<string> Reload(ChatPaths paths)
+        {
+            _current = Load(paths == null ? null : Path.Combine(paths.Root, UserFileName), out var problems);
+            _problems = problems;
+            return problems;
+        }
+
+        private static volatile IReadOnlyList<string> _problems = new string[0];
+
+        /// <summary>What was wrong in <c>engines.json</c> at the last <see cref="Reload"/> (entries with problems are skipped). Empty when the file is fine or absent.</summary>
+        public static IReadOnlyList<string> Problems => _problems;
+
+        /// <summary>Content of the starter <c>engines.json</c>: no engines yet, and an <c>example</c> entry (ignored by the loader) to copy from.</summary>
+        public const string StarterFile = @"{
+  ""engines"": [],
+  ""example"": {
+    ""id"": ""my-agent"",
+    ""name"": ""My agent"",
+    ""executables"": [ ""my-agent.cmd"", ""my-agent.exe"" ],
+    ""arguments"": [ ""acp"" ],
+    ""npx"": ""my-agent-package"",
+    ""env"": { ""MY_AGENT_NO_UPDATE"": ""1"" },
+    ""installHint"": ""How to install it."",
+    ""signInHint"": ""How to sign in, for example: add MY_AGENT_API_KEY to the environment variables."",
+    ""terms"": ""Anything from the provider's terms the user should know."",
+    ""apiKeyVariables"": [ ""MY_AGENT_API_KEY"" ],
+    ""homePage"": ""https://example.com/my-agent""
+  }
+}
+";
+
+        /// <summary>Creates the starter <c>engines.json</c> in the chat's data folder when there is none yet. Returns its path.</summary>
+        public static string EnsureUserFile(ChatPaths paths)
+        {
+            var path = Path.Combine(paths.Root, UserFileName);
+            if (!File.Exists(path))
+            {
+                Directory.CreateDirectory(paths.Root);
+                File.WriteAllText(path, StarterFile.Replace("\r\n", "\n"), new System.Text.UTF8Encoding(false));
+            }
+            return path;
+        }
+
+        /// <summary>Name of an engine from the current list (the display-name resolver of <see cref="EngineIds"/>).</summary>
+        public static string CurrentName(string id) => Find(_current, id)?.Name;
+
         /// <summary>The entry with this id in a loaded list; null when there is none.</summary>
         public static CliEngine Find(IEnumerable<CliEngine> catalog, string id) =>
             string.IsNullOrEmpty(id) ? null : catalog?.FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.Ordinal));

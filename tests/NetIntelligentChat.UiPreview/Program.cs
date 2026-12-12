@@ -60,6 +60,9 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("en-dark-modes", () => Scenarios.Modes(work, ThemeModes.Dark, output, "en"));
             failures += Run("en-light-effort", () => Scenarios.Effort(work, ThemeModes.Light, output, "en"));
             failures += Run("en-light-settings", () => Scenarios.EnglishSettings(work, ThemeModes.Light, output));
+            failures += Run("en-light-connections", () => Scenarios.Connections(work, ThemeModes.Light, output, "en"));
+            failures += Run("en-dark-connections", () => Scenarios.Connections(work, ThemeModes.Dark, output, "en"));
+            failures += Run("dark-connections", () => Scenarios.Connections(work, ThemeModes.Dark, output, "ru"));
             failures += Run("en-dark-chat", () => Scenarios.EnglishChat(work, ThemeModes.Dark, output));
             failures += Run("language-switch", () => Scenarios.LanguageSwitch(work, output));
 
@@ -328,6 +331,29 @@ namespace NetIntelligentChat.UiPreview
             Capture(view, 1280, 900, Path.Combine(output, "en-" + theme + "-chat.png"));
         }
 
+        /// <summary>
+        /// Подключения без ключа API: на вкладке модели OpenRouter кнопка «Sign in with OpenRouter», на вкладке «Внешний движок» страница агента командной строки
+        /// (Gemini): найден ли он, как установить и войти, условия провайдера, кнопки проверки и входа.
+        /// </summary>
+        public static void Connections(string work, string theme, string output, string language)
+        {
+            var host = CreateHost(work, theme, configured: true, language: language, effortModel: true, engine: "gemini");
+            var window = new SettingsWindow(host) { Width = 780, Height = 900, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+            window.ShowTab("model");
+            window.Show();
+            Pump();
+            var content = (FrameworkElement)window.Content;
+            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, Prefix(language) + theme + "-settings-signin.png"), existingWindow: window);
+            if (language == "en")
+                AssertNoRussian("settings-signin", content);
+            window.ShowTab("external");
+            Pump();
+            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, Prefix(language) + theme + "-settings-cli.png"), existingWindow: window);
+            if (language == "en")
+                AssertNoRussian("settings-cli", content);
+            window.Close();
+        }
+
         public static void EnglishSettings(string work, string theme, string output)
         {
             var host = CreateHost(work, theme, configured: true, language: "en", unattended: true);
@@ -410,13 +436,13 @@ namespace NetIntelligentChat.UiPreview
 
         // ---- данные ----
 
-        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false, string language = "ru", bool unattended = false, bool effortModel = false)
+        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false, string language = "ru", bool unattended = false, bool effortModel = false, string engine = null)
         {
             var root = Path.Combine(work, Guid.NewGuid().ToString("N"));
             var profile = DemoChat.Profile();
             var paths = ChatPaths.ForLocalAppData(root, profile.ProductId);
             paths.EnsureCreated();
-            var settings = new ChatSettings { Theme = theme, Language = language, AllowUnattendedWrites = unattended };
+            var settings = new ChatSettings { Theme = theme, Language = language, AllowUnattendedWrites = unattended, EngineId = engine ?? EngineIds.BuiltIn };
             settings.Providers.Clear();
             if (configured)
             {

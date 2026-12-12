@@ -80,6 +80,59 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public void Starter_file_is_valid_and_adds_no_engine()
+        {
+            var list = LoadJson(CliCatalog.StarterFile, out var problems);
+
+            Assert.Empty(problems);
+            Assert.Equal(CliCatalog.BuiltIn.Count, list.Count);
+        }
+
+        [Fact]
+        public void Starter_file_is_created_once_and_never_overwritten()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var paths = new ChatPaths(Path.Combine(dir.Path, "root"));
+
+                var file = CliCatalog.EnsureUserFile(paths);
+                Assert.Equal(Path.Combine(paths.Root, CliCatalog.UserFileName), file);
+                Assert.Equal(CliCatalog.StarterFile.Replace("\r\n", "\n"), File.ReadAllText(file));
+
+                File.WriteAllText(file, "{ \"engines\": [] } // mine");
+                CliCatalog.EnsureUserFile(paths);
+                Assert.EndsWith("// mine", File.ReadAllText(file));
+            }
+        }
+
+        [Fact]
+        public void Reload_keeps_the_problems_of_the_file_for_the_settings_window()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var paths = new ChatPaths(Path.Combine(dir.Path, "root"));
+                Directory.CreateDirectory(paths.Root);
+                File.WriteAllText(Path.Combine(paths.Root, CliCatalog.UserFileName),
+                    @"{ ""engines"": [ { ""id"": ""ok"", ""executables"": [""ok.exe""] }, { ""id"": ""Bad Id"", ""executables"": [""x.exe""] } ] }");
+                try
+                {
+                    var problems = CliCatalog.Reload(paths);
+
+                    Assert.Single(problems);
+                    Assert.Equal(problems, CliCatalog.Problems);
+                    Assert.NotNull(CliCatalog.Find(CliCatalog.Current, "ok"));
+                    Assert.Equal("ok", CliCatalog.CurrentName("ok"));
+                }
+                finally
+                {
+                    CliCatalog.Reload(null);
+                }
+                Assert.Empty(CliCatalog.Problems);
+                Assert.Null(CliCatalog.Find(CliCatalog.Current, "ok"));
+            }
+        }
+
+        [Fact]
         public void Missing_user_file_gives_only_the_built_in_list()
         {
             var list = CliCatalog.Load(Path.Combine(Path.GetTempPath(), "no-such-" + Guid.NewGuid().ToString("N") + ".json"), out var problems);

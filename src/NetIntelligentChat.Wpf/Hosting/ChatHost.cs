@@ -49,6 +49,10 @@ namespace NetIntelligentChat.Wpf.Hosting
 
             Paths = ChatPaths.ForLocalAppData(builder.LocalAppDataValue, Profile.ProductId);
             Paths.EnsureCreated();
+#if NIC_ENGINES
+            // The user's engines.json adds CLI engines; their names are needed from the first screen on.
+            NetIntelligentChat.Core.Acp.CliCatalog.Reload(Paths);
+#endif
             Redactor = new SecretRedactor();
             Log = new FileLog(Paths.Logs, Redactor);
             Store = new ChatSettingsStore(Paths.SettingsFile, Protector, builder.DefaultsValue);
