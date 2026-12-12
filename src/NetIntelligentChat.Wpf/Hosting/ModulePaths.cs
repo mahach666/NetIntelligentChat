@@ -17,6 +17,8 @@ namespace NetIntelligentChat.Wpf.Hosting
             catch (NotSupportedException)
             {
             }
+#if NETFRAMEWORK
+            // Shadow-copied or byte-loaded assemblies have no Location; CodeBase still points at the original file.
             try
             {
                 return Path.GetDirectoryName(new Uri(assembly.CodeBase).LocalPath);
@@ -25,6 +27,9 @@ namespace NetIntelligentChat.Wpf.Hosting
             {
                 return AppDomain.CurrentDomain.BaseDirectory;
             }
+#else
+            return AppDomain.CurrentDomain.BaseDirectory;
+#endif
         }
 
         /// <summary>The bridge for external engines lies in the bridge subfolder; with a manual layout it may also be next to the assembly.</summary>

@@ -1,0 +1,159 @@
+name: Release
+
+# Push a tag vX.Y.Z: the workflow checks the version, builds, tests, packs, and creates a GitHub Release with the packages,
+# the bridge for external engines and checksums. The release notes are the section of the version in CHANGELOG.md; without it the workflow fails.
+# The packages reach nuget.org in a second job that waits for the approval of the "nuget" environment (see docs/releasing.md).
+# Run the workflow by hand (Actions / Release / Run workflow) with the tag of an existing release to push that release's packages to nuget.org
+# again, for example when the Trusted Publishing policy was created after the release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag of an existing release whose packages are pushed to nuget.org (for example v0.1.0)'
+        required: true
+
+permissions:
+  contents: write
+  id-token: write # Trusted Publishing: nuget.org exchanges this OIDC token for a short-lived API key, no secret is stored
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 8.0.x
+
+      # The tag must equal <Version> in Directory.Build.props, otherwise the release would carry the files of another version.
+      - name: Check version
+        id: version
+        shell: pwsh
+        run: |
+          $props = [xml](Get-Content -LiteralPath Directory.Build.props -Raw)
+          $version = $props.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Invalid version in Directory.Build.props: $version" }
+          if ($env:GITHUB_REF_NAME -cne "v$version") { throw "The tag $env:GITHUB_REF_NAME does not match Version $version in Directory.Build.props" }
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: dotnet build NetIntelligentChat.sln -c Release -nologo -warnaserror
+
+      - name: Test
+        run: dotnet test tests/NetIntelligentChat.Core.Tests -c Release --no-build -nologo
+
+      - name: UI snapshots
+        shell: pwsh
+        run: |
+          & "tests/NetIntelligentChat.UiPreview/bin/Release/net48/NetIntelligentChat.UiPreview.exe" ui-preview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          foreach ($project in 'Core', 'Wpf', 'Sources') {
+            dotnet pack "src/NetIntelligentChat.$project" -c Release --no-build -nologo -warnaserror -o artifacts
+            if ($LASTEXITCODE -ne 0) { throw "dotnet pack $project failed with code $LASTEXITCODE" }
+          }
+          # The bridge for external engines (nic-bridge.exe and what it needs); hosts that use the engines module copy it next to the application.
+          Compress-Archive -Path "src/NetIntelligentChat.Bridge/bin/Release/net48/*" -DestinationPath "artifacts/nic-bridge-$env:VERSION.zip"
+          Push-Location artifacts
+          Get-ChildItem -File | Sort-Object Name | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
+          } | Set-Content SHA256SUMS.txt -Encoding ascii
+          Pop-Location
+          Get-ChildItem artifacts | Format-Table Name, Length
+
+      - name: Release notes
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $changelog = Get-Content -LiteralPath CHANGELOG.md -Encoding UTF8
+          $start = [array]::FindIndex($changelog, [Predicate[string]] { param($l) $l.StartsWith("## [$env:VERSION]") })
+          if ($start -lt 0) { throw "CHANGELOG.md has no section [$env:VERSION]" }
+          $notes = @()
+          for ($i = $start + 1; $i -lt $changelog.Count -and -not $changelog[$i].StartsWith('## ['); $i++) { $notes += $changelog[$i] }
+          $notes += ''
+          $notes += '### Install'
+          $notes += ''
+          $notes += "NuGet packages (nuget.org): ``NetIntelligentChat.Core``, ``NetIntelligentChat.Wpf`` and ``NetIntelligentChat.Sources``, version $env:VERSION. The same files are attached here together with ``nic-bridge-$env:VERSION.zip`` (the bridge for external engines) and ``SHA256SUMS.txt``. More: [README](https://github.com/$env:GITHUB_REPOSITORY#install)."
+          $notes | Set-Content -LiteralPath release-notes.md -Encoding UTF8
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @(Get-ChildItem artifacts -File | ForEach-Object { $_.FullName })
+          gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --clobber @files
+          } else {
+            gh release create $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --verify-tag --title "NetIntelligentChat $env:GITHUB_REF_NAME" --notes-file release-notes.md @files
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release failed with code $LASTEXITCODE" }
+
+  # Nothing leaves for nuget.org until the owner approves the "nuget" environment (Settings / Environments).
+  nuget:
+    needs: release
+    # The release job is skipped on a manual run; the job then publishes the packages of the tag that was typed in.
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: nuget
+    steps:
+      - name: Download the release packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "The tag must look like vX.Y.Z: $TAG"; exit 1; }
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.nupkg' --pattern '*.snupkg' --pattern SHA256SUMS.txt --dir artifacts
+          cd artifacts
+          sha256sum --check --ignore-missing SHA256SUMS.txt
+          ls -la
+
+      - name: NuGet login
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        with:
+          user: mahach
+
+      # --skip-duplicate lets a repeated run finish after a partial failure; the next step checks that every package really is on nuget.org
+      # (nuget.org answers 409 also for an ID reserved by someone else, and --skip-duplicate would hide that).
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          for package in artifacts/*.nupkg; do
+            dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+          done
+
+      - name: Check that the packages are on nuget.org
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          for package in artifacts/*.nupkg; do
+            id="$(basename "$package" ".$version.nupkg" | tr '[:upper:]' '[:lower:]')"
+            for attempt in $(seq 1 20); do
+              if curl -fsS "https://api.nuget.org/v3-flatcontainer/$id/index.json" | grep -q "\"$version\""; then echo "$id $version is on nuget.org"; continue 2; fi
+              sleep 15
+            done
+            echo "::error::$id $version did not appear on nuget.org"; exit 1
+          done

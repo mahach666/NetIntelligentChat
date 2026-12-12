@@ -64,8 +64,13 @@ namespace NetIntelligentChat.Wpf.Modules
                 NamedPipeServerStream pipe = null;
                 try
                 {
+#if NETFRAMEWORK
                     pipe = new NamedPipeServerStream(PipeName, PipeDirection.InOut, MaxSessions, PipeTransmissionMode.Byte,
                         PipeOptions.Asynchronous, 65536, 65536, security);
+#else
+                    pipe = NamedPipeServerStreamAcl.Create(PipeName, PipeDirection.InOut, MaxSessions, PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous, 65536, 65536, security);
+#endif
                     pipe.WaitForConnectionAsync(_stop.Token).GetAwaiter().GetResult();
                     var connected = pipe;
                     pipe = null;
