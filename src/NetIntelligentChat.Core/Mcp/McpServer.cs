@@ -9,7 +9,7 @@ using NetIntelligentChat.Core.Rpc;
 
 namespace NetIntelligentChat.Core.Mcp
 {
-    /// <summary>Описание инструмента для tools/list.</summary>
+    /// <summary>A tool description for tools/list.</summary>
     public sealed class McpToolDefinition
     {
         public McpToolDefinition(string name, string description, JObject inputSchema, bool readOnly)
@@ -24,7 +24,7 @@ namespace NetIntelligentChat.Core.Mcp
         public string Description { get; }
         public JObject InputSchema { get; }
 
-        /// <summary>true: инструмент только читает данные. Остальные считаются изменяющими и скрываются в режиме «только чтение».</summary>
+        /// <summary>true: the tool only reads data. The others count as changing and are hidden in read only mode.</summary>
         public bool ReadOnly { get; }
 
         public JObject ToJson()
@@ -42,7 +42,7 @@ namespace NetIntelligentChat.Core.Mcp
         }
     }
 
-    /// <summary>Картинка из результата инструмента (страница документа, график). Модель с поддержкой изображений её увидит.</summary>
+    /// <summary>An image from a tool result (a document page, a chart). A model that supports images will see it.</summary>
     public sealed class ToolImage
     {
         public ToolImage(string mimeType, byte[] data, string caption = null)
@@ -55,11 +55,11 @@ namespace NetIntelligentChat.Core.Mcp
         public string MimeType { get; }
         public byte[] Data { get; }
 
-        /// <summary>Подпись для модели: что на картинке и как читать координаты.</summary>
+        /// <summary>A caption for the model: what is in the image and how to read the coordinates.</summary>
         public string Caption { get; }
     }
 
-    /// <summary>Результат вызова инструмента: текст для модели, при необходимости картинки, и признак ошибки.</summary>
+    /// <summary>The result of a tool call: text for the model, images if needed, and the error flag.</summary>
     public sealed class McpToolResult
     {
         private static readonly IReadOnlyList<ToolImage> NoImages = new ToolImage[0];
@@ -75,22 +75,22 @@ namespace NetIntelligentChat.Core.Mcp
         public string Text { get; }
         public bool IsError { get; }
 
-        /// <summary>Картинки результата. Встроенный агент передаёт их модели отдельным сообщением; модель без поддержки изображений их не получит.</summary>
+        /// <summary>The images of the result. The built-in agent passes them to the model in a separate message; a model without image support will not get them.</summary>
         public IReadOnlyList<ToolImage> Images { get; }
 
-        /// <summary>Пользователь не подтвердил действие (отклонил карточку или не ответил). Для модели это ошибка, в окне чата — нейтральная строка «отклонено», а не сбой.</summary>
+        /// <summary>The user did not confirm the action (rejected the card or did not answer). For the model it is an error, in the chat window a neutral "declined" line, not a failure.</summary>
         public bool IsDeclined { get; }
 
         public static McpToolResult Ok(object payload) =>
             new McpToolResult(payload as string ?? ToolJson.Serialize(payload), false);
 
-        /// <summary>Успех с картинками: <paramref name="payload"/> описывает их текстом (размеры, масштаб, как читать координаты).</summary>
+        /// <summary>Success with images: <paramref name="payload"/> describes them in text (sizes, scale, how to read the coordinates).</summary>
         public static McpToolResult OkWithImages(object payload, IEnumerable<ToolImage> images) =>
             new McpToolResult(payload as string ?? ToolJson.Serialize(payload), false, false, (images ?? Enumerable.Empty<ToolImage>()).ToList());
 
         public static McpToolResult Error(string message) => new McpToolResult(message, true);
 
-        /// <summary>Действие не выполнено, потому что пользователь его не подтвердил.</summary>
+        /// <summary>The action was not carried out because the user did not confirm it.</summary>
         public static McpToolResult Refused(string message) => new McpToolResult(message, true, true);
 
         public JObject ToJson()
@@ -105,12 +105,12 @@ namespace NetIntelligentChat.Core.Mcp
         }
     }
 
-    /// <summary>Единые настройки JSON для ответов инструментов: camelCase, без пустых полей, компактно (токены модели дороги).</summary>
+    /// <summary>Common JSON settings for tool results: camelCase, no empty fields, compact (model tokens are expensive).</summary>
     public static class ToolJson
     {
         private static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
         {
-            // Ключи словарей (имена атрибутов Pilot) не трогаем: регистр в них значим.
+            // Dictionary keys (the application's attribute names) are left alone: their case is significant.
             ContractResolver = new Newtonsoft.Json.Serialization.DefaultContractResolver
             {
                 NamingStrategy = new Newtonsoft.Json.Serialization.CamelCaseNamingStrategy { ProcessDictionaryKeys = false },
@@ -122,20 +122,20 @@ namespace NetIntelligentChat.Core.Mcp
         public static string Serialize(object value) => JsonConvert.SerializeObject(value, Settings);
     }
 
-    /// <summary>Поставщик инструментов для MCP-сервера. Набор может меняться во время работы (режим записи).</summary>
+    /// <summary>A tool provider for the MCP server. The set may change while running (the write mode).</summary>
     public interface IMcpToolProvider
     {
         IReadOnlyList<McpToolDefinition> ListTools();
 
         Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation);
 
-        /// <summary>Набор инструментов изменился: сессиям нужно отправить notifications/tools/list_changed.</summary>
+        /// <summary>The tool set changed: sessions need to be sent notifications/tools/list_changed.</summary>
         event EventHandler ToolsChanged;
     }
 
     /// <summary>
-    /// Минимальный MCP-сервер (initialize, ping, tools/list, tools/call) на Newtonsoft.Json.
-    /// Пакет ModelContextProtocol не используется: в общем AppDomain клиента Pilot у модулей конфликтуют версии библиотек.
+    /// A minimal MCP server (initialize, ping, tools/list, tools/call) on Newtonsoft.Json.
+    /// The ModelContextProtocol package is not used: in a host's shared AppDomain the library versions of different modules conflict.
     /// </summary>
     public sealed class McpServer
     {
@@ -154,7 +154,7 @@ namespace NetIntelligentChat.Core.Mcp
             _instructions = instructions;
         }
 
-        /// <summary>Обрабатывает одно сообщение. Для запросов возвращает ответ, для уведомлений — null.</summary>
+        /// <summary>Handles one message. For requests it returns the response, for notifications null.</summary>
         public async Task<JObject> HandleAsync(JObject message, CancellationToken cancellation)
         {
             var method = (string)message["method"];
@@ -162,7 +162,7 @@ namespace NetIntelligentChat.Core.Mcp
             if (method == null)
                 return null;
             if (id == null || id.Type == JTokenType.Null)
-                return null; // уведомления (notifications/initialized, notifications/cancelled) отвечать не требуют
+                return null; // notifications (notifications/initialized, notifications/cancelled) need no answer
 
             try
             {
@@ -170,7 +170,7 @@ namespace NetIntelligentChat.Core.Mcp
             }
             catch (OperationCanceledException)
             {
-                return JsonRpc.Error(id, RpcCodes.InternalError, "Запрос отменён");
+                return JsonRpc.Error(id, RpcCodes.InternalError, "Request cancelled");
             }
             catch (JsonRpcException ex)
             {
@@ -182,7 +182,7 @@ namespace NetIntelligentChat.Core.Mcp
             }
         }
 
-        /// <summary>Обрабатывает запрос по методу. Протокольные ошибки — JsonRpcException.</summary>
+        /// <summary>Handles a request by method. Protocol errors are JsonRpcException.</summary>
         public async Task<JToken> HandleRequestAsync(string method, JToken parameters, CancellationToken cancellation)
         {
             switch (method)
@@ -217,7 +217,7 @@ namespace NetIntelligentChat.Core.Mcp
         {
             var name = (string)parameters?["name"];
             if (string.IsNullOrEmpty(name))
-                throw new JsonRpcException(RpcCodes.InvalidParams, "Не задано имя инструмента");
+                throw new JsonRpcException(RpcCodes.InvalidParams, "The tool name is not set");
             var arguments = parameters["arguments"] as JObject ?? new JObject();
             try
             {
@@ -230,8 +230,8 @@ namespace NetIntelligentChat.Core.Mcp
             }
             catch (Exception ex)
             {
-                // Ошибка инструмента — это результат с isError, а не ошибка протокола: так модель увидит текст и сможет поправиться.
-                return McpToolResult.Error("Ошибка инструмента " + name + ": " + ex.Message).ToJson();
+                // A tool error is a result with isError, not a protocol error: that way the model sees the text and can correct itself.
+                return McpToolResult.Error("Tool error " + name + ": " + ex.Message).ToJson();
             }
         }
     }

@@ -9,7 +9,7 @@ using NetIntelligentChat.Core.Tools;
 
 namespace NetIntelligentChat.Wpf.Hosting
 {
-    /// <summary>Что чат даёт фабрике инструментов приложения: подтверждения, режим записи, журнал, UI-поток, папки данных.</summary>
+    /// <summary>What the chat gives the application's tool factory: confirmations, the write mode, the log, the UI thread, the data folders.</summary>
     internal sealed class ChatHostServices
     {
         public IConfirmationService Confirmations { get; set; }
@@ -19,22 +19,22 @@ namespace NetIntelligentChat.Wpf.Hosting
         public ChatPaths Paths { get; set; }
         public ChatProfile Profile { get; set; }
 
-        /// <summary>Включена ли у пользователя группа инструментов (<see cref="ChatProfile.ToolGroups"/>). Читает настройки при каждом вызове.</summary>
+        /// <summary>Whether the user has a tool group switched on (<see cref="ChatProfile.ToolGroups"/>). Reads the settings on every call.</summary>
         public Func<string, bool> IsToolGroupEnabled { get; set; }
 
         /// <summary>
-        /// Папки, которые пользователь разрешил агенту в настройках («Доступ → Файлы»), в виде правил проверки путей. Читает настройки при каждом вызове;
-        /// null, если доступ к файлам выключен или папок нет. Инструменты хозяина, которые читают или пишут файлы на компьютере, обязаны проверять пути через неё.
+        /// The folders the user allowed the agent in the settings ("Access → Files"), as path checking rules. Reads the settings on every call;
+        /// null if file access is off or there are no folders. The host's tools that read or write files on the computer must check paths through it.
         /// </summary>
         public Func<FolderPolicy> FilePolicy { get; set; }
     }
 
     /// <summary>
-    /// Собирает чат для приложения-хозяина из частей: профиль (тексты, имя, промпт), инструменты приложения, модули, место показа.
-    /// Модули подключаются явно: что не добавлено, того в чате нет (ни настроек, ни инструментов).
+    /// Assembles the chat for the host application from parts: the profile (texts, name, prompt), the application's tools, the modules, the surface.
+    /// Modules are plugged in explicitly: what is not added is not in the chat (neither settings nor tools).
     /// <code>
     /// var host = new ChatHostBuilder(profile, dispatcher)
-    ///     .Context(new ChatContext("база", "сервер"))
+    ///     .Context(new ChatContext("database", "server"))
     ///     .Surface(surface)
     ///     .Tools(services => new MyTools(services.Confirmations, services.Mode))
     ///     .Module(new FilesModule()).Module(new WebModule())
@@ -61,7 +61,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             Ui = ui ?? throw new ArgumentNullException(nameof(ui));
         }
 
-        /// <summary>Текущий контекст приложения (база, модель): показывается в шапке, по нему проверяется список разрешённых.</summary>
+        /// <summary>The application's current context (database, model): shown in the header, the allowed list is checked against it.</summary>
         public ChatHostBuilder Context(ChatContext context)
         {
             ContextValue = context ?? ChatContext.None;
@@ -74,7 +74,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             return this;
         }
 
-        /// <summary>Инструменты приложения. Они всегда идут первыми в наборе агента.</summary>
+        /// <summary>The application's tools. They always come first in the agent's set.</summary>
         public ChatHostBuilder Tools(Func<ChatHostServices, IMcpToolProvider> factory)
         {
             ToolsFactory = factory;
@@ -86,12 +86,12 @@ namespace NetIntelligentChat.Wpf.Hosting
             if (module == null)
                 throw new ArgumentNullException(nameof(module));
             if (Modules.Any(m => m.Id == module.Id))
-                throw new InvalidOperationException("Модуль «" + module.Id + "» уже подключён.");
+                throw new InvalidOperationException("Module “" + module.Id + "” is already plugged in.");
             Modules.Add(module);
             return this;
         }
 
-        /// <summary>Подключает все встроенные модули инструментов: файлы, сеть, расширения MCP, правила и команды, наборы результатов, подключённые модули приложения.</summary>
+        /// <summary>Plugs in all the built-in tool modules: files, web, MCP extensions, rules and commands, result sets, plugged-in application modules.</summary>
         public ChatHostBuilder StandardModules()
         {
             Module(new Core.Modules.UserContentModule());
@@ -102,21 +102,21 @@ namespace NetIntelligentChat.Wpf.Hosting
             return Module(new Core.Modules.McpExtensionsModule());
         }
 
-        /// <summary>Каталог, внутри которого создаётся папка данных (по умолчанию %LocalAppData%). Нужен снимкам интерфейса и тестам.</summary>
+        /// <summary>The directory in which the data folder is created (%LocalAppData% by default). Needed by interface snapshots and tests.</summary>
         public ChatHostBuilder DataRoot(string localAppData)
         {
             LocalAppDataValue = localAppData;
             return this;
         }
 
-        /// <summary>Защита секретов в настройках и истории. По умолчанию DPAPI текущего пользователя Windows.</summary>
+        /// <summary>Protection of secrets in the settings and the history. The current Windows user's DPAPI by default.</summary>
         public ChatHostBuilder Protector(ISecretProtector protector)
         {
             ProtectorValue = protector;
             return this;
         }
 
-        /// <summary>Настройки первого запуска: свои провайдеры, тема, режим записи по умолчанию. Применяются, пока у пользователя нет файла настроек.</summary>
+        /// <summary>First-run settings: your own providers, theme, the default write mode. Applied while the user has no settings file.</summary>
         public ChatHostBuilder Defaults(Func<ChatSettings> defaults)
         {
             DefaultsValue = defaults;
@@ -124,8 +124,8 @@ namespace NetIntelligentChat.Wpf.Hosting
         }
 
         /// <summary>
-        /// Тема приложения для режима «авто» (true тёмная, false светлая, null неизвестна): чат повторяет тему хозяина, а не Windows.
-        /// Вызывается в UI-потоке при показе окон; исключения и null приводят к теме Windows.
+        /// The application's theme for the "auto" mode (true dark, false light, null unknown): the chat follows the host's theme, not Windows.
+        /// Called on the UI thread when windows are shown; exceptions and null lead to the Windows theme.
         /// </summary>
         public ChatHostBuilder HostTheme(Func<bool?> prefersDark)
         {
@@ -134,8 +134,8 @@ namespace NetIntelligentChat.Wpf.Hosting
         }
 
         /// <summary>
-        /// Язык приложения для режима «авто» (название культуры: «ru», «en-US»; null: неизвестен): чат говорит на языке хозяина, а не Windows.
-        /// Вызывается в UI-потоке при старте и после смены настроек; исключения и null приводят к языку Windows.
+        /// The application's language for the "auto" mode (a culture name: "ru", "en-US"; null: unknown): the chat speaks the host's language, not Windows.
+        /// Called on the UI thread at start and after the settings change; exceptions and null lead to the Windows language.
         /// </summary>
         public ChatHostBuilder HostLanguage(Func<string> language)
         {
@@ -146,7 +146,7 @@ namespace NetIntelligentChat.Wpf.Hosting
         public ChatHost Build()
         {
             if (ToolsFactory == null)
-                throw new InvalidOperationException("Не заданы инструменты приложения: вызовите Tools(...) (пустой набор допустим).");
+                throw new InvalidOperationException("The application's tools are not set: call Tools(...) (an empty set is fine).");
             return new ChatHost(this);
         }
     }

@@ -21,14 +21,14 @@ namespace NetIntelligentChat.Core.Chat
         public string WorkingDirectory { get; set; }
         public string ClientName { get; set; } = "NetIntelligentChat";
 
-        /// <summary>Имя набора инструментов приложения для движка (профиль хозяина, ToolServerName).</summary>
+        /// <summary>The name of the application's tool set for the engine (the host profile, ToolServerName).</summary>
         public string ToolServerName { get; set; } = "app";
         public string ClientVersion { get; set; } = "0.1.0";
     }
 
     /// <summary>
-    /// Внешний движок по Agent Client Protocol (OpenCode, Goose, свой). Запускает процесс, ведёт одну сессию ACP
-    /// и передаёт движку мост к инструментам приложения. Требует, чтобы запуск внешних программ был разрешён на компьютере.
+    /// An external engine over the Agent Client Protocol (OpenCode, Goose, your own). Starts the process, runs one ACP session
+    /// and gives the engine a bridge to the application's tools. Requires that running external programs is allowed on the computer.
     /// </summary>
     public sealed class AcpAgentConnection : IAgentConnection, IAcpHandler
     {
@@ -179,7 +179,7 @@ namespace NetIntelligentChat.Core.Chat
         {
             if (_launch.SystemPromptDelivered || _firstPromptSent || string.IsNullOrWhiteSpace(_options.SystemPrompt))
                 return text;
-            return "[Инструкции ассистенту]\n" + _options.SystemPrompt + "\n\n[Запрос пользователя]\n" + text;
+            return "[Instructions for the assistant]\n" + _options.SystemPrompt + "\n\n[User request]\n" + text;
         }
 
         private async Task StartEngineAsync(CancellationToken cancellation)
@@ -228,7 +228,7 @@ namespace NetIntelligentChat.Core.Chat
                 }
                 catch (JsonRpcException ex)
                 {
-                    // Выбор модели по ACP нестабилен и есть не у всех движков: остаёмся на модели движка и говорим об этом.
+                    // Choosing a model over ACP is unstable and not every engine has it: stay on the engine's model and say so.
                     _log?.Invoke("set-model-failed", new { wanted, ex.Message });
                     _sink.Notice(Loc.F("The engine did not accept the model choice “{0}”, the default model is used.", wanted));
                 }
@@ -278,8 +278,8 @@ namespace NetIntelligentChat.Core.Chat
         }
 
         /// <summary>
-        /// Автоответ «разрешить один раз» только для движков, настроенных нами, и только для обычных вызовов инструментов (kind=other).
-        /// Файлы, оболочка, сеть и всё остальное, что конфигурация должна была запретить, всегда спрашиваются у пользователя.
+        /// An automatic "allow once" answer only for engines configured by us, and only for ordinary tool calls (kind=other).
+        /// Files, the shell, the network and everything else the configuration should have forbidden are always asked from the user.
         /// </summary>
         private bool AutoAllow(AcpPermissionRequest request, out string optionId)
         {

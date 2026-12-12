@@ -7,63 +7,63 @@ using NetIntelligentChat.Core.Host;
 namespace NetIntelligentChat.Core.Extensibility
 {
     /// <summary>
-    /// Источник инструментов: подключаемый модуль приложения-хозяина (другой модуль Pilot, плагин Revit, свой компонент) отдаёт чату
-    /// свои функции. Это путь для доверенного кода внутри процесса приложения; сервисы и программы на других языках подключаются
-    /// серверами MCP (вкладка «Расширения» в настройках чата).
+    /// A tool source: a pluggable module of the host application (another host module, a Revit plugin, your own component) gives the chat
+    /// its functions. This is the path for trusted code inside the application's process; services and programs in other languages connect
+    /// as MCP servers (the Extensions tab in the chat settings).
     /// <code>
     /// public sealed class ClashTools : IChatToolSource
     /// {
     ///     public string Id => "clash";
-    ///     public string Title => "Коллизии";
-    ///     public string Description => "Результаты проверки коллизий в модели.";
+    ///     public string Title => "Clashes";
+    ///     public string Description => "Results of the clash check in the model.";
     ///     public void DescribeTools(IChatToolBuilder tools) => tools
-    ///         .Read("list", "Список коллизий", ToolArgs.Schema(new JObject()), (args, ct) => Task.FromResult&lt;object&gt;(Load()))
-    ///         .Write("resolve", "Помечает коллизию решённой", ToolArgs.Schema(new JObject { ["id"] = ToolArgs.Str("Номер") }, "id"),
-    ///                args => new ConfirmationRequest { Title = "пометить решённой", Lines = new[] { (string)args["id"] } },
+    ///         .Read("list", "List of clashes", ToolArgs.Schema(new JObject()), (args, ct) => Task.FromResult&lt;object&gt;(Load()))
+    ///         .Write("resolve", "Marks a clash as resolved", ToolArgs.Schema(new JObject { ["id"] = ToolArgs.Str("Number") }, "id"),
+    ///                args => new ConfirmationRequest { Title = "mark as resolved", Lines = new[] { (string)args["id"] } },
     ///                (args, ct) => Task.FromResult&lt;object&gt;(Resolve((string)args["id"])));
     /// }
-    /// // при запуске модуля:
+    /// // when the module starts:
     /// ChatToolSources.Register(new ClashTools());
     /// </code>
-    /// Чат вызывает <see cref="DescribeTools"/> при создании каждой беседы (из фонового потока, без обращений к потоку интерфейса, метод должен
-    /// быть быстрым и давать один и тот же набор инструментов), поэтому инструменты можно строить по текущему состоянию модуля.
-    /// Сами инструменты тоже вызываются из фонового потока: что требует потока интерфейса приложения (SDK Pilot, API Revit), модуль переносит туда сам.
-    /// Модуль и чат не обязаны делить сборку: они обмениваются только строками JSON через <see cref="SharedToolSources"/>, поэтому порядок
-    /// загрузки модулей не важен, а модуль работает и там, где чата нет.
+    /// The chat calls <see cref="DescribeTools"/> when it creates each conversation (from a background thread, without touching the UI thread; the method must
+    /// be fast and give the same tool set), so tools can be built from the module's current state.
+    /// The tools themselves are also called from a background thread: whatever needs the application's UI thread (the host SDK, the Revit API), the module moves there itself.
+    /// The module and the chat do not have to share an assembly: they exchange only JSON strings through <see cref="SharedToolSources"/>, so the order
+    /// in which modules load does not matter, and the module works even where there is no chat.
     /// </summary>
     public interface IChatToolSource
     {
         /// <summary>
-        /// Короткий идентификатор: латинские строчные буквы, цифры и «-», начинается с буквы, 2–20 знаков. Он же префикс имён инструментов:
-        /// инструмент «list» источника «clash» виден модели как «clash_list», поэтому чужие инструменты не перекрывают инструменты приложения.
+        /// A short identifier: lowercase Latin letters, digits and "-", starts with a letter, 2–20 characters. It is also the prefix of the tool names:
+        /// the tool "list" of the source "clash" is seen by the model as "clash_list", so foreign tools do not override the application's tools.
         /// </summary>
         string Id { get; }
 
-        /// <summary>Название для настроек и карточек подтверждения («Коллизии»).</summary>
+        /// <summary>The name for the settings and the confirmation cards ("Clashes").</summary>
         string Title { get; }
 
-        /// <summary>Что даёт модуль и какие данные из него уходят модели: показывается пользователю в настройках и попадает в системный промпт (до 300 знаков).</summary>
+        /// <summary>What the module gives and what data from it goes to the model: shown to the user in the settings and put into the system prompt (up to 300 characters).</summary>
         string Description { get; }
 
-        /// <summary>Объявляет инструменты. Вызывается при создании беседы, пока пользователь включил источник в настройках.</summary>
+        /// <summary>Declares the tools. Called when a conversation is created, while the user has the source switched on in the settings.</summary>
         void DescribeTools(IChatToolBuilder tools);
     }
 
     /// <summary>
-    /// Объявление инструментов источника. Устроено так, что инструмент записи нельзя объявить без карточки подтверждения:
-    /// он скрыт в режиме «Только чтение», а в режиме записи выполняется только после того, как пользователь подтвердил <c>confirm</c>.
+    /// A declaration of a source's tools. It is built so that a write tool cannot be declared without a confirmation card:
+    /// it is hidden in Read only mode, and in write mode it runs only after the user has confirmed <c>confirm</c>.
     /// </summary>
     public interface IChatToolBuilder
     {
         /// <summary>
-        /// Инструмент только для чтения. <paramref name="name"/>: латиница, цифры, «_» и «-», до 40 знаков.
-        /// <paramref name="run"/> возвращает строку или объект (он сериализуется в JSON); ошибку для модели выбросите как <see cref="Tools.ToolFailure"/>.
+        /// A read-only tool. <paramref name="name"/>: Latin letters, digits, "_" and "-", up to 40 characters.
+        /// <paramref name="run"/> returns a string or an object (it is serialized to JSON); throw an error for the model as <see cref="Tools.ToolFailure"/>.
         /// </summary>
         IChatToolBuilder Read(string name, string description, JObject schema, Func<JObject, CancellationToken, Task<object>> run);
 
         /// <summary>
-        /// Инструмент записи: <paramref name="confirm"/> описывает, что предлагается сделать; чат показывает карточку «Подтвердить / Отклонить»
-        /// и вызывает <paramref name="run"/> только после подтверждения.
+        /// A write tool: <paramref name="confirm"/> describes what is proposed; the chat shows a "Confirm / Decline" card
+        /// and calls <paramref name="run"/> only after the confirmation.
         /// </summary>
         IChatToolBuilder Write(string name, string description, JObject schema, Func<JObject, ConfirmationRequest> confirm,
             Func<JObject, CancellationToken, Task<object>> run);

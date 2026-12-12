@@ -8,7 +8,7 @@ using Newtonsoft.Json.Linq;
 
 namespace NetIntelligentChat.Core.Rpc
 {
-    /// <summary>Другая сторона закрыла поток (процесс движка завершился, канал оборван).</summary>
+    /// <summary>The other side closed the stream (the engine process ended, the channel broke).</summary>
     public sealed class PeerClosedException : IOException
     {
         public PeerClosedException(string message) : base(message)
@@ -17,9 +17,9 @@ namespace NetIntelligentChat.Core.Rpc
     }
 
     /// <summary>
-    /// Двусторонний обмен JSON-RPC 2.0 по строкам: одна строка = одно сообщение.
-    /// Используется и клиентом ACP (поток движка), и хостом MCP (канал моста).
-    /// Уведомления обрабатываются по порядку в потоке чтения, запросы от другой стороны — каждый в своей задаче.
+    /// Two-way JSON-RPC 2.0 exchange by lines: one line is one message.
+    /// Used both by the ACP client (the engine's stream) and by the MCP host (the bridge channel).
+    /// Notifications are handled in order on the reading thread, requests from the other side each in its own task.
     /// </summary>
     public sealed class JsonRpcPeer : IDisposable
     {
@@ -38,16 +38,16 @@ namespace NetIntelligentChat.Core.Rpc
             _output = output ?? throw new ArgumentNullException(nameof(output));
         }
 
-        /// <summary>Входящий запрос: метод и параметры, результат или JsonRpcException с кодом ошибки.</summary>
+        /// <summary>An incoming request: the method and parameters, the result or a JsonRpcException with an error code.</summary>
         public Func<string, JToken, Task<JToken>> OnRequest { get; set; }
 
-        /// <summary>Входящее уведомление. Вызывается в потоке чтения, поэтому должно быть быстрым.</summary>
+        /// <summary>An incoming notification. Called on the reading thread, so it must be fast.</summary>
         public Action<string, JToken> OnNotification { get; set; }
 
-        /// <summary>Строка, которая не JSON (движки иногда пишут в stdout лишнее). Только для журнала.</summary>
+        /// <summary>A line that is not JSON (engines sometimes write extra output to stdout). For the log only.</summary>
         public Action<string> OnNoise { get; set; }
 
-        /// <summary>Завершается, когда поток закрыт другой стороной или прочитать его не удалось.</summary>
+        /// <summary>Completes when the other side closed the stream or it could not be read.</summary>
         public Task Completion => _loop ?? Task.CompletedTask;
 
         public bool IsClosed => Volatile.Read(ref _closed) == 1;
@@ -55,14 +55,14 @@ namespace NetIntelligentChat.Core.Rpc
         public void Start()
         {
             if (_loop != null)
-                throw new InvalidOperationException("Обмен уже запущен");
+                throw new InvalidOperationException("The exchange has already started");
             _loop = Task.Run(ReadLoopAsync);
         }
 
         public async Task<JToken> SendRequestAsync(string method, JToken parameters = null, CancellationToken cancellation = default)
         {
             if (IsClosed)
-                throw new PeerClosedException("Соединение закрыто");
+                throw new PeerClosedException("The connection is closed");
             var id = Interlocked.Increment(ref _lastId);
             var key = JsonRpc.Key(new JValue(id));
             var tcs = new TaskCompletionSource<JToken>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -103,7 +103,7 @@ namespace NetIntelligentChat.Core.Rpc
                 }
                 catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException)
                 {
-                    throw new PeerClosedException("Соединение закрыто: " + ex.Message);
+                    throw new PeerClosedException("The connection is closed: " + ex.Message);
                 }
             }
         }
@@ -132,12 +132,12 @@ namespace NetIntelligentChat.Core.Rpc
             }
             catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException)
             {
-                // Поток закрыт: обычное завершение.
+                // The stream is closed: a normal end.
             }
             finally
             {
                 Interlocked.Exchange(ref _closed, 1);
-                var gone = new PeerClosedException("Соединение закрыто другой стороной");
+                var gone = new PeerClosedException("The connection was closed by the other side");
                 foreach (var key in _pending.Keys)
                 {
                     if (_pending.TryRemove(key, out var tcs))
@@ -179,7 +179,7 @@ namespace NetIntelligentChat.Core.Rpc
             }
             catch (Exception ex)
             {
-                OnNoise?.Invoke("Ошибка обработчика уведомления " + method + ": " + ex.Message);
+                OnNoise?.Invoke("Notification handler error " + method + ": " + ex.Message);
             }
         }
 
@@ -214,7 +214,7 @@ namespace NetIntelligentChat.Core.Rpc
             }
             catch (PeerClosedException)
             {
-                // Ответить уже некому.
+                // There is nobody left to answer.
             }
         }
 
@@ -225,7 +225,7 @@ namespace NetIntelligentChat.Core.Rpc
             foreach (var key in _pending.Keys)
             {
                 if (_pending.TryRemove(key, out var tcs))
-                    tcs.TrySetException(new PeerClosedException("Соединение закрыто"));
+                    tcs.TrySetException(new PeerClosedException("The connection is closed"));
             }
         }
     }

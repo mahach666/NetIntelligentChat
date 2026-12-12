@@ -1,9 +1,9 @@
 <Project>
 
   <!--
-    Только ядро чата (без WPF): для библиотек хозяина на netstandard2.0, которые тестируются без Windows.
-    Окна подключает NetIntelligentChat.props (он включает этот файл).
-    Параметры те же: NicRoot, NicWithExternalEngines.
+    Only the chat core (no WPF): for host libraries on netstandard2.0 that are tested without Windows.
+    The windows are added by NetIntelligentChat.props (it includes this file).
+    The parameters are the same: NicRoot, NicWithExternalEngines.
   -->
 
   <PropertyGroup>

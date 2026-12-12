@@ -4,7 +4,7 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Settings
 {
-    /// <summary>Готовые адреса популярных провайдеров с OpenAI-совместимым API. Адрес можно изменить, пресет только подставляет его в форму.</summary>
+    /// <summary>Ready-made addresses of popular providers with an OpenAI-compatible API. The address can be changed; a preset only fills it into the form.</summary>
     public sealed class ProviderPreset
     {
         public ProviderPreset(string name, string baseUrl, bool needsKey, string note = null, string sessionHeader = null, string sessionHeaderHost = null)
@@ -22,18 +22,18 @@ namespace NetIntelligentChat.Core.Settings
         public bool NeedsKey { get; }
         private readonly string _note;
 
-        /// <summary>Пояснение к шаблону на языке интерфейса.</summary>
+        /// <summary>An explanation of the preset in the interface language.</summary>
         public string Note => _note == null ? null : Loc.T(_note);
 
-        /// <summary>Заголовок с идентификатором беседы, которого провайдер требует в каждом запросе (у OpenCode x-opencode-session). Чат подставляет его сам.</summary>
+        /// <summary>A header with the conversation id that the provider requires in every request (OpenCode's x-opencode-session). The chat fills it in itself.</summary>
         public string SessionHeader { get; }
 
-        /// <summary>Узел (и его поддомены), для адресов которого шлётся <see cref="SessionHeader"/>.</summary>
+        /// <summary>The host (and its subdomains) whose addresses get the <see cref="SessionHeader"/>.</summary>
         public string SessionHeaderHost { get; }
 
         /// <summary>
-        /// Заголовок с идентификатором беседы для адреса API: по узлу, а не по выбранному шаблону, чтобы он ушёл и тогда,
-        /// когда адрес вписан вручную. null: провайдеру заголовок не нужен.
+        /// The header with the conversation id for an API address: decided by the host, not by the selected preset, so that it is sent
+        /// even when the address was typed by hand. null: the provider needs no header.
         /// </summary>
         public static string SessionHeaderFor(string baseUrl)
         {
@@ -65,8 +65,8 @@ namespace NetIntelligentChat.Core.Settings
                 "x-opencode-session", "opencode.ai"),
             new ProviderPreset("Groq", "https://api.groq.com/openai/v1", true),
             new ProviderPreset("Mistral", "https://api.mistral.ai/v1", true),
-            new ProviderPreset("Ollama (локально)", "http://localhost:11434/v1", false, Loc.K("The model must support tools.")),
-            new ProviderPreset("LM Studio (локально)", "http://localhost:1234/v1", false),
+            new ProviderPreset("Ollama (localhost)", "http://localhost:11434/v1", false, Loc.K("The model must support tools.")),
+            new ProviderPreset("LM Studio (localhost)", "http://localhost:1234/v1", false),
         };
     }
 }

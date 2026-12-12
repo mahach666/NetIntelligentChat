@@ -33,14 +33,14 @@ namespace NetIntelligentChat.Core.Tests
             using (var a = new JsonRpcPeer(pair.ReaderA, pair.WriterA))
             using (var b = new JsonRpcPeer(pair.ReaderB, pair.WriterB))
             {
-                b.OnRequest = (method, p) => throw new JsonRpcException(-32001, "закрыт");
+                b.OnRequest = (method, p) => throw new JsonRpcException(-32001, "closed");
                 a.Start();
                 b.Start();
 
                 var ex = await Assert.ThrowsAsync<JsonRpcException>(() => a.SendRequestAsync("x"));
 
                 Assert.Equal(-32001, ex.Code);
-                Assert.Equal("закрыт", ex.Message);
+                Assert.Equal("closed", ex.Message);
             }
         }
 
@@ -94,7 +94,7 @@ namespace NetIntelligentChat.Core.Tests
                 a.Start();
                 var pending = a.SendRequestAsync("never-answered");
 
-                pair.WriterB.Dispose(); // B закрывает свой выход: A читает конец потока
+                pair.WriterB.Dispose(); // B closes its output: A reads the end of the stream
 
                 await Assert.ThrowsAsync<PeerClosedException>(() => pending);
                 Assert.True(a.IsClosed);

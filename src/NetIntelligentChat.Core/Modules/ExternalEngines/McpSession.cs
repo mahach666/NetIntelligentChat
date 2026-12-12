@@ -12,15 +12,15 @@ using NetIntelligentChat.Core.Rpc;
 namespace NetIntelligentChat.Core.Mcp
 {
     /// <summary>
-    /// Секреты сессий чата. Секрет выдаётся при создании сессии ACP и передаётся мосту через переменную окружения,
-    /// мост предъявляет его первой строкой канала. После завершения сессии секрет отзывается.
+    /// Secrets of chat sessions. A secret is issued when an ACP session is created and passed to the bridge through an environment variable,
+    /// the bridge presents it in the first line of the channel. After the session ends the secret is revoked.
     /// </summary>
     public sealed class SessionSecrets
     {
         private readonly object _gate = new object();
         private readonly List<byte[]> _issued = new List<byte[]>();
 
-        /// <summary>Новый случайный секрет в шестнадцатеричной записи (32 байта).</summary>
+        /// <summary>A new random secret in hexadecimal notation (32 bytes).</summary>
         public string Issue()
         {
             var bytes = new byte[32];
@@ -38,7 +38,7 @@ namespace NetIntelligentChat.Core.Mcp
             var ok = false;
             lock (_gate)
             {
-                // Перебираем все выданные секреты без раннего выхода: время проверки не зависит от того, какой подошёл.
+                // All issued secrets are checked without an early exit: the check time does not depend on which one matched.
                 foreach (var issued in _issued)
                     ok |= FixedTimeEquals(issued, bytes);
             }
@@ -96,12 +96,12 @@ namespace NetIntelligentChat.Core.Mcp
         }
     }
 
-    /// <summary>Рукопожатие канала: мост первой строкой присылает {"secret":"..."}, модуль отвечает {"ok":true|false}.</summary>
+    /// <summary>The channel handshake: the bridge sends {"secret":"..."} as the first line, the module answers {"ok":true|false}.</summary>
     public static class PipeHandshake
     {
         private const int MaxHandshakeLength = 512;
 
-        /// <summary>Сторона моста: true, если модуль принял секрет.</summary>
+        /// <summary>The bridge side: true if the module accepted the secret.</summary>
         public static async Task<bool> ClientAsync(TextReader reader, TextWriter writer, string secret)
         {
             writer.Write(JsonConvert.SerializeObject(new { secret }));
@@ -120,7 +120,7 @@ namespace NetIntelligentChat.Core.Mcp
             }
         }
 
-        /// <summary>Сторона модуля: true, если предъявлен действующий секрет. Ответ мосту отправляется внутри.</summary>
+        /// <summary>The module side: true if a valid secret was presented. The answer to the bridge is sent inside.</summary>
         public static async Task<bool> ServerAsync(TextReader reader, TextWriter writer, SessionSecrets secrets, TimeSpan timeout)
         {
             var readTask = reader.ReadLineAsync();
@@ -146,10 +146,10 @@ namespace NetIntelligentChat.Core.Mcp
         }
     }
 
-    /// <summary>Одна сессия моста на стороне модуля: рукопожатие, затем MCP по строкам JSON.</summary>
+    /// <summary>One bridge session on the module side: the handshake, then MCP over JSON lines.</summary>
     public static class McpSession
     {
-        /// <param name="log">Журнал: вид события и данные.</param>
+        /// <param name="log">The log: the kind of event and data.</param>
         public static async Task RunAsync(TextReader reader, TextWriter writer, McpServer server, IMcpToolProvider tools,
             SessionSecrets secrets, Action<string, object> log, CancellationToken stop)
         {
@@ -174,7 +174,7 @@ namespace NetIntelligentChat.Core.Mcp
                     }
                     catch (PeerClosedException)
                     {
-                        // Мост уже отключился.
+                        // The bridge has already disconnected.
                     }
                 };
                 peer.OnRequest = async (method, parameters) =>

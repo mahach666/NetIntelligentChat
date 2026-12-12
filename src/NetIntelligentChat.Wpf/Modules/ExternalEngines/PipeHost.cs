@@ -11,9 +11,9 @@ using NetIntelligentChat.Core.Mcp;
 namespace NetIntelligentChat.Wpf.Modules
 {
     /// <summary>
-    /// Именованный канал для внешних движков: MCP-сервер приложения доступен мосту nic-bridge.exe.
-    /// Доступ к каналу только у текущего пользователя Windows (ACL) и только с секретом сессии, который выдаётся при запуске движка.
-    /// Поднимается лениво: встроенному агенту канал не нужен.
+    /// A named pipe for external engines: the application's MCP server is available to the nic-bridge.exe bridge.
+    /// Access to the pipe is only for the current Windows user (ACL) and only with the session secret that is issued when the engine starts.
+    /// Raised lazily: the built-in agent does not need the pipe.
     /// </summary>
     internal sealed class PipeHost : IDisposable
     {
@@ -109,7 +109,7 @@ namespace NetIntelligentChat.Wpf.Modules
                 }
                 catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException)
                 {
-                    // Мост отключился или клиент закрывается.
+                    // The bridge disconnected or the host is closing.
                 }
             }
         }

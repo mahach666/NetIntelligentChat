@@ -9,8 +9,8 @@ using NetIntelligentChat.Core.Tools;
 namespace NetIntelligentChat.Core.Data
 {
     /// <summary>
-    /// Таблица результатов, которую инструменты держат в памяти беседы вместо того, чтобы класть строки в контекст модели.
-    /// Значения: строка, long, double, bool или null; даты хранятся строками ISO («2026-12-10T21:04:10»), поэтому сортируются как текст.
+    /// A table of results that the tools keep in the conversation's memory instead of putting the rows into the model's context.
+    /// Values: a string, long, double, bool or null; dates are stored as ISO strings ("2026-12-10T21:04:10"), so they sort as text.
     /// </summary>
     public sealed class DataSet
     {
@@ -29,12 +29,12 @@ namespace NetIntelligentChat.Core.Data
         public List<object[]> Rows { get; }
         public DateTime CreatedUtc { get; }
 
-        /// <summary>Номер колонки по имени (регистр не важен). Неизвестная колонка — ошибка с перечнем настоящих.</summary>
+        /// <summary>The column index by name (case-insensitive). An unknown column is an error listing the real ones.</summary>
         public int ColumnIndex(string name)
         {
             var index = TryColumnIndex(name);
             if (index < 0)
-                throw new ToolFailure("В наборе " + Id + " нет колонки «" + name + "». Есть: " + string.Join(", ", Columns) + ".");
+                throw new ToolFailure("Set " + Id + " has no column “" + name + "”. Available: " + string.Join(", ", Columns) + ".");
             return index;
         }
 
@@ -48,7 +48,7 @@ namespace NetIntelligentChat.Core.Data
             return -1;
         }
 
-        /// <summary>Значения одной колонки как строки (пустые пропускаются).</summary>
+        /// <summary>The values of one column as strings (empty ones are skipped).</summary>
         public List<string> Column(string name)
         {
             var index = ColumnIndex(name);
@@ -56,7 +56,7 @@ namespace NetIntelligentChat.Core.Data
         }
     }
 
-    /// <summary>Разбор и сравнение значений ячеек.</summary>
+    /// <summary>Parsing and comparing cell values.</summary>
     public static class Cells
     {
         public static string Text(object value)
@@ -88,7 +88,7 @@ namespace NetIntelligentChat.Core.Data
 
         public static bool IsEmpty(object value) => value == null || (value is string s && s.Length == 0);
 
-        /// <summary>Пустые первыми; два числа сравниваются как числа, остальное как текст без учёта регистра.</summary>
+        /// <summary>Empty ones first; two numbers are compared as numbers, the rest as text ignoring case.</summary>
         public static int Compare(object a, object b)
         {
             var emptyA = IsEmpty(a);
@@ -100,7 +100,7 @@ namespace NetIntelligentChat.Core.Data
             return string.Compare(Text(a), Text(b), StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>Приводит значение JSON к значению ячейки.</summary>
+        /// <summary>Converts a JSON value to a cell value.</summary>
         public static object FromToken(JToken token)
         {
             if (token == null)
@@ -120,7 +120,7 @@ namespace NetIntelligentChat.Core.Data
         }
     }
 
-    /// <summary>Хранилище наборов одной беседы. Старые наборы вытесняются, когда их больше лимита или строк слишком много.</summary>
+    /// <summary>The store of one conversation's sets. Old sets are evicted when there are more than the limit or too many rows.</summary>
     public sealed class DataSetStore
     {
         public const int MaxSets = 12;
@@ -131,11 +131,11 @@ namespace NetIntelligentChat.Core.Data
         private readonly List<DataSet> _sets = new List<DataSet>();
         private int _counter;
 
-        /// <summary>Добавляет набор. Если строк больше предела, лишние отбрасываются (<paramref name="truncated"/> сообщает об этом).</summary>
+        /// <summary>Adds a set. If there are more rows than the limit, the extra ones are dropped (<paramref name="truncated"/> reports it).</summary>
         public DataSet Add(string[] columns, IEnumerable<object[]> rows, string title, out bool truncated)
         {
             if (columns == null || columns.Length == 0)
-                throw new ArgumentException("Нужна хотя бы одна колонка.", nameof(columns));
+                throw new ArgumentException("At least one column is needed.", nameof(columns));
             var list = new List<object[]>();
             truncated = false;
             foreach (var row in rows ?? Enumerable.Empty<object[]>())
@@ -168,9 +168,9 @@ namespace NetIntelligentChat.Core.Data
                 if (set != null)
                     return set;
                 throw new ToolFailure(string.IsNullOrWhiteSpace(id)
-                    ? "Не указан набор (set)."
-                    : "Набор «" + id + "» не найден" + (_sets.Count == 0 ? ": наборов в этой беседе нет." : ". Есть: " + string.Join(", ", _sets.Select(s => s.Id)) + ".")
-                      + " Наборы живут до конца беседы, при нехватке места старые удаляются.");
+                    ? "No set specified (set)."
+                    : "Set “" + id + "” not found" + (_sets.Count == 0 ? ": there are no sets in this conversation." : ". Available: " + string.Join(", ", _sets.Select(s => s.Id)) + ".")
+                      + " Sets live until the end of the conversation; when space runs out, the old ones are deleted.");
             }
         }
 
@@ -194,8 +194,8 @@ namespace NetIntelligentChat.Core.Data
     }
 
     /// <summary>
-    /// Хранилище текущей беседы для инструментов приложения. Беседа входит в область перед вызовом инструмента, поэтому инструмент хозяина
-    /// может положить строки в набор, не зная ни беседы, ни окна. Вне беседы (внешний движок, тесты) области нет.
+    /// The current conversation's store for the application's tools. The conversation enters the scope before a tool call, so a host tool
+    /// can put rows into a set without knowing the conversation or the window. Outside a conversation (an external engine, tests) there is no scope.
     /// </summary>
     public static class DataSetScope
     {
@@ -223,7 +223,7 @@ namespace NetIntelligentChat.Core.Data
         }
     }
 
-    /// <summary>Ответы инструментов в виде набора: первые строки в ответе, остальное в памяти беседы.</summary>
+    /// <summary>Tool results as a set: the first rows in the result, the rest in the conversation's memory.</summary>
     public static class DataSetPublisher
     {
         public const int DefaultPreviewRows = 25;
@@ -231,8 +231,8 @@ namespace NetIntelligentChat.Core.Data
         public const int MaxCellChars = 160;
 
         /// <summary>
-        /// Кладёт строки в набор текущей беседы и возвращает ответ для модели: id набора, всего строк, колонки и первые строки.
-        /// Если беседы нет, строки отдаются в ответе напрямую (не больше <see cref="InlineRowsWithoutStore"/>).
+        /// Puts rows into the current conversation's set and returns the answer for the model: the set id, the total rows, the columns and the first rows.
+        /// If there is no conversation, the rows are returned in the answer directly (no more than <see cref="InlineRowsWithoutStore"/>).
         /// </summary>
         public static JObject Publish(string[] columns, IList<object[]> rows, string title, int previewRows = DefaultPreviewRows, string note = null, bool extraTruncated = false)
         {
@@ -242,7 +242,7 @@ namespace NetIntelligentChat.Core.Data
                 var shown = rows.Take(InlineRowsWithoutStore).ToList();
                 var inline = Page(null, columns, shown, 0, rows.Count);
                 if (rows.Count > shown.Count || extraTruncated)
-                    inline["note"] = "Показаны первые " + shown.Count + " строк из " + rows.Count + (extraTruncated ? " (и это не все найденные)" : "") + ".";
+                    inline["note"] = "Showing the first " + shown.Count + " rows of " + rows.Count + (extraTruncated ? " (and these are not all that were found)" : "") + ".";
                 return inline;
             }
 
@@ -250,9 +250,9 @@ namespace NetIntelligentChat.Core.Data
             var result = Page(set.Id, set.Columns, set.Rows.Take(previewRows).ToList(), 0, set.Rows.Count);
             var notes = new List<string>();
             if (set.Rows.Count > previewRows)
-                notes.Add("Показаны первые " + previewRows + ". Остальное в наборе " + set.Id + ": set_view (страницы), set_transform (фильтр, сортировка, группировка), set_export (файл)");
+                notes.Add("Showing the first " + previewRows + ". The rest is in set " + set.Id + ": set_view (pages), set_transform (filter, sort, group), set_export (file)");
             if (truncated || extraTruncated)
-                notes.Add("Набор обрезан до " + DataSetStore.MaxRowsPerSet + " строк" + (extraTruncated ? ": найдено больше, сузь условия" : ""));
+                notes.Add("The set is truncated to " + DataSetStore.MaxRowsPerSet + " rows" + (extraTruncated ? ": more were found, narrow the conditions" : ""));
             if (!string.IsNullOrEmpty(note))
                 notes.Add(note);
             if (notes.Count > 0)
@@ -260,14 +260,14 @@ namespace NetIntelligentChat.Core.Data
             return result;
         }
 
-        /// <summary>Страница набора для ответа: компактно, строки массивами.</summary>
+        /// <summary>A page of a set for the answer: compact, rows as arrays.</summary>
         public static JObject Page(string setId, string[] columns, IList<object[]> rows, int offset, int total, string[] selectColumns = null)
         {
             var indexes = selectColumns == null
                 ? Enumerable.Range(0, columns.Length).ToArray()
                 : selectColumns.Select(c => Array.FindIndex(columns, x => string.Equals(x, c, StringComparison.OrdinalIgnoreCase))).ToArray();
             if (indexes.Any(i => i < 0))
-                throw new ToolFailure("Нет такой колонки. Есть: " + string.Join(", ", columns) + ".");
+                throw new ToolFailure("No such column. Available: " + string.Join(", ", columns) + ".");
 
             var result = new JObject();
             if (setId != null)

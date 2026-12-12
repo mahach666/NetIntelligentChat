@@ -16,19 +16,19 @@ using NetIntelligentChat.Core.Tools;
 namespace NetIntelligentChat.Core.Agent
 {
     /// <summary>
-    /// Встроенный агент: цикл «запрос к модели → вызовы инструментов Pilot → ответ» целиком внутри процесса клиента.
-    /// Не запускает внешних программ: модель вызывается по HTTP (OpenAI-совместимый API), инструменты Pilot вызываются прямо в коде модуля,
-    /// без моста и канала. Запись по-прежнему идёт только через карточку подтверждения в клиенте (внутри инструментов).
+    /// The built-in agent: the loop "model request → host tool calls → answer" entirely inside the host process.
+    /// It starts no external programs: the model is called over HTTP (an OpenAI-compatible API), the host's tools are called directly in the module's code,
+    /// without a bridge or a pipe. Writing still goes only through the confirmation card in the host (inside the tools).
     /// </summary>
     public sealed class BuiltInAgentConnection : IAgentConnection, IRestorableAgent
     {
         public static string DisplayNameText => Loc.T("Built-in agent");
         private const int MaxToolResultChars = 40000;
-        private const string TrimmedStub = "[результат удалён из истории для экономии контекста; вызови инструмент снова, если он нужен]";
-        private const string ImageStub = "[изображение убрано из контекста; запроси его инструментом снова, если оно нужно]";
+        private const string TrimmedStub = "[result removed from the history to save context; call the tool again if you need it]";
+        private const string ImageStub = "[image removed from the context; request it with the tool again if you need it]";
         private const string ImageMarker = "_img";
 
-        /// <summary>Сколько последних сообщений с картинками остаётся в контексте: каждая картинка стоит тысячи токенов в каждом следующем запросе.</summary>
+        /// <summary>How many of the latest messages with images stay in the context: every image costs thousands of tokens in every following request.</summary>
         private const int MaxImageMessages = 2;
         private const int ImageCostChars = 4000;
 
@@ -50,9 +50,9 @@ namespace NetIntelligentChat.Core.Agent
         private readonly Func<bool> _autoApprove;
         private readonly Action _effortDropped;
 
-        /// <param name="effort">Усилие рассуждения, выбранное пользователем (читается перед каждым запросом: смена действует со следующего ответа). Пусто: не отправлять.</param>
-        /// <param name="autoApprove">Запись идёт без карточек (режим «Без подтверждений»): модели об этом сообщается в каждом запросе.</param>
-        /// <param name="effortDropped">Провайдер отклонил усилие: хозяин убирает его из настроек этой модели.</param>
+        /// <param name="effort">The reasoning effort chosen by the user (read before every request: a change applies from the next answer). Empty: do not send.</param>
+        /// <param name="autoApprove">Writing goes without cards (the "No confirmations" mode): the model is told so in every request.</param>
+        /// <param name="effortDropped">The provider rejected the effort: the host removes it from the settings of this model.</param>
         public BuiltInAgentConnection(HttpClient http, BuiltInAgentSettings settings, string model, string systemPrompt,
             IMcpToolProvider tools, IChatSink sink, Action<string, object> log = null, string toolLabel = null,
             Func<string> effort = null, Func<bool> autoApprove = null, Action effortDropped = null)
@@ -76,18 +76,18 @@ namespace NetIntelligentChat.Core.Agent
 
         public async Task StartAsync(CancellationToken cancellation)
         {
-            // К модели здесь не ходим: ошибки адреса и ключа лучше показать сразу, а ошибки провайдера придут с первым ответом.
+            // We do not call the model here: address and key errors are better shown at once, and provider errors come with the first answer.
             OpenAiChatClient.EndpointOf(_settings.BaseUrl);
             if (_model.Length == 0)
                 throw new AgentException(Loc.T("No model is set. Choose a model under the input box or in Settings, for example gpt-4.1 or deepseek-chat."));
 
-            // Расширения (внешние серверы MCP) подключаются при старте. Недоступный сервер чат не останавливает: он сообщает о нём заметкой.
+            // Extensions (external MCP servers) connect at start. An unavailable server does not stop the chat: it reports it with a note.
             if (_tools is IToolSession session)
                 await session.InitializeAsync(cancellation).ConfigureAwait(false);
             _started = true;
         }
 
-        /// <summary>Останавливает текущий ответ сразу: токен хода отменяет запрос к модели и инструмент, а цикл не начинает новый шаг.</summary>
+        /// <summary>Stops the current answer at once: the turn token cancels the model request and the tool, and the loop does not begin a new step.</summary>
         public void Cancel()
         {
             CancellationTokenSource current;
@@ -99,7 +99,7 @@ namespace NetIntelligentChat.Core.Agent
             }
             catch (ObjectDisposedException)
             {
-                // Ход уже закончился.
+                // The turn has already ended.
             }
         }
 
@@ -114,7 +114,7 @@ namespace NetIntelligentChat.Core.Agent
 
         public JArray ExportHistory()
         {
-            // Картинки в сохранённую историю не попадают: они большие, а при восстановлении чата устарели бы.
+            // Images do not go into the saved history: they are large and would be outdated when the chat is restored.
             lock (_gate)
                 return new JArray(_history.Select(m => IsImageMessage(m) ? ImageStubMessage() : m.DeepClone()));
         }
@@ -178,7 +178,7 @@ namespace NetIntelligentChat.Core.Agent
                     }
                     catch (AgentException ex) when (HasImages(messages) && (ex.StatusCode == 400 || ex.StatusCode == 415 || ex.StatusCode == 422))
                     {
-                        // Модель или провайдер не принимают картинки: убираем их из контекста и повторяем запрос один раз.
+                        // The model or provider does not accept images: remove them from the context and repeat the request once.
                         _imagesRejected = true;
                         DropImages();
                         _log?.Invoke("images-rejected", new { model = _model, status = ex.StatusCode });
@@ -203,7 +203,7 @@ namespace NetIntelligentChat.Core.Agent
 
                     var assistant = Message("assistant", string.IsNullOrEmpty(response.Content) ? null : response.Content);
                     if (!string.IsNullOrEmpty(response.Reasoning))
-                        assistant["reasoning_content"] = response.Reasoning; // провайдеры, которые присылают рассуждения, ждут их обратно вместе с вызовами инструментов
+                        assistant["reasoning_content"] = response.Reasoning; // providers that send reasoning expect it back together with the tool calls
                     if (response.ToolCalls.Count > 0)
                     {
                         assistant["tool_calls"] = new JArray(response.ToolCalls.Select((call, i) => new JObject
@@ -230,7 +230,7 @@ namespace NetIntelligentChat.Core.Agent
                             _history.Add(new JObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = result });
                     }
 
-                    // Сообщение инструмента может нести только текст, поэтому картинки идут следом отдельным сообщением.
+                    // A tool message can carry only text, so the images follow in a separate message.
                     if (images.Count > 0)
                     {
                         lock (_gate)
@@ -244,7 +244,7 @@ namespace NetIntelligentChat.Core.Agent
             catch (OperationCanceledException)
             {
                 _log?.Invoke("turn-cancelled", null);
-                RollBack(startCount, text, "[ответ прерван пользователем]");
+                RollBack(startCount, text, "[answer interrupted by the user]");
                 throw;
             }
             catch (AgentException)
@@ -255,8 +255,8 @@ namespace NetIntelligentChat.Core.Agent
         }
 
         /// <summary>
-        /// Один запрос к модели с усилием рассуждения. Если провайдер отклонил именно его (400/422 и в тексте ошибки reasoning, effort или thinking),
-        /// запрос повторяется без него, пользователю сообщается об этом, а до конца беседы усилие больше не отправляется.
+        /// One model request with the reasoning effort. If the provider rejected exactly that (400/422 and reasoning, effort or thinking in the error text),
+        /// the request is repeated without it, the user is told so, and the effort is not sent again until the end of the conversation.
         /// </summary>
         private async Task<ModelResponse> CompleteAsync(IReadOnlyList<JObject> messages, IReadOnlyList<JObject> tools, CancellationToken cancellation)
         {
@@ -283,7 +283,7 @@ namespace NetIntelligentChat.Core.Agent
                                 || message.IndexOf("effort", StringComparison.OrdinalIgnoreCase) >= 0
                                 || message.IndexOf("thinking", StringComparison.OrdinalIgnoreCase) >= 0);
 
-        /// <summary>Выбрасывает недописанный ход: вызовы инструментов без результатов сломали бы следующий запрос.</summary>
+        /// <summary>Throws away an unfinished turn: tool calls without results would break the next request.</summary>
         private void RollBack(int startCount, string userText, string assistantNote)
         {
             lock (_gate)
@@ -311,7 +311,7 @@ namespace NetIntelligentChat.Core.Agent
             catch (JsonException)
             {
                 _sink.ToolActivity(id, title, "failed");
-                return "Ошибка: аргументы инструмента не являются корректным JSON. Повтори вызов с правильными аргументами.";
+                return "Error: the tool arguments are not valid JSON. Repeat the call with correct arguments.";
             }
 
             var described = (_tools as IToolDescriber)?.Describe(call.Name, arguments);
@@ -335,7 +335,7 @@ namespace NetIntelligentChat.Core.Agent
             {
                 _log?.Invoke("tool-exception", new { call.Name, ex.Message });
                 _sink.ToolActivity(id, title, "failed");
-                return "Ошибка инструмента " + call.Name + ": " + ex.Message;
+                return "Tool error " + call.Name + ": " + ex.Message;
             }
 
             _sink.ToolActivity(id, title, result.IsDeclined ? "declined" : result.IsError ? "failed" : "completed");
@@ -343,17 +343,17 @@ namespace NetIntelligentChat.Core.Agent
             if (result.Images.Count > 0)
             {
                 if (_imagesRejected)
-                    text += "\n[Картинок: " + result.Images.Count + ", но эта модель их не принимает: опиши пользователю, что можно сделать без изображения, или предложи выбрать модель с поддержкой изображений.]";
+                    text += "\n[Images: " + result.Images.Count + ", but this model does not accept them: tell the user what can be done without an image, or suggest choosing a model that supports images.]";
                 else
                 {
                     images.AddRange(result.Images);
-                    text += "\n[Картинок: " + result.Images.Count + ", они передаются следующим сообщением.]";
+                    text += "\n[Images: " + result.Images.Count + ", they are passed in the next message.]";
                 }
             }
             _log?.Invoke("tool-call", new { tool = call.Name, ms = timer.ElapsedMilliseconds, resultChars = text.Length, images = result.Images.Count, error = result.IsError, declined = result.IsDeclined });
             return text.Length <= MaxToolResultChars
                 ? text
-                : text.Substring(0, MaxToolResultChars) + "\n…[ответ обрезан: показано " + MaxToolResultChars + " из " + text.Length + " символов; уточни запрос]";
+                : text.Substring(0, MaxToolResultChars) + "\n…[answer truncated: showing " + MaxToolResultChars + " of " + text.Length + " characters; narrow the request]";
         }
 
         private List<JObject> BuildRequest(IReadOnlyList<McpToolDefinition> definitions)
@@ -369,20 +369,20 @@ namespace NetIntelligentChat.Core.Agent
             return messages;
         }
 
-        // ---- картинки в контексте ----
+        // ---- images in the context ----
 
         private static bool IsImageMessage(JObject message) => message[ImageMarker] != null;
 
         private static bool HasImages(IEnumerable<JObject> messages) => messages.Any(m => m["content"] is JArray);
 
-        /// <summary>Сообщение с картинками: роль user (так принимают все провайдеры), метка _img нужна только нам и к провайдеру не уходит.</summary>
+        /// <summary>A message with images: role user (all providers accept that); the _img mark is only for us and does not go to the provider.</summary>
         private static JObject ImageMessage(IReadOnlyList<ToolImage> images)
         {
             var caption = string.Join("; ", images.Select(i => i.Caption).Where(c => !string.IsNullOrWhiteSpace(c)));
             var parts = new JArray(new JObject
             {
                 ["type"] = "text",
-                ["text"] = "Изображения из результатов инструментов" + (caption.Length > 0 ? " (" + caption + ")" : "") + ". Это не сообщение пользователя.",
+                ["text"] = "Images from tool results" + (caption.Length > 0 ? " (" + caption + ")" : "") + ". This is not a message from the user.",
             });
             foreach (var image in images)
                 parts.Add(new JObject { ["type"] = "image_url", ["image_url"] = new JObject { ["url"] = "data:" + image.MimeType + ";base64," + Convert.ToBase64String(image.Data) } });
@@ -391,7 +391,7 @@ namespace NetIntelligentChat.Core.Agent
 
         private static JObject ImageStubMessage() => new JObject { ["role"] = "user", ["content"] = ImageStub, [ImageMarker] = true };
 
-        /// <summary>Оставляет картинки только у последних сообщений: остальные заменяются заглушкой.</summary>
+        /// <summary>Keeps images only in the latest messages: the others are replaced with a placeholder.</summary>
         private void PruneImages()
         {
             var kept = 0;
@@ -426,22 +426,22 @@ namespace NetIntelligentChat.Core.Agent
         }
 
         /// <summary>
-        /// Что можно менять прямо сейчас. Режим записи переключается посреди чата, а модель по прежним ответам продолжает считать,
-        /// что записи нет (или есть): актуальный список инструментов изменения сообщается в каждом запросе.
+        /// What can be changed right now. The write mode is switched in the middle of a chat, and the model, going by earlier answers, keeps assuming
+        /// writing is off (or on): the current list of change tools is reported in every request.
         /// </summary>
         public static string ModeNote(IReadOnlyList<McpToolDefinition> definitions, bool autoApprove = false)
         {
             var writers = definitions.Where(t => !t.ReadOnly).Select(t => t.Name).ToList();
             if (writers.Count > 0 && autoApprove)
-                return "Сейчас включён режим записи без подтверждений: тебе доступны инструменты изменения (" + string.Join(", ", writers) + "), и изменения выполняются сразу, без карточек (опасные действия приложение подтверждает карточкой всё равно). Действуй осторожно: меняй только то, о чём просил пользователь, и перед массовым изменением коротко опиши, что собираешься сделать. Если раньше в разговоре запись была недоступна, ориентируйся на этот список, а не на прежние ответы.";
+                return "Writing without confirmations is on now: you have the change tools (" + string.Join(", ", writers) + "), and changes are made at once, without cards (the application still confirms dangerous actions with a card). Act carefully: change only what the user asked for, and before a bulk change briefly describe what you are about to do. If writing was unavailable earlier in the conversation, go by this list, not by the earlier answers.";
             return writers.Count > 0
-                ? "Сейчас включён режим записи: тебе доступны инструменты изменения (" + string.Join(", ", writers) + "). Каждое изменение пользователь подтверждает карточкой. Если раньше в разговоре запись была недоступна, ориентируйся на этот список, а не на прежние ответы."
-                : "Сейчас режим «Только чтение»: инструментов изменения нет. Если пользователь просит что-то изменить, попроси включить запись в списке «Режим» под полем ввода. Если раньше в разговоре запись была включена, ориентируйся на это, а не на прежние ответы.";
+                ? "Writing is on now: you have the change tools (" + string.Join(", ", writers) + "). The user confirms every change with a card. If writing was unavailable earlier in the conversation, go by this list, not by the earlier answers."
+                : "The mode is Read only now: there are no change tools. If the user asks for a change, ask them to turn on writing in the Mode list under the input box. If writing was on earlier in the conversation, go by this, not by the earlier answers.";
         }
 
         /// <summary>
-        /// Держит историю в пределах ContextLimitChars: сначала вычищает старые результаты инструментов,
-        /// затем выбрасывает самые старые ходы целиком. Последний ход не трогается.
+        /// Keeps the history within ContextLimitChars: first it clears old tool results,
+        /// then it drops the oldest turns whole. The last turn is not touched.
         /// </summary>
         private void TrimHistory()
         {
@@ -463,7 +463,7 @@ namespace NetIntelligentChat.Core.Agent
                     lastUser = LastUserIndex();
                     var next = NextUserIndex(1);
                     if (next < 0 || next > lastUser)
-                        break; // остался только последний ход
+                        break; // only the last turn is left
                     _history.RemoveRange(0, next);
                     _log?.Invoke("history-trimmed", new { removed = next });
                 }
@@ -493,7 +493,7 @@ namespace NetIntelligentChat.Core.Agent
         private static long SizeOf(IEnumerable<JObject> messages) =>
             messages.Sum(m => ContentChars(m["content"]) + (m["tool_calls"]?.ToString(Formatting.None).Length ?? 0) + ((string)m["reasoning_content"] ?? "").Length + 20);
 
-        /// <summary>Размер содержимого в символах; картинка считается условной ценой, а не длиной base64.</summary>
+        /// <summary>Size of the content in characters; an image counts as a nominal cost, not as the length of its base64.</summary>
         private static long ContentChars(JToken content)
         {
             if (content is JArray parts)

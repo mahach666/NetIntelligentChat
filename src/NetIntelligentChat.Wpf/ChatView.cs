@@ -26,27 +26,27 @@ using NetIntelligentChat.Wpf.Hosting;
 namespace NetIntelligentChat.Wpf
 {
     /// <summary>
-    /// Вкладка чата: слева список чатов с поиском, справа беседа на центральной колонке, снизу поле ввода одной карточкой
-    /// с выбором модели, режимом записи и доступом агента. Оформление (светлая и тёмная тема) задаёт <see cref="ChatTheme"/>.
-    /// Разметка собрана в коде (без XAML), чтобы проект собирался и проверялся в любой среде.
-    /// События агента приходят из фоновых потоков и переносятся в UI-поток методом Post.
+    /// The chat tab: on the left the chat list with search, on the right the conversation in a central column, below the input box as one card
+    /// with the model picker, the write mode and the agent's access. The look (light and dark theme) is set by <see cref="ChatTheme"/>.
+    /// The layout is built in code (no XAML) so that the project builds and can be checked in any environment.
+    /// Agent events arrive from background threads and are moved to the UI thread by the Post method.
     /// </summary>
     internal sealed class ChatView : Grid, IDisposable
     {
         private const double SidebarWidth = 260;
-        // Колонка беседы: при 14 px это около 90 знаков в строке, дальше глаз теряет начало следующей. Шире её не растягиваем.
+        // The conversation column: at 14 px it is about 90 characters per line, beyond that the eye loses the start of the next one. We do not stretch it wider.
         private const double ColumnWidth = 760;
 
-        /// <summary>Подсказка под полем ввода, пока чат ничем не занят: полезнее, чем «Готов к работе».</summary>
+        /// <summary>The hint under the input box while the chat is idle: more useful than "Ready".</summary>
         private static string IdleHint => Loc.T("Enter to send, Shift+Enter for a new line");
 
         private readonly ChatHost _host;
         private readonly Dispatcher _ui;
         private readonly ColumnDefinition _sidebarColumn = new ColumnDefinition { Width = new GridLength(SidebarWidth) };
         private FrameworkElement _sidebar;
-        // Корень оболочки внутри AdornerDecorator: слой украшений (кольцо фокуса) нужен и тогда, когда хозяин показывает вкладку без своего.
+        // The shell root is inside an AdornerDecorator: the adorner layer (the focus ring) is needed even when the host shows the tab without one.
         private Grid _shell;
-        /// <summary>Ниже этой ширины окна список чатов не занимает место, а открывается поверх беседы.</summary>
+        /// <summary>Below this window width the chat list takes no space but opens over the conversation.</summary>
         private const double SidebarOverlayBelow = 720;
         private bool _sidebarWanted = true;
         private bool _sidebarUserSet;
@@ -102,7 +102,7 @@ namespace NetIntelligentChat.Wpf
             this.Themed(BackgroundProperty, "Bg");
             SetResourceReference(TextElement.ForegroundProperty, "Text");
             AutomationProperties.SetName(this, host.Title);
-            // Линии в 1 px остаются чёткими и при масштабе экрана 125% и 150%, а не расплываются на два пикселя.
+            // 1 px lines stay crisp at 125% and 150% screen scale instead of blurring over two pixels.
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
             host.Mode.Changed += OnModeChangedElsewhere;
@@ -111,7 +111,7 @@ namespace NetIntelligentChat.Wpf
 
             _host.SettingsChanged += OnSettingsChanged;
             ChatTheme.Changed += OnThemeChanged;
-            // Режим «авто» повторяет тему приложения: при показе вкладки сверяемся с ней ещё раз: тема приложения могла смениться, пока вкладка была скрыта.
+            // The "auto" mode follows the application's theme: when the tab is shown, check it again: the application's theme could have changed while the tab was hidden.
             IsVisibleChanged += (s, e) =>
             {
                 if (e.NewValue is bool visible && visible && _host.Settings.Theme == ThemeModes.Auto)
@@ -127,7 +127,7 @@ namespace NetIntelligentChat.Wpf
             UpdateSendEnabled();
             RefreshList();
             SetStatus(IdleHint);
-            // Узкое окно: подписи у значков под полем ввода прячем (полный текст в подсказках), чтобы ряд не ломался на два.
+            // A narrow window: hide the captions of the icons under the input box (the full text is in the tooltips) so that the row does not break into two.
             SizeChanged += (s, e) =>
             {
                 ApplySidebar();
@@ -136,9 +136,9 @@ namespace NetIntelligentChat.Wpf
         }
 
         /// <summary>
-        /// Собирает всю оболочку чата (список, шапку, поле ввода). Вызывается из конструктора и при смене языка:
-        /// тексты кнопок и подсказок берутся при сборке, поэтому оболочку проще собрать заново, чем обновлять каждый элемент.
-        /// Беседа (_transcript), набранный текст и ширина списка переносятся.
+        /// Builds the whole chat shell (the list, the header, the input box). Called from the constructor and when the language changes:
+        /// button and tooltip texts are taken at build time, so it is simpler to rebuild the shell than to update every element.
+        /// The conversation (_transcript), the typed text and the list width are carried over.
         /// </summary>
         private void BuildUi()
         {
@@ -147,7 +147,7 @@ namespace NetIntelligentChat.Wpf
                 _scroll.Content = null;
             Children.Clear();
             ColumnDefinitions.Clear();
-            _shell?.ColumnDefinitions.Clear(); // _sidebarColumn живёт между сборками оболочки и не может числиться в двух таблицах
+            _shell?.ColumnDefinitions.Clear(); // _sidebarColumn lives between shell builds and cannot be listed in two tables
             _shell = new Grid();
             Children.Add(new AdornerDecorator { Child = _shell });
             _chatList = new ListBox();
@@ -167,7 +167,7 @@ namespace NetIntelligentChat.Wpf
             SetColumn(main, 1);
             _shell.Children.Add(main);
 
-            // ---- верхняя строка: список чатов, название беседы, база и тема ----
+            // ---- top row: the chat list, the conversation title, the database and the theme ----
             var top = new Grid { Height = 48, Margin = new Thickness(10, 0, 14, 0) };
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -199,17 +199,17 @@ namespace NetIntelligentChat.Wpf
             SetRow(top, 0);
             main.Children.Add(top);
 
-            // ---- беседа ----
+            // ---- the conversation ----
             _transcript.HorizontalAlignment = HorizontalAlignment.Stretch;
             _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _transcript };
             AutomationProperties.SetAutomationId(_transcript, UiIds.Transcript);
-            // Колесо над текстом ответа, блоком кода или таблицей: эти элементы листают сами (по горизонтали или никак) и в WPF «съедают» событие,
-            // из-за чего беседа не прокручивалась бы над ними. Передаём колесо беседе; Shift+колесо остаётся внутреннему элементу (горизонтальная прокрутка кода).
+            // The wheel over answer text, a code block or a table: these elements scroll themselves (horizontally or not at all) and in WPF "eat" the event,
+            // so the conversation would not scroll over them. Pass the wheel to the conversation; Shift+wheel stays with the inner element (horizontal scrolling of code).
             _scroll.PreviewMouseWheel += OnTranscriptWheel;
             SetRow(_scroll, 1);
             main.Children.Add(_scroll);
 
-            // ---- поле ввода одной карточкой: текст сверху, ниже модель, режим, доступ и кнопка отправки ----
+            // ---- the input box as one card: text on top, below the model, mode, access and the send button ----
             _input = new TextBox
             {
                 AcceptsReturn = true,
@@ -240,7 +240,7 @@ namespace NetIntelligentChat.Wpf
             _engineChip.Click += (s, e) => RunGuarded(() => OpenSettings("model"));
             AutomationProperties.SetAutomationId(_engineChip, UiIds.Provider);
 
-            // Режим доступа и усилие рассуждения: кнопка под полем ввода открывает список с пояснениями (значок, название, описание, галочка).
+            // The access mode and the reasoning effort: the button under the input box opens a list with explanations (an icon, a name, a description, a check mark).
             _modeMenu = new ChoiceMenu(Loc.T("Mode"), new[] { "⇧", "Tab" }, Loc.T("switch"), OnModePicked);
             AutomationProperties.SetAutomationId(_modeMenu.Chip, UiIds.Mode);
             _modeMenu.Chip.Visibility = _host.Profile.ShowWriteToggle ? Visibility.Visible : Visibility.Collapsed;
@@ -316,7 +316,7 @@ namespace NetIntelligentChat.Wpf
             _scroll.SizeChanged += (s, e) => FitWelcome();
         }
 
-        /// <summary>Язык интерфейса сменился: собираем оболочку заново на новом языке, не теряя беседу, набранный текст и поиск по чатам.</summary>
+        /// <summary>The interface language changed: rebuild the shell in the new language without losing the conversation, the typed text and the chat search.</summary>
         private void Relocalize()
         {
             var text = _input.Text;
@@ -343,7 +343,7 @@ namespace NetIntelligentChat.Wpf
                 _input.Focus();
         }
 
-        // ---- левая панель: чаты ----
+        // ---- the left panel: chats ----
 
         private FrameworkElement BuildSidebar()
         {
@@ -382,7 +382,7 @@ namespace NetIntelligentChat.Wpf
             DockPanel.SetDock(top, Dock.Top);
             panel.Children.Add(top);
 
-            // Внизу одна строка: «Настройки» и значок очистки. Опасное действие не равно по весу безобидному и не лежит под пальцем рядом с ним.
+            // One row at the bottom: "Settings" and the clear icon. A dangerous action is not equal in weight to a harmless one and does not lie under the finger next to it.
             var footer = new Grid { Margin = new Thickness(8, 4, 8, 10) };
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -428,15 +428,15 @@ namespace NetIntelligentChat.Wpf
             _sidebarUserSet = true;
             _sidebarWanted = _sidebar.Visibility != Visibility.Visible;
             ApplySidebar();
-            // Подсказка, открытая над списком, сама не закрывается при скрытии (курсор не двигался): закрываем явно.
+            // A tooltip opened over the list does not close itself when hidden (the cursor did not move): close it explicitly.
             if (!_sidebarWanted)
                 CloseListToolTips();
         }
 
         /// <summary>
-        /// Ставит список чатов по ширине окна и выбору пользователя. В широком окне он стоит слева и занимает колонку. В узком (меньше
-        /// <see cref="SidebarOverlayBelow"/>) по умолчанию скрыт, а по кнопке открывается поверх беседы с тенью и закрывается после выбора чата:
-        /// иначе на беседу остаётся 200 px и ответ идёт по слову в строке.
+        /// Places the chat list according to the window width and the user's choice. In a wide window it stands on the left and takes a column. In a narrow one (below
+        /// <see cref="SidebarOverlayBelow"/>) it is hidden by default, and the button opens it over the conversation with a shadow; it closes after a chat is chosen:
+        /// otherwise 200 px is left for the conversation and the answer goes one word per line.
         /// </summary>
         private void ApplySidebar()
         {
@@ -455,7 +455,7 @@ namespace NetIntelligentChat.Wpf
             ApplyCompact();
         }
 
-        /// <summary>Список открыт поверх беседы: после выбора чата или нового чата он закрывается и возвращается к выбору по ширине окна.</summary>
+        /// <summary>The list is open over the conversation: after a chat or a new chat is chosen it closes and goes back to the choice by window width.</summary>
         private void CloseSidebarOverlay()
         {
             if (!_sidebarOverlay)
@@ -564,7 +564,7 @@ namespace NetIntelligentChat.Wpf
             grid.Children.Add(more);
 
             var item = new ListBoxItem { Content = grid, Tag = summary.Id, ToolTip = UiKit.Tip(summary.Title), ContextMenu = menu };
-            AutomationProperties.SetName(item, summary.Title); // иначе читалки экрана и автотесты видят имя типа ListBoxItem
+            AutomationProperties.SetName(item, summary.Title); // otherwise screen readers and auto-tests see the type name ListBoxItem
             item.MouseEnter += (s, e) => more.Opacity = 1;
             item.MouseLeave += (s, e) => more.Opacity = item.IsSelected ? 1 : 0;
             item.Selected += (s, e) => more.Opacity = 1;
@@ -623,7 +623,7 @@ namespace NetIntelligentChat.Wpf
             StartNewChat();
         }
 
-        // ---- открытие сохранённого чата ----
+        // ---- opening a saved chat ----
 
         internal void OpenChat(string id)
         {
@@ -639,7 +639,7 @@ namespace NetIntelligentChat.Wpf
             _record = record;
             _transcript.Children.Clear();
             _welcome = null;
-            _restoring = true; // сохранённая беседа появляется сразу целиком, без поочерёдного проявления сотни элементов
+            _restoring = true; // the saved conversation appears at once as a whole, without a hundred elements fading in one by one
             try
             {
                 Render(record);
@@ -663,7 +663,7 @@ namespace NetIntelligentChat.Wpf
             _input.Focus();
         }
 
-        /// <summary>Показывает сохранённую беседу так же, как она выглядела в живом чате.</summary>
+        /// <summary>Shows a saved conversation the way it looked in the live chat.</summary>
         private void Render(ChatRecord record)
         {
             AssistantMessage assistant = null;
@@ -706,7 +706,7 @@ namespace NetIntelligentChat.Wpf
             return message;
         }
 
-        // ---- сообщения пользователя ----
+        // ---- user messages ----
 
         private void Send()
         {
@@ -800,7 +800,7 @@ namespace NetIntelligentChat.Wpf
             }
             else if (e.Key == Key.Tab && Keyboard.Modifiers == ModifierKeys.Shift && _host.Profile.ShowWriteToggle)
             {
-                // Shift+Tab в поле ввода переключает режим доступа по кругу (как в списке «Режим»). Tab вперёд по-прежнему уводит фокус из поля.
+                // Shift+Tab in the input box switches the access mode in a cycle (as in the Mode list). Tab forward still moves the focus out of the box.
                 e.Handled = true;
                 OnModePicked(_modeMenu.Next());
             }
@@ -808,13 +808,13 @@ namespace NetIntelligentChat.Wpf
 
         private void UpdateSendEnabled() => _send.IsEnabled = !_busy && _input.Text.Trim().Length > 0;
 
-        // ---- режим доступа ----
+        // ---- access mode ----
 
         private static AccessLevel LevelOf(string id) => id == "auto" ? AccessLevel.Auto : id == "ask" ? AccessLevel.Ask : AccessLevel.ReadOnly;
 
         private static string IdOf(AccessLevel level) => level == AccessLevel.Auto ? "auto" : level == AccessLevel.Ask ? "ask" : "read";
 
-        /// <summary>Варианты списка «Режим»: что агент может делать с данными. Пункт «Без подтверждений» есть, только если его разрешили в настройках.</summary>
+        /// <summary>The options of the Mode list: what the agent may do with the data. The "No confirmations" item exists only if it is allowed in the settings.</summary>
         private List<ChoiceOption> ModeOptions()
         {
             var options = new List<ChoiceOption>
@@ -855,7 +855,7 @@ namespace NetIntelligentChat.Wpf
 
         private void UpdateModeMenu()
         {
-            // Выбран «Без подтверждений», а пункт убрали из настроек: возвращаем подтверждение, иначе кнопка показывала бы режим, которого нет в списке.
+            // "No confirmations" was selected and the item was removed from the settings: go back to confirmation, otherwise the button would show a mode that is not in the list.
             if (_host.Mode.Level == AccessLevel.Auto && !_host.UnattendedWritesAvailable)
                 _host.Mode.Set(AccessLevel.Ask);
             var level = _host.Mode.Level;
@@ -866,7 +866,7 @@ namespace NetIntelligentChat.Wpf
             _modeMenu.Describe(Loc.T("Access mode") + ": " + current.Title, Loc.T("Access mode") + ": " + current.Title + ". " + current.Description + " " + hotkey);
         }
 
-        // ---- рассуждение модели ----
+        // ---- the model's reasoning ----
 
         private List<ChoiceOption> EffortOptions() => new List<ChoiceOption>
         {
@@ -889,8 +889,8 @@ namespace NetIntelligentChat.Wpf
         private void OnEffortChangedElsewhere(object sender, EventArgs e) => Post(UpdateEffortMenu);
 
         /// <summary>
-        /// Кнопка рассуждения только у встроенного агента и только там, где выбор имеет смысл: модель похожа на рассуждающую, выбор уже сделан
-        /// или пользователь включил показ для всех моделей. Для внешних движков параметр не передаётся.
+        /// The reasoning button is only for the built-in agent and only where choosing makes sense: the model looks like a reasoning one, a choice was already made
+        /// or the user turned on the display for all models. For external engines the parameter is not passed.
         /// </summary>
         private void UpdateEffortMenu()
         {
@@ -907,7 +907,7 @@ namespace NetIntelligentChat.Wpf
             _effortMenu.Describe(label, Loc.T("How much the model “thinks” before answering (effort). Not every model or provider honours it: if the provider rejects it, the chat sends the request without it.") + " " + current.Description, label);
         }
 
-        // ---- провайдер, модель, настройки, тема ----
+        // ---- provider, model, settings, theme ----
 
         private void OnSettingsChanged(object sender, EventArgs e) => Post(() =>
         {
@@ -922,7 +922,7 @@ namespace NetIntelligentChat.Wpf
                 StartNewChat();
                 return;
             }
-            // Тот же агент: беседа продолжается с новыми настройками, историю сообщений переносим в новое соединение.
+            // The same agent: the conversation continues with the new settings, the message history is carried over to the new connection.
             KeepHistoryAndReset();
             if (interrupted)
                 Add(MessageFactory.Notice(Loc.T("The answer was interrupted because the settings changed. Ask again and the chat will continue with the new settings.")));
@@ -941,7 +941,7 @@ namespace NetIntelligentChat.Wpf
                 : Loc.F("Theme: {0}. Click to switch to the dark theme.", name));
         }
 
-        /// <summary>Пользователь выбрал модель в окне выбора: другой провайдер делает активным, модель запоминает как последнюю.</summary>
+        /// <summary>The user chose a model in the picker: another provider becomes active, the model is remembered as the last one.</summary>
         private void OnModelPicked(string providerId, string model)
         {
             var settings = _host.Settings.Clone();
@@ -991,7 +991,7 @@ namespace NetIntelligentChat.Wpf
 
             var branding = _host.Profile.Branding;
             _dbText.Text = string.IsNullOrWhiteSpace(_host.Context.Name) ? branding.ContextFallback : _host.Context.Name;
-            // Точка не «горит зелёным» по умолчанию: она говорит, разрешён ли чат в этом контексте (список разрешённых проектов в настройках).
+            // The dot does not "glow green" by default: it says whether the chat is allowed in this context (the list of allowed projects in the settings).
             _dbDot.SetResourceReference(Shape.FillProperty, _host.ContextAllowed ? "Success" : "Warn");
             _dbText.ToolTip = UiKit.Tip(branding.ContextLabel + ": " + _host.Context.Name + (string.IsNullOrWhiteSpace(_host.Context.Details) ? "" : " (" + _host.Context.Details + ")"));
             _accessText.Text = AccessSummary(settings);
@@ -1000,7 +1000,7 @@ namespace NetIntelligentChat.Wpf
             _accessChip.Visibility = builtIn ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        /// <summary>Что доступно агенту кроме приложения, одной строкой для кнопки под полем ввода.</summary>
+        /// <summary>What is available to the agent besides the application, in one line for the button under the input box.</summary>
         private string AccessSummary(ChatSettings settings)
         {
             var parts = new List<string> { _host.Profile.Branding.AccessHostName };
@@ -1035,10 +1035,10 @@ namespace NetIntelligentChat.Wpf
             window.ShowDialog();
         }
 
-        /// <summary>Окно клиента для диалогов. Вид во вкладке не всегда принадлежит Window (GetWindow возвращает null), тогда берём главное окно приложения.</summary>
+        /// <summary>The host window for dialogs. The view in a tab does not always belong to a Window (GetWindow returns null), then the application's main window is used.</summary>
         private Window OwnerWindow() => Window.GetWindow(this) ?? Application.Current?.MainWindow;
 
-        // ---- новый чат, сброс соединения ----
+        // ---- a new chat, resetting the connection ----
 
         private ChatRecord NewRecord()
         {
@@ -1065,7 +1065,7 @@ namespace NetIntelligentChat.Wpf
             _input.Focus();
         }
 
-        /// <summary>Закрывает соединение с агентом и забывает его: события старого соединения больше не попадают в окно.</summary>
+        /// <summary>Closes the connection to the agent and forgets it: events of the old connection no longer reach the window.</summary>
         private void ResetSession()
         {
             _generation++;
@@ -1083,7 +1083,7 @@ namespace NetIntelligentChat.Wpf
             SetBusy(false);
         }
 
-        /// <summary>Применяет новые настройки: соединение пересоздаётся при следующем сообщении, а история беседы переходит в него.</summary>
+        /// <summary>Applies new settings: the connection is recreated on the next message, and the conversation history moves into it.</summary>
         private void KeepHistoryAndReset()
         {
             var exported = (_connection as IRestorableAgent)?.ExportHistory() ?? _pendingRestore;
@@ -1091,7 +1091,7 @@ namespace NetIntelligentChat.Wpf
             _pendingRestore = exported;
         }
 
-        // ---- пустой экран ----
+        // ---- the empty screen ----
 
         private void ShowWelcome()
         {
@@ -1108,7 +1108,7 @@ namespace NetIntelligentChat.Wpf
             _welcome = null;
         }
 
-        /// <summary>Перестраивает пустой экран после смены режима или настроек, пока беседа не началась.</summary>
+        /// <summary>Rebuilds the empty screen after a mode or settings change while the conversation has not started.</summary>
         private void RefreshWelcome()
         {
             if (_welcome == null)
@@ -1123,8 +1123,8 @@ namespace NetIntelligentChat.Wpf
         }
 
         /// <summary>
-        /// Пустой экран: заголовок, одно предложение о том, что делает агент, и несколько готовых вопросов строками. Без значка над заголовком,
-        /// без сетки одинаковых карточек и без плашек «база, модель, режим»: всё это уже видно в шапке и под полем ввода.
+        /// The empty screen: a heading, one sentence about what the agent does and a few ready questions as rows. No icon above the heading,
+        /// no grid of identical cards and no badges "database, model, mode": all of that is already visible in the header and under the input box.
         /// </summary>
         private FrameworkElement BuildWelcome()
         {
@@ -1181,7 +1181,7 @@ namespace NetIntelligentChat.Wpf
             return root;
         }
 
-        /// <summary>Растягивает пустой экран на высоту видимой области, чтобы его содержимое стояло по центру, а не прижималось к верху.</summary>
+        /// <summary>Stretches the empty screen to the height of the visible area so that its content stands in the center instead of sticking to the top.</summary>
         private void FitWelcome()
         {
             if (_welcome == null)
@@ -1225,7 +1225,7 @@ namespace NetIntelligentChat.Wpf
             return Loc.F("via the “{0}” engine to the provider set in its settings", EngineIds.DisplayName(settings.EngineId));
         }
 
-        // ---- IChatSink: события агента из фоновых потоков (через GatedSink) ----
+        // ---- IChatSink: agent events from background threads (through GatedSink) ----
 
         private void OnState(ChatState state, string detail) => Post(() =>
         {
@@ -1265,7 +1265,7 @@ namespace NetIntelligentChat.Wpf
         private void OnToolActivity(string id, string title, string status) => Post(() =>
         {
             _assistant?.Complete();
-            _assistant = null; // следующий текст ответа идёт новым блоком под вызовом инструмента
+            _assistant = null; // the next answer text goes into a new block under the tool call
             if (!_toolLines.TryGetValue(id, out var line))
             {
                 line = new ToolRow(title, status);
@@ -1298,7 +1298,7 @@ namespace NetIntelligentChat.Wpf
 
         private void OnNotice(string message) => Post(() => Add(MessageFactory.Notice(message)));
 
-        /// <summary>Приёмник событий одного соединения: после сброса соединения его события в окно уже не попадают.</summary>
+        /// <summary>The event sink of one connection: after the connection is reset its events no longer reach the window.</summary>
         private sealed class GatedSink : IChatSink
         {
             private readonly ChatView _view;
@@ -1358,7 +1358,7 @@ namespace NetIntelligentChat.Wpf
                 Live ? _view.AskPermissionAsync(request, cancellation) : Task.FromResult<string>(null);
         }
 
-        /// <summary>Вопрос внешнего движка о разрешении. Для настроенных нами движков он приходит только если включено двойное подтверждение или запрошено что-то необычное.</summary>
+        /// <summary>An external engine's permission question. For engines configured by us it comes only if double confirmation is on or something unusual is requested.</summary>
         private async Task<string> AskPermissionAsync(AcpPermissionRequest request, CancellationToken cancellation)
         {
             var card = await _ui.InvokeAsync(() =>
@@ -1382,7 +1382,7 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        /// <summary>Карточка подтверждения записи в приложении, на диск или вызова расширения. Показывается всегда, какой бы агент ни работал: это граница безопасности.</summary>
+        /// <summary>The card confirming a write in the application, to disk or an extension call. Always shown, whatever agent is working: this is the security boundary.</summary>
         public async Task<ConfirmationDecision> RequestConfirmationAsync(ConfirmationRequest request, TimeSpan timeout, CancellationToken cancellation)
         {
             var card = await _ui.InvokeAsync(() =>
@@ -1416,7 +1416,7 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        // ---- вспомогательное ----
+        // ---- helpers ----
 
         private AssistantMessage CurrentAssistant()
         {
@@ -1459,7 +1459,7 @@ namespace NetIntelligentChat.Wpf
                 _scroll.ScrollToEnd();
         }
 
-        /// <summary>Узкое окно: подписи под полем ввода сворачиваются до значков, полный текст остаётся в подсказках.</summary>
+        /// <summary>A narrow window: the captions under the input box collapse to icons, the full text stays in the tooltips.</summary>
         private void ApplyCompact()
         {
             var compact = ActualWidth - (_sidebar.Visibility == Visibility.Visible && !_sidebarOverlay ? SidebarWidth : 0) < 640;
@@ -1469,7 +1469,7 @@ namespace NetIntelligentChat.Wpf
             _effortMenu.Compact(compact);
         }
 
-        /// <summary>Мигающие точки под беседой, пока агент работает, а текста ответа ещё нет и вопроса к пользователю нет.</summary>
+        /// <summary>Blinking dots under the conversation while the agent works, there is no answer text yet and no question to the user.</summary>
         private void UpdateThinking()
         {
             if (_thinking != null)
@@ -1490,7 +1490,7 @@ namespace NetIntelligentChat.Wpf
         {
             if (e.Handled || (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
                 return;
-            var lines = SystemParameters.WheelScrollLines > 0 ? SystemParameters.WheelScrollLines : 3; // -1 в настройке Windows значит «страница за щелчок»: берём обычные 3 строки
+            var lines = SystemParameters.WheelScrollLines > 0 ? SystemParameters.WheelScrollLines : 3; // -1 in the Windows setting means "one page per click": take the usual 3 lines
             _scroll.ScrollToVerticalOffset(_scroll.VerticalOffset - e.Delta / 120.0 * lines * 16);
             e.Handled = true;
         }
@@ -1531,7 +1531,7 @@ namespace NetIntelligentChat.Wpf
                 _ui.BeginInvoke(new Action(() => RunGuarded(action)));
         }
 
-        /// <summary>Исключение в обработчике события чата не должно уходить в Dispatcher клиента: оно могло бы закрыть вкладку или уронить клиент. Записываем его в журнал.</summary>
+        /// <summary>An exception in a chat event handler must not go into the host's Dispatcher: it could close the tab or crash the host. Write it to the log.</summary>
         private void RunGuarded(Action action)
         {
             try
@@ -1544,31 +1544,31 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        // ---- для снимков интерфейса (UiPreview) ----
+        // ---- for interface snapshots (UiPreview) ----
 
-        /// <summary>Показывает, будто агент работает: кнопка «Стоп» и мигающие точки.</summary>
+        /// <summary>Shows as if the agent is working: the Stop button and the blinking dots.</summary>
         internal void PreviewBusy() => SetBusy(true);
 
-        /// <summary>Содержимое окна выбора модели для снимка.</summary>
+        /// <summary>The content of the model picker window for a snapshot.</summary>
         internal FrameworkElement PreviewModelPicker() => _picker.TakePanelForPreview();
 
-        /// <summary>Список режимов доступа для снимка.</summary>
+        /// <summary>The access mode list for a snapshot.</summary>
         internal FrameworkElement PreviewModeMenu() => _modeMenu.TakePanelForPreview();
 
-        /// <summary>Список усилия рассуждения для снимка.</summary>
+        /// <summary>The reasoning effort list for a snapshot.</summary>
         internal FrameworkElement PreviewEffortMenu() => _effortMenu.TakePanelForPreview();
 
         internal void PreviewAdd(UIElement element) => Add(element);
 
-        /// <summary>Для снимков и проверок: «docked» список слева, «overlay» поверх беседы, «hidden» скрыт.</summary>
+        /// <summary>For snapshots and checks: "docked" the list on the left, "overlay" over the conversation, "hidden" hidden.</summary>
         internal string PreviewSidebarMode() => !_sidebarWanted ? "hidden" : _sidebarOverlay ? "overlay" : "docked";
 
         internal void PreviewToggleSidebar() => ToggleSidebar();
 
-        /// <summary>Помещается ли пустой экран в видимую ширину беседы (раньше он был фиксированной ширины и обрезался).</summary>
+        /// <summary>Whether the empty screen fits into the visible width of the conversation (it used to have a fixed width and got clipped).</summary>
         internal bool PreviewWelcomeFits() => _welcome == null || _welcome.ActualWidth <= _scroll.ViewportWidth - 56 + 0.5;
 
-        /// <summary>Ставит клавиатурный фокус на кнопку режима; возвращает, получилось ли (окно должно быть активным).</summary>
+        /// <summary>Puts the keyboard focus on the mode button; returns whether it worked (the window must be active).</summary>
         internal bool PreviewFocusModeChip()
         {
             _modeMenu.Chip.Focus();
@@ -1581,10 +1581,10 @@ namespace NetIntelligentChat.Wpf
 
         internal int PreviewTranscriptCount => _transcript.Children.Count;
 
-        /// <summary>Перерисовывает список чатов, чтобы открытый чат был в нём выбран (в живом окне это делает сам выбор пользователя).</summary>
+        /// <summary>Redraws the chat list so that the open chat is selected in it (in a live window the user's choice does this itself).</summary>
         internal void PreviewRefreshList() => RefreshList();
 
-        /// <summary>Прокручивает беседу к началу (для снимка ответа целиком).</summary>
+        /// <summary>Scrolls the conversation to the start (for a snapshot of a whole answer).</summary>
         internal void PreviewScrollTop() => _scroll.ScrollToHome();
 
         public void Dispose()

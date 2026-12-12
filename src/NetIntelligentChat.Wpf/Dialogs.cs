@@ -5,7 +5,7 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
-    /// <summary>Небольшие диалоги в общем оформлении вместо системных окон сообщений: вопрос «Да / Нет» и ввод одной строки.</summary>
+    /// <summary>Small dialogs in the common styling instead of system message boxes: a Yes / No question and a single-line input.</summary>
     internal abstract class ThemedDialog : Window
     {
         protected ThemedDialog(Window owner, string title)
@@ -56,7 +56,7 @@ namespace NetIntelligentChat.Wpf
             new ConfirmDialog(owner, title, message, yes ?? Loc.T("Yes"), no ?? Loc.T("Cancel"), danger).ShowDialog() == true;
     }
 
-    /// <summary>Окно с одной строкой ввода: переименование чата.</summary>
+    /// <summary>A window with a single input line: renaming a chat.</summary>
     internal sealed class TextPrompt : ThemedDialog
     {
         private readonly TextBox _box = new TextBox { Margin = new Thickness(0, 10, 0, 0), MinWidth = 380 };
@@ -83,7 +83,7 @@ namespace NetIntelligentChat.Wpf
             };
         }
 
-        /// <summary>Возвращает введённый текст или null, если пользователь отказался.</summary>
+        /// <summary>Returns the typed text, or null if the user declined.</summary>
         public static string Ask(Window owner, string title, string label, string initial)
         {
             var window = new TextPrompt(owner, title, label, initial);

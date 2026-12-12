@@ -8,9 +8,9 @@ using NetIntelligentChat.Core.Mcp;
 namespace NetIntelligentChat.Bridge
 {
     /// <summary>
-    /// MCP по stdio для агента-движка; к клиенту Pilot ходит по именованному каналу модуля.
-    /// Имя канала и секрет берёт только из переменных окружения NIC_BRIDGE_PIPE и NIC_BRIDGE_SECRET: логина и пароля приложения здесь нет.
-    /// Если клиент закрыт, мост не падает: агент получает ошибку -32001 с понятным текстом.
+    /// MCP over stdio for the engine agent; talks to the host application through the module's named pipe.
+    /// Takes the pipe name and the secret only from the environment variables NIC_BRIDGE_PIPE and NIC_BRIDGE_SECRET: the application's login and password are not here.
+    /// If the host is closed, the bridge does not crash: the agent gets the error -32001 with a clear text.
     /// </summary>
     internal static class Program
     {
@@ -18,12 +18,12 @@ namespace NetIntelligentChat.Bridge
 
         private static int Main()
         {
-            Console.OutputEncoding = Utf8; // stderr попадает в журнал агента
+            Console.OutputEncoding = Utf8; // stderr goes into the agent's log
             var pipeName = Environment.GetEnvironmentVariable("NIC_BRIDGE_PIPE");
             var secret = Environment.GetEnvironmentVariable("NIC_BRIDGE_SECRET");
             if (string.IsNullOrEmpty(pipeName) || string.IsNullOrEmpty(secret))
             {
-                Console.Error.WriteLine("nic-bridge: не заданы NIC_BRIDGE_PIPE и NIC_BRIDGE_SECRET");
+                Console.Error.WriteLine("nic-bridge: NIC_BRIDGE_PIPE and NIC_BRIDGE_SECRET are not set");
                 return 2;
             }
 
@@ -34,7 +34,7 @@ namespace NetIntelligentChat.Bridge
             }
             catch (TimeoutException)
             {
-                Console.Error.WriteLine("nic-bridge: канал не найден, приложение не запущено или чат в нём не загружен");
+                Console.Error.WriteLine("nic-bridge: the pipe was not found, the application is not running or the chat is not loaded in it");
                 return 3;
             }
 
@@ -42,7 +42,7 @@ namespace NetIntelligentChat.Bridge
             var hostWriter = new StreamWriter(pipe, Utf8) { AutoFlush = true, NewLine = "\n" };
             if (!PipeHandshake.ClientAsync(hostReader, hostWriter, secret).GetAwaiter().GetResult())
             {
-                Console.Error.WriteLine("nic-bridge: модуль отклонил секрет сессии");
+                Console.Error.WriteLine("nic-bridge: the module rejected the session secret");
                 return 4;
             }
 

@@ -17,7 +17,7 @@ using Xunit;
 
 namespace NetIntelligentChat.Core.Tests
 {
-    /// <summary>Режимы доступа агента: «Только чтение», «С подтверждением», «Без подтверждений».</summary>
+    /// <summary>Agent access modes: "Read only", "Ask first", "No confirmations".</summary>
     public sealed class AccessModeTests
     {
         [Fact]
@@ -47,7 +47,7 @@ namespace NetIntelligentChat.Core.Tests
         {
             var mode = new WriteModeSwitch();
             mode.Set(AccessLevel.Auto);
-            mode.Set(WriteMode.ReadWrite); // хозяин со старым переключателем «чтение/запись»: запись с карточками
+            mode.Set(WriteMode.ReadWrite); // a host with the old "read/write" switch: writing with cards
             Assert.Equal(AccessLevel.Ask, mode.Level);
             mode.Set(WriteMode.ReadOnly);
             Assert.Equal(AccessLevel.ReadOnly, mode.Level);
@@ -73,7 +73,7 @@ namespace NetIntelligentChat.Core.Tests
         {
             var cards = new FakeConfirmations();
             var mode = new WriteModeSwitch(WriteMode.ReadWrite);
-            var request = new ConfirmationRequest { Title = "Записать", Lines = new[] { "строка" } };
+            var request = new ConfirmationRequest { Title = "Write", Lines = new[] { "line" } };
 
             var asked = await mode.ConfirmWriteAsync(cards, request, TimeSpan.FromSeconds(5), CancellationToken.None);
             Assert.Equal(ConfirmationDecision.Approved, asked);
@@ -87,7 +87,7 @@ namespace NetIntelligentChat.Core.Tests
             var events = new List<string>();
             var auto = await mode.ConfirmWriteAsync(cards, request, TimeSpan.FromSeconds(5), CancellationToken.None, (name, data) => events.Add(name), "fs_write");
             Assert.Equal(ConfirmationDecision.Approved, auto);
-            Assert.Equal(2, cards.Requests.Count); // новой карточки нет
+            Assert.Equal(2, cards.Requests.Count); // no new card
             Assert.Equal(new[] { "write-auto-approved" }, events);
         }
 
@@ -101,20 +101,20 @@ namespace NetIntelligentChat.Core.Tests
                 var tools = new FileTools(new FolderPolicy(new[] { new FolderGrant { Path = dir.Path, Write = true } }), mode, cards, 256);
                 var path = Path.Combine(dir.Path, "a.txt");
 
-                var refused = await tools.CallAsync("fs_write", JObject.FromObject(new { path, content = "один" }), CancellationToken.None);
+                var refused = await tools.CallAsync("fs_write", JObject.FromObject(new { path, content = "one" }), CancellationToken.None);
                 Assert.True(refused.IsError);
                 Assert.False(File.Exists(path));
                 Assert.Single(cards.Requests);
 
                 mode.Set(AccessLevel.Auto);
-                var done = await tools.CallAsync("fs_write", JObject.FromObject(new { path, content = "два" }), CancellationToken.None);
+                var done = await tools.CallAsync("fs_write", JObject.FromObject(new { path, content = "two" }), CancellationToken.None);
                 Assert.False(done.IsError);
-                Assert.Equal("два", File.ReadAllText(path));
-                Assert.Single(cards.Requests); // карточек не прибавилось
+                Assert.Equal("two", File.ReadAllText(path));
+                Assert.Single(cards.Requests); // no more cards were added
 
-                var edit = await tools.CallAsync("fs_edit", JObject.FromObject(new { path, old = "два", @new = "три" }), CancellationToken.None);
+                var edit = await tools.CallAsync("fs_edit", JObject.FromObject(new { path, old = "two", @new = "three" }), CancellationToken.None);
                 Assert.False(edit.IsError);
-                Assert.Equal("три", File.ReadAllText(path));
+                Assert.Equal("three", File.ReadAllText(path));
                 Assert.Single(cards.Requests);
             }
         }
@@ -142,18 +142,18 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void The_model_is_told_when_writes_need_no_confirmation()
         {
-            var write = new[] { new McpToolDefinition("update_object", "Меняет объект", null, false) };
+            var write = new[] { new McpToolDefinition("update_object", "Changes an object", null, false) };
             var normal = BuiltInAgentConnection.ModeNote(write);
             var auto = BuiltInAgentConnection.ModeNote(write, true);
             Assert.NotEqual(normal, auto);
-            Assert.Contains("без подтверждений", auto);
-            Assert.DoesNotContain("без подтверждений", normal);
+            Assert.Contains("without confirmations", auto);
+            Assert.DoesNotContain("without confirmations", normal);
             var readOnly = BuiltInAgentConnection.ModeNote(new McpToolDefinition[0], true);
-            Assert.DoesNotContain("без подтверждений", readOnly); // нет инструментов записи: говорить не о чем
+            Assert.DoesNotContain("without confirmations", readOnly); // no write tools: nothing to say
         }
     }
 
-    /// <summary>Усилие рассуждения модели (reasoning effort): настройки, имя поля у провайдера, отправка, запасной путь при отказе.</summary>
+    /// <summary>Model reasoning effort: settings, the field name at the provider, sending, the fallback path on refusal.</summary>
     public sealed class ReasoningEffortTests
     {
         [Theory]
@@ -206,7 +206,7 @@ namespace NetIntelligentChat.Core.Tests
 
             var gemini = ReasoningEffort.RequestFor("https://generativelanguage.googleapis.com/v1beta/openai", "xhigh");
             Assert.False(gemini.Nested);
-            Assert.Equal("high", gemini.Value); // Gemini знает low, medium, high
+            Assert.Equal("high", gemini.Value); // Gemini knows low, medium, high
             Assert.Equal("low", ReasoningEffort.RequestFor("https://generativelanguage.googleapis.com/v1beta/openai", "low").Value);
         }
 
@@ -227,9 +227,9 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public async Task The_client_sends_the_effort_only_when_asked()
         {
-            var handler = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ок", "stop")));
+            var handler = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ok", "stop")));
             var client = new OpenAiChatClient(new HttpClient(handler), new BuiltInAgentSettings { BaseUrl = "https://api.openai.com/v1", ApiKey = "k" });
-            var messages = new List<JObject> { new JObject { ["role"] = "user", ["content"] = "привет" } };
+            var messages = new List<JObject> { new JObject { ["role"] = "user", ["content"] = "hello" } };
 
             await client.CompleteAsync("gpt-5", messages, new List<JObject>(), null, null, CancellationToken.None);
             await client.CompleteAsync("gpt-5", messages, new List<JObject>(), null, null, CancellationToken.None, new EffortRequest(false, "high"));
@@ -253,11 +253,11 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public async Task The_agent_sends_the_chosen_effort_with_every_request()
         {
-            var rig = Agent((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ок", "stop")), "medium");
+            var rig = Agent((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ok", "stop")), "medium");
             await rig.Agent.StartAsync(CancellationToken.None);
 
-            await rig.Agent.PromptAsync("привет", CancellationToken.None);
-            await rig.Agent.PromptAsync("ещё", CancellationToken.None);
+            await rig.Agent.PromptAsync("hello", CancellationToken.None);
+            await rig.Agent.PromptAsync("more", CancellationToken.None);
 
             Assert.All(rig.Handler.Bodies, body => Assert.Equal("medium", (string)JObject.Parse(body)["reasoning_effort"]));
             Assert.Empty(rig.Dropped);
@@ -266,10 +266,10 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public async Task The_agent_sends_no_effort_field_when_none_is_chosen()
         {
-            var rig = Agent((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ок", "stop")), "");
+            var rig = Agent((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ok", "stop")), "");
             await rig.Agent.StartAsync(CancellationToken.None);
 
-            await rig.Agent.PromptAsync("привет", CancellationToken.None);
+            await rig.Agent.PromptAsync("hello", CancellationToken.None);
 
             var body = JObject.Parse(rig.Handler.Bodies.Single());
             Assert.Null(body["reasoning_effort"]);
@@ -281,20 +281,20 @@ namespace NetIntelligentChat.Core.Tests
         {
             var rig = Agent((i, r, b) => JObject.Parse(b)["reasoning_effort"] != null
                 ? FakeHandler.Json(HttpStatusCode.BadRequest, "{\"error\":{\"message\":\"Unsupported parameter: reasoning_effort\"}}")
-                : FakeHandler.Sse(FakeHandler.TextDelta("ответ", "stop")), "high");
+                : FakeHandler.Sse(FakeHandler.TextDelta("answer", "stop")), "high");
             await rig.Agent.StartAsync(CancellationToken.None);
 
-            await rig.Agent.PromptAsync("привет", CancellationToken.None);
-            await rig.Agent.PromptAsync("ещё", CancellationToken.None);
+            await rig.Agent.PromptAsync("hello", CancellationToken.None);
+            await rig.Agent.PromptAsync("more", CancellationToken.None);
 
-            Assert.Equal(3, rig.Handler.Bodies.Count); // отказ, повтор без поля, следующий вопрос уже без поля
+            Assert.Equal(3, rig.Handler.Bodies.Count); // refusal, retry without the field, the next question is already without the field
             Assert.Null(JObject.Parse(rig.Handler.Bodies[1])["reasoning_effort"]);
             Assert.Null(JObject.Parse(rig.Handler.Bodies[2])["reasoning_effort"]);
             Assert.Single(rig.Dropped);
             Assert.Single(rig.Sink.Notices);
             Assert.Contains("High", rig.Sink.Notices[0]);
             Assert.DoesNotContain("high", rig.Sink.Notices[0]);
-            Assert.Equal("ответответ", rig.Sink.AllText);
+            Assert.Equal("answeranswer", rig.Sink.AllText);
         }
 
         [Fact]
@@ -303,7 +303,7 @@ namespace NetIntelligentChat.Core.Tests
             var rig = Agent((i, r, b) => FakeHandler.Json(HttpStatusCode.BadRequest, "{\"error\":{\"message\":\"context length exceeded\"}}"), "high");
             await rig.Agent.StartAsync(CancellationToken.None);
 
-            var ex = await Assert.ThrowsAsync<AgentException>(() => rig.Agent.PromptAsync("привет", CancellationToken.None));
+            var ex = await Assert.ThrowsAsync<AgentException>(() => rig.Agent.PromptAsync("hello", CancellationToken.None));
 
             Assert.Single(rig.Handler.Bodies);
             Assert.Contains("context length exceeded", ex.Message);
@@ -326,7 +326,7 @@ namespace NetIntelligentChat.Core.Tests
 
             settings.SetEffort("p1", "gpt-5", "");
             Assert.Equal("", settings.GetEffort("p1", "gpt-5"));
-            Assert.Equal("low", settings.Clone().GetEffort("p1", "o3")); // копия настроек (окно настроек) не теряет выбор
+            Assert.Equal("low", settings.Clone().GetEffort("p1", "o3")); // a copy of the settings (the settings window) keeps the choice
         }
     }
 }

@@ -9,8 +9,8 @@ using NetIntelligentChat.Core.Settings;
 namespace NetIntelligentChat.Core.Host
 {
     /// <summary>
-    /// Подключаемая часть чата. Хозяин собирает чат из нужных модулей: без модуля его настроек нет в окне, а его инструментов у агента.
-    /// Идентификаторы встроенных модулей: <see cref="ModuleIds"/>.
+    /// A pluggable part of the chat. The host assembles the chat from the modules it needs: without a module its settings are not in the window and its tools are not available to the agent.
+    /// Identifiers of the built-in modules: <see cref="ModuleIds"/>.
     /// </summary>
     public interface IChatModule
     {
@@ -28,19 +28,19 @@ namespace NetIntelligentChat.Core.Host
         public const string ToolSources = "toolsources";
     }
 
-    /// <summary>Модуль, который добавляет инструменты встроенному агенту. Вызывается при создании беседы по снимку настроек.</summary>
+    /// <summary>A module that adds tools to the built-in agent. Called when a conversation is created, with a snapshot of the settings.</summary>
     public interface IToolModule : IChatModule
     {
         void ContributeTools(ToolModuleContext context);
     }
 
-    /// <summary>Модуль со своими командами чата («/имя»).</summary>
+    /// <summary>A module with its own chat commands ("/name").</summary>
     public interface ICommandModule : IChatModule
     {
         IReadOnlyList<Extensions.SlashCommand> Commands(ChatPaths paths);
     }
 
-    /// <summary>Модуль, который создаёт соединение с агентом для движка не из ядра (внешний процесс).</summary>
+    /// <summary>A module that creates the connection to an agent for an engine that is not in the core (an external process).</summary>
     public interface IEngineModule : IChatModule
     {
         bool Handles(string engineId);
@@ -48,7 +48,7 @@ namespace NetIntelligentChat.Core.Host
         IAgentConnection CreateConnection(EngineModuleContext context);
     }
 
-    /// <summary>Всё, что модуль инструментов получает от хозяина.</summary>
+    /// <summary>Everything a tool module receives from the host.</summary>
     public sealed class ToolModuleContext
     {
         public ChatSettings Settings { get; set; }
@@ -59,23 +59,23 @@ namespace NetIntelligentChat.Core.Host
         public IChatSink Sink { get; set; }
         public Func<HttpClient> Http { get; set; }
 
-        /// <summary>Наборы результатов этой беседы; null, если модуль «Наборы результатов» не подключён.</summary>
+        /// <summary>The result sets of this conversation; null if the Result sets module is not plugged in.</summary>
         public Data.DataSetStore DataSets { get; set; }
 
-        /// <summary>Клиент без автоматических перенаправлений: сеть и расширения проверяют каждый переход сами.</summary>
+        /// <summary>A client without automatic redirects: the web and extensions check every hop themselves.</summary>
         public Func<HttpClient> HttpNoRedirect { get; set; }
 
-        /// <summary>Поставщики инструментов в порядке приоритета; инструменты приложения уже стоят первыми.</summary>
+        /// <summary>Tool providers in priority order; the application's tools already come first.</summary>
         public IList<IMcpToolProvider> Providers { get; set; }
 
-        /// <summary>Те из поставщиков, чьи ресурсы набор освобождает вместе с беседой.</summary>
+        /// <summary>The providers whose resources the set releases together with the conversation.</summary>
         public IList<IMcpToolProvider> Owned { get; set; }
 
-        /// <summary>Что включено сверх инструментов приложения: попадает в системный промпт.</summary>
+        /// <summary>What is enabled on top of the application's tools: it goes into the system prompt.</summary>
         public PromptCapabilities Capabilities { get; set; }
     }
 
-    /// <summary>Всё, что модуль внешних движков получает от хозяина.</summary>
+    /// <summary>Everything the external engines module receives from the host.</summary>
     public sealed class EngineModuleContext
     {
         public ChatProfile Profile { get; set; }
@@ -85,18 +85,18 @@ namespace NetIntelligentChat.Core.Host
         public Action<string, object> Log { get; set; }
         public SecretRedactor Redactor { get; set; }
 
-        /// <summary>Системный промпт с учётом включённых возможностей.</summary>
+        /// <summary>The system prompt with the enabled capabilities taken into account.</summary>
         public string SystemPrompt { get; set; }
 
-        /// <summary>Инструменты приложения, которые движок получит через мост.</summary>
+        /// <summary>The application's tools the engine receives through the bridge.</summary>
         public IMcpToolProvider HostTools { get; set; }
 
         public string Version { get; set; }
     }
 
     /// <summary>
-    /// Необязательная часть поставщика инструментов приложения: полный перечень инструментов независимо от режима записи.
-    /// Нужен внешним движкам, чтобы выдать права на чтение и запись по именам.
+    /// An optional part of the application's tool provider: the full list of tools regardless of the write mode.
+    /// External engines need it to grant read and write permissions by name.
     /// </summary>
     public interface IToolCatalog
     {
@@ -106,7 +106,7 @@ namespace NetIntelligentChat.Core.Host
 
 namespace NetIntelligentChat.Core.Host
 {
-    /// <summary>Движок нельзя запустить из-за настроек или сборки: нет файла, неверный JSON, нет модуля. Текст показывается пользователю как есть.</summary>
+    /// <summary>The engine cannot be started because of the settings or the build: no file, invalid JSON, no module. The text is shown to the user as is.</summary>
     public sealed class EngineConfigurationException : Exception
     {
         public EngineConfigurationException(string message) : base(message)

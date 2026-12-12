@@ -2,10 +2,10 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Chat
 {
-    /// <summary>Тексты, которые чат показывает пользователю по событиям агента. В Core, чтобы окно и история показывали одно и то же.</summary>
+    /// <summary>Texts the chat shows to the user for agent events. In Core so that the window and the history show the same thing.</summary>
     public static class ChatTexts
     {
-        /// <summary>Пояснение к причине остановки хода или null, если ход закончился обычно.</summary>
+        /// <summary>An explanation of why the turn stopped, or null if the turn ended normally.</summary>
         public static string StopNotice(string stopReason)
         {
             switch (stopReason)

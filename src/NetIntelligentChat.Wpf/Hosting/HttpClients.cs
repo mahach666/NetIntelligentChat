@@ -8,8 +8,8 @@ namespace NetIntelligentChat.Wpf.Hosting
     internal static class HttpClients
     {
         /// <summary>
-        /// HttpClient для запросов к модели. Прокси берётся из системных настроек Windows и использует учётные данные пользователя
-        /// (корпоративные NTLM/Kerberos-прокси), без изменения прокси по умолчанию в процессе клиента.
+        /// An HttpClient for requests to the model. The proxy is taken from the Windows system settings and uses the user's credentials
+        /// (corporate NTLM/Kerberos proxies), without changing the default proxy in the host process.
         /// </summary>
         public static HttpClient Create(Action<string, object> log, bool followRedirects = true)
         {
@@ -30,11 +30,11 @@ namespace NetIntelligentChat.Wpf.Hosting
             {
                 log?.Invoke("proxy-default", ex.Message);
             }
-            // Ожидание ответа ограничивает сам клиент (между фрагментами потока), а не общий таймаут HttpClient: ответы бывают долгими.
+            // The answer wait is limited by the client itself (between stream fragments), not by the HttpClient's overall timeout: answers can be long.
             return new HttpClient(handler, true) { Timeout = Timeout.InfiniteTimeSpan };
         }
 
-        /// <summary>В процессах, собранных под старые версии .NET Framework, TLS 1.2 по умолчанию выключен. Включаем его добавлением, ничего не отключая.</summary>
+        /// <summary>In processes built for old versions of .NET Framework TLS 1.2 is off by default. Turn it on by adding it, disabling nothing.</summary>
         private static void EnsureTls12(Action<string, object> log)
         {
             try

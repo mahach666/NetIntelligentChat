@@ -5,8 +5,8 @@ using NetIntelligentChat.Core.Tools;
 namespace NetIntelligentChat.Core.Modules
 {
     /// <summary>
-    /// Модуль «Наборы результатов»: большие выборки хозяина (поиск, обход дерева, чтение файла) остаются в памяти беседы, а модель получает
-    /// первые строки и работает с остальными инструментами set_*: фильтр, группировка, выгрузка в CSV, JSON, XLSX. Без модуля хозяин отдаёт строки в ответе.
+    /// The Result sets module: the host's large selections (search, tree traversal, reading a file) stay in the conversation's memory, and the model gets
+    /// the first rows and works with the rest through the set_* tools: filter, group, export to CSV, JSON, XLSX. Without the module the host returns the rows in the answer.
     /// </summary>
     public sealed class DataSetsModule : IToolModule
     {

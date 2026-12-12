@@ -2,8 +2,8 @@ using System;
 
 namespace NetIntelligentChat.Core.Chat
 {
-    // Запрос разрешения от агента в форме ACP: общий для окна чата и для движков, у которых есть собственные вопросы пользователю.
-    // Лежит в основе, а не в модуле внешних движков: на него опирается интерфейс приёмника событий беседы.
+    // A permission request from the agent in the ACP form: shared by the chat window and by engines that have questions of their own for the user.
+    // It lies in the base, not in the external engines module: the interface of the conversation's event sink depends on it.
 
     public sealed class AcpPermissionOption
     {

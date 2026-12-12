@@ -13,32 +13,32 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Acp
 {
-    /// <summary>Всё, что нужно, чтобы собрать запуск движка.</summary>
+    /// <summary>Everything needed to assemble an engine launch.</summary>
     public sealed class EngineBuildContext
     {
         public ChatSettings Settings { get; set; }
         public ChatPaths Paths { get; set; }
 
-        /// <summary>Приложение-хозяин: имя набора инструментов для движка, переменные окружения, которые движку не отдаются, тексты промпта.</summary>
+        /// <summary>The host application: the tool set name for the engine, environment variables not given to the engine, the prompt texts.</summary>
         public ChatProfile Profile { get; set; } = new ChatProfile();
 
-        /// <summary>Исполняемый файл моста к приложению (nic-bridge.exe).</summary>
+        /// <summary>The executable of the bridge to the application (nic-bridge.exe).</summary>
         public string BridgePath { get; set; }
 
         public IReadOnlyList<string> ReadTools { get; set; } = new string[0];
         public IReadOnlyList<string> WriteTools { get; set; } = new string[0];
 
-        /// <summary>Окружение процесса приложения: переменные с префиксами из <see cref="ChatProfile.SecretEnvironmentPrefixes"/> в окружение агента не попадают.</summary>
+        /// <summary>The application process's environment: variables with the prefixes from <see cref="ChatProfile.SecretEnvironmentPrefixes"/> do not reach the agent's environment.</summary>
         public IDictionary<string, string> HostEnvironment { get; set; } = new Dictionary<string, string>();
 
         public string PathVariable { get; set; }
         public IEnumerable<string> ExtraDirectories { get; set; } = new string[0];
 
-        /// <summary>Для тестов: подмена поиска исполняемого файла.</summary>
+        /// <summary>For tests: replaces the executable lookup.</summary>
         public Func<string, string, string> Locate { get; set; }
     }
 
-    /// <summary>Собирает запуск встроенных профилей движков: OpenCode, Goose и «свой» ACP-движок.</summary>
+    /// <summary>Builds the launch of the built-in engine profiles: OpenCode, Goose and a "custom" ACP engine.</summary>
     public static class EngineProfiles
     {
         public static EngineLaunch Build(EngineBuildContext context)
@@ -72,7 +72,7 @@ namespace NetIntelligentChat.Core.Acp
                 : Loc.F("{0}: file not found at the path from the settings: {1}", name, configured));
         }
 
-        /// <summary>Переменные пользователя из настроек и список значений-секретов для журнала.</summary>
+        /// <summary>The user's variables from the settings and the list of secret values for the log.</summary>
         internal static void ApplyUserEnvironment(ChatSettings settings, IDictionary<string, string> environment, IList<string> secrets)
         {
             foreach (var item in settings.Environment ?? new List<EnvVarSetting>())
@@ -85,7 +85,7 @@ namespace NetIntelligentChat.Core.Acp
             }
         }
 
-        /// <summary>Убирает из окружения агента переменные приложения (по префиксам профиля): у агента не должно быть ни логина, ни секретов приложения.</summary>
+        /// <summary>Removes the application's variables (by the profile's prefixes) from the agent's environment: the agent must have neither the application's login nor its secrets.</summary>
         internal static void StripHostVariables(EngineBuildContext context, IDictionary<string, string> environment)
         {
             var prefixes = context.Profile?.SecretEnvironmentPrefixes ?? new string[0];
@@ -101,13 +101,13 @@ namespace NetIntelligentChat.Core.Acp
             environment["TMP"] = temp;
         }
 
-        /// <summary>Убирает из пользовательского текста конструкции шаблонизатора: он попадёт в шаблон промпта Goose.</summary>
+        /// <summary>Removes template engine constructs from the user's text: it will land in the Goose prompt template.</summary>
         internal static string NeutralizeTemplate(string text) => text.Replace("{%", "{ %").Replace("{{", "{ {").Replace("{#", "{ #");
     }
 
     /// <summary>
-    /// OpenCode (<c>opencode acp</c>). Профиль полностью изолирован: свой каталог конфигурации, данных и «домашний» каталог,
-    /// агент приложения может вызывать только инструменты с префиксом имени набора (например pilot_*), выполнение кода (Code Mode) разрешено, остальное запрещено.
+    /// OpenCode (<c>opencode acp</c>). The profile is fully isolated: its own configuration, data and "home" directories,
+    /// the application's agent may call only the tools with the tool set name prefix (for example pilot_*), code execution (Code Mode) is allowed, everything else is forbidden.
     /// </summary>
     public static class OpenCodeProfile
     {
@@ -152,7 +152,7 @@ namespace NetIntelligentChat.Core.Acp
             };
         }
 
-        /// <summary>Конфигурация OpenCode: агент приложения, права, мост к приложению, модель, наложение пользователя.</summary>
+        /// <summary>The OpenCode configuration: the application's agent, permissions, the bridge to the application, the model, the user's overlay.</summary>
         public static JObject BuildConfig(EngineBuildContext context)
         {
             var settings = context.Settings;
@@ -166,7 +166,7 @@ namespace NetIntelligentChat.Core.Acp
             };
             foreach (var tool in context.WriteTools)
                 permissions.Add(Permission(server + "_" + tool, askForWrites ? "ask" : "allow"));
-            // Code Mode: модель пишет короткий скрипт, который вызывает инструменты приложения. Вложенные вызовы проверяются правилами выше.
+            // Code Mode: the model writes a short script that calls the application's tools. Nested calls are checked by the rules above.
             permissions.Add(Permission("execute", "allow"));
 
             var agents = new JObject
@@ -174,7 +174,7 @@ namespace NetIntelligentChat.Core.Acp
                 [server] = new JObject
                 {
                     ["mode"] = "primary",
-                    ["description"] = "Ассистент " + context.Profile.AppName,
+                    ["description"] = "Assistant in " + context.Profile.AppName,
                     ["system"] = ChatPrompts.System(context.Profile, settings.ExtraInstructions),
                     ["permissions"] = permissions,
                 },
@@ -197,7 +197,7 @@ namespace NetIntelligentChat.Core.Acp
                 {
                     ["servers"] = new JObject
                     {
-                        // Сам сервер приходит от клиента в session/new; эта запись включает для него Code Mode.
+                        // The server itself comes from the client in session/new; this entry turns Code Mode on for it.
                         [server] = new JObject
                         {
                             ["type"] = "local",
@@ -212,7 +212,7 @@ namespace NetIntelligentChat.Core.Acp
 
             if (!string.IsNullOrWhiteSpace(settings.ModelId))
             {
-                // Вспомогательные агенты по умолчанию ходят в «малую» модель провайдера: сажаем их на выбранную.
+                // Helper agents go to the provider's "small" model by default: put them on the selected one.
                 config["model"] = settings.ModelId.Trim();
                 agents["summary"] = new JObject { ["model"] = settings.ModelId.Trim() };
                 agents["compaction"] = new JObject { ["model"] = settings.ModelId.Trim() };
@@ -243,8 +243,8 @@ namespace NetIntelligentChat.Core.Acp
     }
 
     /// <summary>
-    /// Goose (<c>goose acp</c>). Изолированный корень GOOSE_PATH_ROOT, все встроенные расширения выключены,
-    /// режим approve: инструменты pilot из списка always_allow идут без вопросов, остальное спрашивает пользователя.
+    /// Goose (<c>goose acp</c>). An isolated GOOSE_PATH_ROOT, all built-in extensions are off,
+    /// approve mode: the pilot tools from the always_allow list go without asking, the rest is asked from the user.
     /// </summary>
     public static class GooseProfile
     {
@@ -276,7 +276,7 @@ namespace NetIntelligentChat.Core.Acp
             environment["GOOSE_DISABLE_KEYRING"] = "1";
             EngineProfiles.IsolateProfile(home, temp, environment);
 
-            // Модель в виде «провайдер/модель»; без провайдера Goose возьмёт его из GOOSE_PROVIDER пользователя.
+            // The model as "provider/model"; without a provider Goose takes it from the user's GOOSE_PROVIDER.
             var model = (settings.ModelId ?? "").Trim();
             if (model.Length > 0)
             {
@@ -368,8 +368,8 @@ namespace NetIntelligentChat.Core.Acp
     }
 
     /// <summary>
-    /// Любой другой ACP-движок. Команда и окружение заданы пользователем, изоляции нет, поэтому каждый запрос разрешения
-    /// движка (чтение файлов, оболочка и т.п.) показывается в окне чата, а системный промпт добавляется к первому запросу.
+    /// Any other ACP engine. The command and environment are set by the user, there is no isolation, so every permission request
+    /// of the engine (reading files, the shell and so on) is shown in the chat window, and the system prompt is added to the first request.
     /// </summary>
     public static class CustomProfile
     {

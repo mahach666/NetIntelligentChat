@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Мост stdio <-> именованный канал для внешних движков (OpenCode, Goose). Встроенному агенту не нужен. -->
+  <!-- stdio <-> named pipe bridge for external engines (OpenCode, Goose). The built-in agent does not need it. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net48</TargetFramework>

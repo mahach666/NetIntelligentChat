@@ -5,7 +5,7 @@ using Newtonsoft.Json.Linq;
 
 namespace NetIntelligentChat.Core.Acp
 {
-    /// <summary>Описание MCP-сервера для session/new (транспорт stdio).</summary>
+    /// <summary>The description of an MCP server for session/new (the stdio transport).</summary>
     public sealed class AcpMcpServer
     {
         public string Name { get; set; }
@@ -26,7 +26,7 @@ namespace NetIntelligentChat.Core.Acp
     {
         public string SessionId { get; set; }
 
-        /// <summary>Модели, которые движок предложил в ответе session/new (нестабильное расширение ACP, может отсутствовать).</summary>
+        /// <summary>The models the engine offered in the session/new answer (an unstable ACP extension, may be absent).</summary>
         public AcpModelChoice[] Models { get; set; } = new AcpModelChoice[0];
 
         public string CurrentModelId { get; set; }
@@ -44,11 +44,11 @@ namespace NetIntelligentChat.Core.Acp
         public string AgentName { get; set; }
         public string AgentVersion { get; set; }
 
-        /// <summary>Движок требует аутентификации перед созданием сессии.</summary>
+        /// <summary>The engine requires authentication before creating a session.</summary>
         public string[] AuthMethods { get; set; } = new string[0];
     }
 
-    /// <summary>Решение по запросу разрешения: выбранный вариант или отмена (optionId = null).</summary>
+    /// <summary>The decision on a permission request: the chosen option or cancel (optionId = null).</summary>
     public sealed class AcpPermissionDecision
     {
         public string OptionId { get; set; }
@@ -69,13 +69,13 @@ namespace NetIntelligentChat.Core.Acp
         Other,
     }
 
-    /// <summary>Разобранное уведомление session/update.</summary>
+    /// <summary>A parsed session/update notification.</summary>
     public sealed class AcpUpdate
     {
         public AcpUpdateKind Kind { get; set; }
         public string Type { get; set; }
 
-        /// <summary>Текст фрагмента ответа или мысли; для вызова инструмента — текстовое содержимое, если оно есть.</summary>
+        /// <summary>The text of an answer or thought fragment; for a tool call, the text content if there is any.</summary>
         public string Text { get; set; }
 
         public string ToolCallId { get; set; }
@@ -126,7 +126,7 @@ namespace NetIntelligentChat.Core.Acp
             return result;
         }
 
-        /// <summary>Достаёт текст из блока содержимого ACP: {type:text,text}, массива блоков или обёртки {type:content,content:{...}}.</summary>
+        /// <summary>Extracts the text from an ACP content block: {type:text,text}, an array of blocks or the wrapper {type:content,content:{...}}.</summary>
         public static string TextOf(JToken content)
         {
             switch (content)

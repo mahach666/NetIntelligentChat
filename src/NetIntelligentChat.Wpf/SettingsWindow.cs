@@ -21,8 +21,8 @@ using NetIntelligentChat.Wpf.Hosting;
 namespace NetIntelligentChat.Wpf
 {
     /// <summary>
-    /// Окно настроек во вкладках: модель и провайдеры, доступ к файлам и сети, расширения (MCP), внешний движок, общее.
-    /// Окно работает с копией настроек; в приложение и на диск изменения попадают только по кнопке «Сохранить». Разметка в коде.
+    /// The settings window in tabs: the model and providers, access to files and the web, extensions (MCP), the external engine, general.
+    /// The window works with a copy of the settings; changes reach the application and the disk only with the Save button. The layout is in code.
     /// </summary>
     internal sealed partial class SettingsWindow : Window
     {
@@ -46,7 +46,7 @@ namespace NetIntelligentChat.Wpf
         private readonly TabItem _extensionsTab = new TabItem { Header = Loc.T("Extensions") };
         private readonly TabItem _generalTab = new TabItem { Header = Loc.T("General") };
 
-        // ---- вкладка «Модель» ----
+        // ---- the Model tab ----
         private BuiltInAgentSettings _provider;
         private readonly ComboBox _providers = new ComboBox { DisplayMemberPath = "Name", MinWidth = 260 };
         private readonly TextBox _providerName = new TextBox();
@@ -65,7 +65,7 @@ namespace NetIntelligentChat.Wpf
         private readonly Button _test = new Button { Content = Loc.T("Test the connection"), Padding = new Thickness(12, 4, 12, 4) };
         private readonly TextBlock _testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small };
 
-        // ---- вкладка «Доступ» ----
+        // ---- the Access tab ----
         private readonly CheckBox _filesEnabled = new CheckBox { Content = Loc.T("Let the agent work with files on this computer") };
         private readonly TextBox _folders = Multiline(110);
         private readonly TextBox _maxReadKb = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
@@ -73,7 +73,7 @@ namespace NetIntelligentChat.Wpf
         private readonly Dictionary<string, CheckBox> _toolGroups = new Dictionary<string, CheckBox>();
         private readonly TextBox _webHosts = Multiline(80);
 
-        // ---- вкладка «Расширения» ----
+        // ---- the Extensions tab ----
         private McpServerSetting _server;
         private readonly ListBox _servers = new ListBox { DisplayMemberPath = "Name", Height = 90 };
         private readonly StackPanel _serverForm = new StackPanel();
@@ -91,7 +91,7 @@ namespace NetIntelligentChat.Wpf
             Margin = new Thickness(0, 4, 0, 0),
         };
 
-        // ---- вкладка «Общее» ----
+        // ---- the General tab ----
         private readonly ComboBox _defaultMode = new ComboBox { ItemsSource = new[] { Loc.T("Read only"), Loc.T("Write with confirmation") } };
         private readonly ComboBox _theme = new ComboBox();
         private readonly ComboBox _language = new ComboBox { SelectedValuePath = "Key" };
@@ -150,7 +150,7 @@ namespace NetIntelligentChat.Wpf
             NameItems(_serverConfirm, "Value", typeof(ComboBoxItem));
             NameItems(_language, "Value", typeof(ComboBoxItem));
             foreach (var box in new[] { _allowLocal, _saveHistory, _allowUnattended, _alwaysEffort })
-                AutomationProperties.SetName(box, ((TextBlock)box.Content).Text); // имя флажка для UIA не зависит от вложенного текстового блока
+                AutomationProperties.SetName(box, ((TextBlock)box.Content).Text); // the checkbox name for UIA does not depend on the nested text block
             AutomationProperties.SetAutomationId(_engine, UiIds.SettingsEngine);
             AutomationProperties.SetAutomationId(_preset, UiIds.SettingsPreset);
             _engine.SelectionChanged += (s, e) =>
@@ -184,7 +184,7 @@ namespace NetIntelligentChat.Wpf
             Grid.SetRow(_tabs, 1);
             root.Children.Add(_tabs);
 
-            // «Проверить подключение» и его результат живут в нижней панели: видны на любой вкладке и при любом размере окна.
+            // "Test connection" and its result live in the bottom panel: visible on any tab and at any window size.
             var bottom = new Grid { Margin = new Thickness(16, 8, 16, 12) };
             bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -193,7 +193,7 @@ namespace NetIntelligentChat.Wpf
             _testResult.MaxHeight = 62;
             _testResult.TextTrimming = TextTrimming.CharacterEllipsis;
             bottom.Children.Add(_testResult);
-            // Длинный ответ сервера не помещается в строки внизу окна: полный текст показывает подсказка.
+            // A long server answer does not fit into the lines at the bottom of the window: the tooltip shows the full text.
             System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock))
                 .AddValueChanged(_testResult, (s, e) => _testResult.ToolTip = string.IsNullOrEmpty(_testResult.Text) ? null : _testResult.Text);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -221,7 +221,7 @@ namespace NetIntelligentChat.Wpf
             Closed += (s, e) => _network?.Cancel();
         }
 
-        /// <summary>Открывает нужную вкладку: model, access, extensions, external или general.</summary>
+        /// <summary>Opens the needed tab: model, access, extensions, external or general.</summary>
         public void ShowTab(string name)
         {
             TabItem tab = null;
@@ -237,7 +237,7 @@ namespace NetIntelligentChat.Wpf
                 _tabs.SelectedItem = tab;
         }
 
-        // ================= разметка вкладок =================
+        // ================= tab layout =================
 
         private StackPanel BuildModelPage()
         {
@@ -299,7 +299,7 @@ namespace NetIntelligentChat.Wpf
             page.Children.Add(_alwaysEffort);
             page.Children.Add(Hint(Loc.T("The effort button under the input box is shown by default for OpenAI, gpt-oss, Gemini and Grok models: their providers document the reasoning_effort parameter. For other models turn it on here; the provider may ignore the parameter.")));
 
-            // Редкие поля свёрнуты, чтобы кнопка проверки и её результат помещались в окно без прокрутки.
+            // Rare fields are collapsed so that the test button and its result fit into the window without scrolling.
             var advanced = new StackPanel();
             advanced.Children.Add(Labeled(Loc.T("Extra headers (one per line: Name: value)"), _headers));
             var limits = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
@@ -334,7 +334,7 @@ namespace NetIntelligentChat.Wpf
             var sources = _host.ToolSources;
             if (sources.Count > 0)
             {
-                page.Children.Add(Heading("Подключённые модули", first: firstSection));
+                page.Children.Add(Heading(Loc.T("Connected modules"), first: firstSection));
                 firstSection = false;
                 foreach (var source in sources)
                 {
@@ -344,8 +344,7 @@ namespace NetIntelligentChat.Wpf
                     _toolGroups[key] = box;
                     page.Children.Add(box);
                     page.Children.Add(Hint((string.IsNullOrWhiteSpace(source.Description) ? "" : source.Description.Trim() + " ") +
-                                           "Модуль работает внутри приложения с теми же правами, что и приложение; что он читает, уходит модели выбранного провайдера. " +
-                                           "Включайте только модули, которым доверяете. Запись, если модуль её умеет, идёт через карточку."));
+                                           Loc.T("A module runs inside the application with the same rights as the application; whatever it reads goes to the model of the selected provider. Only switch on modules you trust. Writing, if the module can do it, goes through a card.")));
                 }
             }
 
@@ -489,9 +488,9 @@ namespace NetIntelligentChat.Wpf
         private bool HasAccess => _host.HasModule(ModuleIds.Files) || _host.HasModule(ModuleIds.Web) || _host.Profile.ToolGroups.Count > 0 || _host.ToolSources.Count > 0;
         private bool HasExtensions => _host.HasModule(ModuleIds.McpExtensions) || _host.HasModule(ModuleIds.UserContent);
 
-        // ---- точки подключения модуля внешних движков ----
-        // Реализация лежит в Modules\ExternalEngines и исключается из сборки вместе с модулем (NicWithExternalEngines=false);
-        // без реализации вызовы пропадают, а в окне остаются только встроенный агент и обычные вкладки.
+        // ---- connection points of the external engines module ----
+        // The implementation lies in Modules\ExternalEngines and is excluded from the build together with the module (NicWithExternalEngines=false);
+        // without it the calls vanish, and the window keeps only the built-in agent and the ordinary tabs.
         partial void AddEngines(List<KeyValuePair<string, string>> engines);
         partial void AddExternalTab();
         partial void ExternalTab(ref TabItem tab);
@@ -500,7 +499,7 @@ namespace NetIntelligentChat.Wpf
         partial void CollectExternal(ChatSettings result);
         partial void ValidateExternal(ChatSettings settings, ref string problem);
 
-        // ================= провайдеры =================
+        // ================= providers =================
 
         private void OnProviderSelected()
         {
@@ -519,7 +518,7 @@ namespace NetIntelligentChat.Wpf
             RebuildProviderList();
         }
 
-        /// <summary>Провайдеры не уведомляют об изменении имени: список в выпадающем поле пересобирается заново.</summary>
+        /// <summary>Providers do not notify about a name change: the list in the drop-down field is rebuilt.</summary>
         private void RebuildProviderList()
         {
             var was = _loading;
@@ -587,7 +586,7 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        /// <summary>Показывает выбранного провайдера в форме.</summary>
+        /// <summary>Shows the selected provider in the form.</summary>
         private void ShowProvider()
         {
             var was = _loading;
@@ -622,7 +621,7 @@ namespace NetIntelligentChat.Wpf
             _clearKey.Content = hasKey ? Loc.T("Delete the saved key (a key is currently set)") : Loc.T("No key");
         }
 
-        /// <summary>Переносит значения формы в редактируемого провайдера. Можно вызывать сколько угодно раз.</summary>
+        /// <summary>Moves the form values to the provider being edited. Can be called any number of times.</summary>
         private void FlushProvider()
         {
             if (_provider == null)
@@ -698,7 +697,7 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        /// <summary>Отправляет модели короткий запрос без инструментов: проверяет адрес, ключ, TLS и прокси из процесса клиента.</summary>
+        /// <summary>Sends the model a short request without tools: checks the address, the key, TLS and the proxy from the host process.</summary>
         private async Task TestConnectionAsync()
         {
             FlushProvider();
@@ -723,7 +722,7 @@ namespace NetIntelligentChat.Wpf
                 using (var http = _host.CreateHttpClient())
                 {
                     var client = new OpenAiChatClient(http, provider);
-                    var messages = new List<JObject> { new JObject { ["role"] = "user", ["content"] = "Ответь одним словом: ок" } };
+                    var messages = new List<JObject> { new JObject { ["role"] = "user", ["content"] = "Answer with one word: ok" } };
                     var response = await Task.Run(() => client.CompleteAsync(model, messages, new List<JObject>(), null, null, cancellation.Token));
                     answer = response.Content.Trim();
                 }
@@ -746,7 +745,7 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        // ================= серверы MCP =================
+        // ================= MCP servers =================
 
         private void OnServerSelected()
         {
@@ -841,7 +840,7 @@ namespace NetIntelligentChat.Wpf
             _server.Confirm = (string)_serverConfirm.SelectedValue ?? McpConfirm.Ask;
         }
 
-        // ================= загрузка и сохранение =================
+        // ================= loading and saving =================
 
         private void Load()
         {
@@ -999,7 +998,7 @@ namespace NetIntelligentChat.Wpf
             return external;
         }
 
-        // ================= мелочи =================
+        // ================= small things =================
 
         private void OpenFolder(string folder)
         {
@@ -1014,7 +1013,7 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        /// <summary>Имя элемента списка для UI Automation: без этого читалки экрана и автотесты видят только имя типа («System.Windows.Controls.ListBoxItem»).</summary>
+        /// <summary>The list item's name for UI Automation: without it screen readers and auto-tests see only the type name ("System.Windows.Controls.ListBoxItem").</summary>
         private static void NameItems(ItemsControl control, string path, Type containerType)
         {
             var themed = containerType == typeof(ComboBoxItem) ? "ThemedComboBoxItem" : "ThemedListBoxItem";
@@ -1024,7 +1023,7 @@ namespace NetIntelligentChat.Wpf
 
             if (control is ComboBox)
             {
-                // Шаблон элемента вместо DisplayMemberPath: так подпись видна и в закрытом списке, и в раскрытом.
+                // An item template instead of DisplayMemberPath: this way the caption is visible both in the closed list and in the open one.
                 control.DisplayMemberPath = null;
                 var text = new FrameworkElementFactory(typeof(TextBlock));
                 text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(path));
@@ -1067,7 +1066,7 @@ namespace NetIntelligentChat.Wpf
             Margin = new Thickness(0, 4, 0, 4),
         }.Themed(TextBlock.ForegroundProperty, "Muted");
 
-        // Длинная подпись флажка переносится на вторую строку, а не обрезается краем окна.
+        // A long checkbox caption wraps to the second line instead of being cut by the window edge.
         private static TextBlock Wrapped(string text) => new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
 
         private static TextBlock Note() => new TextBlock

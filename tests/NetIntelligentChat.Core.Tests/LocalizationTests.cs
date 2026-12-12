@@ -11,7 +11,6 @@ using Xunit;
 
 namespace NetIntelligentChat.Core.Tests
 {
-    /// <summary>Тесты, меняющие язык процесса, не должны идти рядом с другими: Loc один на процесс. Все они в одной коллекции и возвращают русский.</summary>
     /// <summary>Tests that change the process language must not run side by side with others: Loc is one per process. They all share one collection and return to English.</summary>
     [CollectionDefinition("Loc", DisableParallelization = true)]
     public sealed class LocCollection

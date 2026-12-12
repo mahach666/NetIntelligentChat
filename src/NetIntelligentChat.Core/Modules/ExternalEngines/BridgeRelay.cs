@@ -9,15 +9,15 @@ using NetIntelligentChat.Core.Rpc;
 namespace NetIntelligentChat.Core.Mcp
 {
     /// <summary>
-    /// Ретранслятор моста: MCP по stdio от агента переправляется в канал к приложению и обратно.
-    /// Если канал закрылся (клиент закрыт, модуль выгружен), висящие и все следующие запросы получают понятную ошибку
-    /// <see cref="RpcCodes.HostClosed"/>. Процесс моста при этом не падает: агент должен показать пользователю причину,
-    /// а не «MCP-сервер упал».
+    /// The bridge relay: MCP over stdio from the agent is forwarded into the channel to the application and back.
+    /// If the channel closed (the host was closed, the module unloaded), pending and all following requests get a clear error
+    /// <see cref="RpcCodes.HostClosed"/>. The bridge process does not crash: the agent must show the user the reason,
+    /// not "the MCP server crashed".
     /// </summary>
     public sealed class BridgeRelay
     {
         public const string ClosedMessage =
-            "Приложение закрыто или чат в нём выгружен: инструменты приложения недоступны. Откройте приложение и начните новый чат.";
+            "The application is closed or the chat in it is unloaded: the application's tools are unavailable. Open the application and start a new chat.";
 
         private readonly TextReader _agentInput;
         private readonly TextWriter _agentOutput;
@@ -40,7 +40,7 @@ namespace NetIntelligentChat.Core.Mcp
 
         public bool HostLost => _hostLost;
 
-        /// <summary>Работает, пока агент не закроет свой stdout (то есть наш stdin).</summary>
+        /// <summary>Runs until the agent closes its stdout (that is, our stdin).</summary>
         public async Task RunAsync()
         {
             var pump = Task.Run(PumpFromHostAsync);
@@ -74,14 +74,14 @@ namespace NetIntelligentChat.Core.Mcp
                     catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException)
                     {
                         OnHostLost();
-                        continue; // ответ на этот запрос уже отправил OnHostLost
+                        continue; // the answer to this request was already sent by OnHostLost
                     }
                 }
                 if (isRequest)
                     WriteClosedError(id);
             }
 
-            // Агент закончил: дальше ждать клиента незачем.
+            // The agent finished: there is no point waiting for the client any more.
             _ = pump;
         }
 
@@ -110,14 +110,14 @@ namespace NetIntelligentChat.Core.Mcp
                     }
                     catch (JsonException)
                     {
-                        // Не JSON: всё равно отдаём агенту как есть.
+                        // Not JSON: pass it to the agent as is anyway.
                     }
                     WriteToAgent(line);
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException)
             {
-                // Канал оборван.
+                // The channel is broken.
             }
             OnHostLost();
         }
@@ -127,7 +127,7 @@ namespace NetIntelligentChat.Core.Mcp
             if (_hostLost)
                 return;
             _hostLost = true;
-            _log?.Invoke("канал к приложению закрыт");
+            _log?.Invoke("the channel to the application is closed");
             foreach (var key in _pending.Keys)
             {
                 if (_pending.TryRemove(key, out var id))
@@ -150,7 +150,7 @@ namespace NetIntelligentChat.Core.Mcp
                 }
                 catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException)
                 {
-                    // Агент закрыл stdout: отвечать некому.
+                    // The agent closed stdout: there is nobody to answer.
                 }
             }
         }

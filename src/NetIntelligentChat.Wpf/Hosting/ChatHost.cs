@@ -19,9 +19,9 @@ using NetIntelligentChat.Core.Tools;
 namespace NetIntelligentChat.Wpf.Hosting
 {
     /// <summary>
-    /// Хозяин чата внутри приложения: собирает настройки, журнал, историю, инструменты приложения и модули, открывает вкладку чата
-    /// и создаёт агента. Создаётся через <see cref="ChatHostBuilder"/>. Ничего не знает о конкретном приложении: всё своё оно
-    /// передаёт профилем, фабрикой инструментов, контекстом и местом показа.
+    /// The chat host inside the application: assembles the settings, the log, the history, the application's tools and the modules, opens the chat tab
+    /// and creates the agent. Created through <see cref="ChatHostBuilder"/>. Knows nothing about a particular application: everything specific is
+    /// passed in by the profile, the tool factory, the context and the surface.
     /// </summary>
     internal sealed class ChatHost : IConfirmationService, IDisposable
     {
@@ -97,22 +97,22 @@ namespace NetIntelligentChat.Wpf.Hosting
         public ChatSettings Settings { get; private set; }
         public WriteModeSwitch Mode { get; }
 
-        /// <summary>Инструменты приложения: всегда первые в наборе агента.</summary>
+        /// <summary>The application's tools: always first in the agent's set.</summary>
         public IMcpToolProvider Tools { get; }
 
         public string Title => Profile.Title;
 
         public event EventHandler SettingsChanged;
 
-        /// <summary>Выбор усилия рассуждения изменился без смены остальных настроек (кнопкой в окне чата или потому, что провайдер его отклонил).</summary>
+        /// <summary>The reasoning effort choice changed without changing the other settings (by the button in the chat window or because the provider rejected it).</summary>
         public event EventHandler EffortChanged;
 
-        /// <summary>Пункт «Без подтверждений» разрешён и хозяином, и пользователем.</summary>
+        /// <summary>The "No confirmations" item is allowed by both the host and the user.</summary>
         public bool UnattendedWritesAvailable => Profile.OfferUnattendedWrites && Settings.AllowUnattendedWrites;
 
         /// <summary>
-        /// Выбирает язык интерфейса: явный выбор пользователя, иначе язык хозяина (клиент Pilot), иначе язык Windows. Вызывать в UI-потоке:
-        /// язык хозяина и Windows читаются из потока интерфейса.
+        /// Selects the interface language: the user's explicit choice, otherwise the host's language (the host client), otherwise the Windows language. Call on the UI thread:
+        /// the host's and the Windows language are read from the UI thread.
         /// </summary>
         public void ApplyLanguage()
         {
@@ -131,18 +131,18 @@ namespace NetIntelligentChat.Wpf.Hosting
             Log?.Write("language", new { setting = Settings.Language, host, system, used = code });
         }
 
-        /// <summary>Подключён ли модуль с таким идентификатором (<see cref="ModuleIds"/>). От этого зависят разделы окна настроек.</summary>
+        /// <summary>Whether the module with this identifier is plugged in (<see cref="ModuleIds"/>). The sections of the settings window depend on it.</summary>
         public bool HasModule(string id) => _modules.Any(m => m.Id == id);
 
-        /// <summary>Подключённые модули приложения (источники инструментов), которые зарегистрировались к этому моменту. Пусто, если модуль «toolsources» не подключён.</summary>
+        /// <summary>The application's plugged-in modules (tool sources) that have registered by now. Empty if the "toolsources" module is not plugged in.</summary>
         public IReadOnlyList<NetIntelligentChat.Core.Extensibility.IChatToolSource> ToolSources =>
             _modules.OfType<NetIntelligentChat.Core.Modules.ToolSourcesModule>().FirstOrDefault()?.Registry.Sources
             ?? (IReadOnlyList<NetIntelligentChat.Core.Extensibility.IChatToolSource>)new NetIntelligentChat.Core.Extensibility.IChatToolSource[0];
 
-        /// <summary>Чат разрешён в текущем контексте приложения (база, модель) по списку в настройках.</summary>
+        /// <summary>The chat is allowed in the application's current context (database, model) according to the list in the settings.</summary>
         public bool ContextAllowed => Settings.IsDatabaseAllowed(Context.Name);
 
-        /// <summary>История чатов по текущим настройкам: пустая, если пользователь её отключил.</summary>
+        /// <summary>The chat history according to the current settings: empty if the user switched it off.</summary>
         public IChatHistory History
         {
             get
@@ -160,26 +160,26 @@ namespace NetIntelligentChat.Wpf.Hosting
             }
         }
 
-        /// <summary>Подменяет историю чатов (для снимков интерфейса: чаты с заданным временем изменения).</summary>
+        /// <summary>Replaces the chat history (for interface snapshots: chats with a given modification time).</summary>
         internal void UsePreviewHistory(IChatHistory history)
         {
             lock (_gate)
                 _history = history;
         }
 
-        /// <summary>Команды чата из подключённых модулей. Читаются при каждом сообщении, чтобы новый файл работал без перезапуска.</summary>
+        /// <summary>Chat commands from the plugged-in modules. Read on every message so that a new file works without a restart.</summary>
         public IReadOnlyList<SlashCommand> Commands() => _modules.OfType<ICommandModule>().SelectMany(m => m.Commands(Paths)).ToList();
 
-        // ---- окно чата ----
+        // ---- the chat window ----
 
-        /// <summary>Открывает вкладку чата. Если вкладка уже открыта, вторую не создаёт, а делает открытую активной.</summary>
+        /// <summary>Opens the chat tab. If the tab is already open, does not create a second one but activates the open one.</summary>
         public void OpenChat() => Ui.Invoke(() => ShowTab());
 
-        /// <summary>Только в UI-потоке: показывает вкладку чата и возвращает её вид. Закрытую вкладку открывает с прежним видом (беседа сохраняется).</summary>
+        /// <summary>On the UI thread only: shows the chat tab and returns its view. A closed tab is reopened with the same view (the conversation is kept).</summary>
         private ChatView ShowTab()
         {
             if (_surface == null)
-                throw new InvalidOperationException("Не задано место показа чата: вызовите ChatHostBuilder.Surface(...).");
+                throw new InvalidOperationException("The place to show the chat is not set: call ChatHostBuilder.Surface(...).");
             lock (_gate)
             {
                 if (_view != null && TabIsOpen())
@@ -203,7 +203,7 @@ namespace NetIntelligentChat.Wpf.Hosting
                 }
                 catch (InvalidOperationException)
                 {
-                    // Элемент уже живёт в другом месте: берём новый вид, прежний завершится.
+                    // The element already lives elsewhere: take a new view, the old one will end.
                     Log.Write("view-reopen-conflict", null);
                     _view.Dispose();
                     _view = new ChatView(this);
@@ -213,7 +213,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             }
         }
 
-        /// <summary>Есть ли уже вкладка с таким названием. Если приложение не ответило, считаем, что вкладки нет.</summary>
+        /// <summary>Whether a tab with that title already exists. If the application did not answer, assume there is none.</summary>
         private bool TabIsOpen()
         {
             try
@@ -227,7 +227,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             }
         }
 
-        // ---- подтверждение записи: карточка в окне чата, независимо от агента ----
+        // ---- write confirmation: a card in the chat window, independent of the agent ----
 
         public async Task<ConfirmationDecision> RequestAsync(ConfirmationRequest request, TimeSpan timeout, CancellationToken cancellation)
         {
@@ -235,9 +235,9 @@ namespace NetIntelligentChat.Wpf.Hosting
             return await view.RequestConfirmationAsync(request, timeout, cancellation).ConfigureAwait(false);
         }
 
-        // ---- агент ----
+        // ---- the agent ----
 
-        /// <summary>Создаёт соединение с агентом по текущим настройкам. Бросает <see cref="EngineConfigurationException"/> с текстом для пользователя.</summary>
+        /// <summary>Creates the connection to the agent from the current settings. Throws <see cref="EngineConfigurationException"/> with a text for the user.</summary>
         public IAgentConnection CreateConnection(IChatSink sink)
         {
             var settings = Settings.Clone();
@@ -283,8 +283,8 @@ namespace NetIntelligentChat.Wpf.Hosting
         }
 
         /// <summary>
-        /// Набор инструментов встроенного агента: инструменты приложения всегда первые, затем то, что добавили подключённые модули
-        /// (файлы, сеть, расширения). Внешние движки получают только инструменты приложения (через мост).
+        /// The tool set of the built-in agent: the application's tools are always first, then what the plugged-in modules added
+        /// (files, web, extensions). External engines get only the application's tools (through the bridge).
         /// </summary>
         private IMcpToolProvider BuildBuiltInTools(ChatSettings settings, IChatSink sink, out PromptCapabilities capabilities)
         {
@@ -312,7 +312,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             return providers.Count == 1 && dataSets == null ? Tools : new CompositeToolProvider(providers, owned, dataSets);
         }
 
-        /// <summary>Список моделей провайдера (GET /models). Результат сохраняется в настройках как кэш для выпадающего списка.</summary>
+        /// <summary>The provider's model list (GET /models). The result is saved in the settings as a cache for the drop-down list.</summary>
         public async Task<List<string>> RefreshModelsAsync(string providerId, CancellationToken cancellation)
         {
             var provider = Settings.Providers.FirstOrDefault(p => p.Id == providerId) ?? Settings.BuiltIn;
@@ -331,24 +331,24 @@ namespace NetIntelligentChat.Wpf.Hosting
             }
         }
 
-        /// <summary>Общий HttpClient встроенного агента; пересоздаётся после смены настроек.</summary>
+        /// <summary>The built-in agent's shared HttpClient; recreated after the settings change.</summary>
         private HttpClient Http()
         {
             lock (_gate)
                 return _http ?? (_http = HttpClients.Create(Log.Write));
         }
 
-        /// <summary>Клиент без автоматических перенаправлений: сеть и расширения проверяют каждый переход сами.</summary>
+        /// <summary>A client without automatic redirects: the web and extensions check every hop themselves.</summary>
         private HttpClient NoRedirectHttp()
         {
             lock (_gate)
                 return _httpNoRedirect ?? (_httpNoRedirect = HttpClients.Create(Log.Write, followRedirects: false));
         }
 
-        /// <summary>Клиент для проверки подключения в окне настроек: отдельный, чтобы не зависеть от состояния чата.</summary>
+        /// <summary>A client for the connection test in the settings window: a separate one so as not to depend on the chat's state.</summary>
         public HttpClient CreateHttpClient() => HttpClients.Create(Log.Write);
 
-        /// <summary>Меняет только оформление: настройки сохраняются, но чат не перезапускается и беседа не прерывается.</summary>
+        /// <summary>Changes only the look: the settings are saved, but the chat is not restarted and the conversation is not interrupted.</summary>
         public void SetTheme(string mode)
         {
             var updated = Settings.Clone();
@@ -359,8 +359,8 @@ namespace NetIntelligentChat.Wpf.Hosting
         }
 
         /// <summary>
-        /// Запоминает усилие рассуждения для модели. Чат не перезапускается и беседа не прерывается: следующий запрос уйдёт с новым значением.
-        /// Можно вызывать из любого потока.
+        /// Remembers the reasoning effort for a model. The chat is not restarted and the conversation is not interrupted: the next request goes with the new value.
+        /// Can be called from any thread.
         /// </summary>
         public void SetEffort(string providerId, string model, string effort)
         {
@@ -383,7 +383,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             Settings = settings;
             lock (_gate)
             {
-                // Идущий ответ ещё пользуется старыми клиентами: закрывать их сразу нельзя (запрос оборвался бы ложной ошибкой), их закроют позже.
+                // A running answer still uses the old clients: they cannot be closed at once (the request would break with a false error), they will be closed later.
                 RetireLater(_http);
                 _http = null;
                 RetireLater(_httpNoRedirect);
@@ -393,7 +393,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             }
             Log.Write("settings-saved", new { engine = settings.EngineId, model = settings.ModelId, allowed = settings.AllowedDatabases });
             if (!UnattendedWritesAvailable && Mode.Level == AccessLevel.Auto)
-                Mode.Set(AccessLevel.Ask); // разрешение сняли: запись без карточек сразу выключается
+                Mode.Set(AccessLevel.Ask); // the permission was withdrawn: writing without cards is switched off at once
             ApplyLanguage();
             SettingsChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -410,12 +410,12 @@ namespace NetIntelligentChat.Wpf.Hosting
                 }
                 catch (ObjectDisposedException)
                 {
-                    // Уже закрыт.
+                    // Already closed.
                 }
             });
         }
 
-        /// <summary>Останавливает чат: закрывает вид, модули с ресурсами (канал внешних движков) и сетевые клиенты. Вызывается и при закрытии приложения.</summary>
+        /// <summary>Stops the chat: closes the view, the modules with resources (the external engines pipe) and the network clients. Also called when the application closes.</summary>
         public void Dispose()
         {
             lock (_gate)
@@ -454,7 +454,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             _httpNoRedirect?.Dispose();
         }
 
-        /// <summary>Пишет причину сбоя запуска рядом с настройками: сбой чата не должен мешать запуску приложения.</summary>
+        /// <summary>Writes the reason of a startup failure next to the settings: a chat failure must not prevent the application from starting.</summary>
         public static void TryWriteStartupFailure(string productId, Exception ex)
         {
             try
@@ -465,7 +465,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             }
             catch (Exception)
             {
-                // Писать некуда: молча продолжаем.
+                // There is nowhere to write: continue silently.
             }
         }
     }

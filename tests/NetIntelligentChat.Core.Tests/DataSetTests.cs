@@ -15,7 +15,7 @@ using Xunit;
 
 namespace NetIntelligentChat.Core.Tests
 {
-    /// <summary>Наборы результатов: хранилище, цепочка преобразований, форматы файлов, инструменты и область беседы.</summary>
+    /// <summary>Result sets: the store, the transform chain, file formats, tools and the conversation scope.</summary>
     public class DataSetTests
     {
         private static readonly string[] Columns = { "id", "name", "type", "size", "modified" };
@@ -25,12 +25,12 @@ namespace NetIntelligentChat.Core.Tests
             var store = new DataSetStore();
             set = store.Add(Columns, new List<object[]>
             {
-                new object[] { "a1", "План.pdf", "Document", 300L, "2026-01-05T10:00:00" },
-                new object[] { "a2", "Смета.xlsx", "Document", 1200L, "2026-02-01T09:00:00" },
-                new object[] { "a3", "Договор.pdf", "Document", 50L, "2026-02-15T12:30:00" },
-                new object[] { "a4", "Проект А", "Project", null, "2026-03-01T08:00:00" },
-                new object[] { "a5", "Проект Б", "Project", null, "2026-03-02T08:00:00" },
-            }, "пример", out _);
+                new object[] { "a1", "Plan.pdf", "Document", 300L, "2026-01-05T10:00:00" },
+                new object[] { "a2", "Estimate.xlsx", "Document", 1200L, "2026-02-01T09:00:00" },
+                new object[] { "a3", "Contract.pdf", "Document", 50L, "2026-02-15T12:30:00" },
+                new object[] { "a4", "Project A", "Project", null, "2026-03-01T08:00:00" },
+                new object[] { "a5", "Project B", "Project", null, "2026-03-02T08:00:00" },
+            }, "example", out _);
             return store;
         }
 
@@ -38,7 +38,7 @@ namespace NetIntelligentChat.Core.Tests
 
         private static List<object[]> Run(DataSet set, string steps, DataSetStore store = null, string[] columns = null)
         {
-            var table = DataSetOps.Run(set, Steps(steps), store == null ? (Func<string, DataSet>)(id => throw new ToolFailure("нет набора")) : store.Get);
+            var table = DataSetOps.Run(set, Steps(steps), store == null ? (Func<string, DataSet>)(id => throw new ToolFailure("no such set")) : store.Get);
             if (columns != null)
                 Assert.Equal(columns, table.Columns);
             return table.Rows;
@@ -55,7 +55,7 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Throws<ToolFailure>(() => store.Get("s1"));
             Assert.Equal("s" + (DataSetStore.MaxSets + 3), store.List().Last().Id);
             var ex = Assert.Throws<ToolFailure>(() => store.Get("s999"));
-            Assert.Contains("Есть:", ex.Message);
+            Assert.Contains("Available:", ex.Message);
         }
 
         [Fact]
@@ -79,7 +79,7 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Equal(2, Run(set, "[{\"where\":[{\"column\":\"size\",\"op\":\"gt\",\"value\":100}]}]").Count);
             Assert.Equal(2, Run(set, "[{\"where\":[{\"column\":\"size\",\"op\":\"empty\"}]}]").Count);
             Assert.Equal(2, Run(set, "[{\"where\":[{\"column\":\"name\",\"op\":\"endsWith\",\"value\":\".pdf\"}]}]").Count);
-            Assert.Equal(3, Run(set, "[{\"where\":[{\"column\":\"name\",\"op\":\"regex\",\"value\":\"^(План|Смета|Договор)\"}]}]").Count);
+            Assert.Equal(3, Run(set, "[{\"where\":[{\"column\":\"name\",\"op\":\"regex\",\"value\":\"^(Plan|Estimate|Contract)\"}]}]").Count);
             Assert.Equal(4, Run(set, "[{\"whereAny\":[{\"column\":\"id\",\"op\":\"in\",\"value\":[\"a1\",\"a2\"]},{\"column\":\"type\",\"op\":\"eq\",\"value\":\"Project\"}]}]").Count);
             Assert.Equal(5, store.Get("s1").Rows.Count);
         }
@@ -89,9 +89,9 @@ namespace NetIntelligentChat.Core.Tests
         {
             SampleStore(out var set);
 
-            var ex = Assert.Throws<ToolFailure>(() => Run(set, "[{\"where\":[{\"column\":\"тип\",\"op\":\"eq\",\"value\":\"x\"}]}]"));
+            var ex = Assert.Throws<ToolFailure>(() => Run(set, "[{\"where\":[{\"column\":\"kind\",\"op\":\"eq\",\"value\":\"x\"}]}]"));
 
-            Assert.Contains("Шаг 1", ex.Message);
+            Assert.Contains("Step 1", ex.Message);
             Assert.Contains("id, name, type, size, modified", ex.Message);
         }
 
@@ -104,7 +104,7 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Equal(new[] { "a2", "a1", "a3" }, bySize.Select(r => (string)r[0]).ToArray());
 
             var byTypeThenName = Run(set, "[{\"sort\":[\"type\",{\"column\":\"name\",\"desc\":true}]},{\"select\":[\"id\"]}]");
-            Assert.Equal(new[] { "a2", "a1", "a3", "a5", "a4" }, byTypeThenName.Select(r => (string)r[0]).ToArray());
+            Assert.Equal(new[] { "a1", "a2", "a3", "a5", "a4" }, byTypeThenName.Select(r => (string)r[0]).ToArray());
         }
 
         [Fact]
@@ -125,7 +125,7 @@ namespace NetIntelligentChat.Core.Tests
         public void Group_without_keys_gives_one_total_row_even_for_an_empty_set()
         {
             var store = new DataSetStore();
-            var set = store.Add(new[] { "x" }, new List<object[]>(), "пусто", out _);
+            var set = store.Add(new[] { "x" }, new List<object[]>(), "empty", out _);
 
             var rows = Run(set, "[{\"group\":{\"by\":[],\"aggs\":[{\"op\":\"count\",\"as\":\"n\"}]}}]");
 
@@ -140,23 +140,23 @@ namespace NetIntelligentChat.Core.Tests
             var rows = Run(set, "[{\"derive\":{\"as\":\"ext\",\"from\":\"name\",\"op\":\"regex\",\"arg\":\"\\\\.([a-z]+)$\"}},{\"derive\":{\"as\":\"month\",\"from\":\"modified\",\"op\":\"month\"}},{\"derive\":{\"as\":\"label\",\"from\":[\"id\",\"name\"],\"op\":\"concat\",\"arg\":\" / \"}},{\"where\":[{\"column\":\"ext\",\"op\":\"eq\",\"value\":\"pdf\"}]},{\"select\":[\"month\",\"label\"]}]");
 
             Assert.Equal(2, rows.Count);
-            Assert.Equal(new object[] { "2026-01", "a1 / План.pdf" }, rows[0]);
+            Assert.Equal(new object[] { "2026-01", "a1 / Plan.pdf" }, rows[0]);
         }
 
         [Fact]
         public void Union_except_intersect_and_join_combine_sets()
         {
             var store = SampleStore(out var set);
-            var other = store.Add(new[] { "id", "owner" }, new List<object[]> { new object[] { "a1", "Иванов" }, new object[] { "a3", "Петров" }, new object[] { "zz", "Сидоров" } }, "владельцы", out _);
+            var other = store.Add(new[] { "id", "owner" }, new List<object[]> { new object[] { "a1", "Adams" }, new object[] { "a3", "Brown" }, new object[] { "zz", "Clark" } }, "owners", out _);
 
             Assert.Equal(2, Run(set, "[{\"intersect\":{\"set\":\"" + other.Id + "\",\"on\":\"id\"}}]", store).Count);
             Assert.Equal(3, Run(set, "[{\"except\":{\"set\":\"" + other.Id + "\",\"on\":\"id\"}}]", store).Count);
             Assert.Equal(8, Run(set, "[{\"union\":\"" + other.Id + "\"}]", store).Count);
 
             var joined = Run(set, "[{\"join\":{\"set\":\"" + other.Id + "\",\"on\":\"id\",\"select\":[\"owner\"]}},{\"select\":[\"id\",\"owner\"]},{\"limit\":3}]", store);
-            Assert.Equal(new object[] { "a1", "Иванов" }, joined[0]);
+            Assert.Equal(new object[] { "a1", "Adams" }, joined[0]);
             Assert.Null(joined[1][1]);
-            Assert.Equal("Петров", joined[2][1]);
+            Assert.Equal("Brown", joined[2][1]);
         }
 
         [Fact]
@@ -176,7 +176,7 @@ namespace NetIntelligentChat.Core.Tests
 
             var ex = Assert.Throws<ToolFailure>(() => Run(set, "[{\"limit\":1,\"skip\":1}]"));
 
-            Assert.Contains("одним действием", ex.Message);
+            Assert.Contains("single action", ex.Message);
         }
 
         [Fact]
@@ -186,19 +186,19 @@ namespace NetIntelligentChat.Core.Tests
 
             var ex = Assert.Throws<ToolFailure>(() => Run(set, "[{\"where\":[{\"column\":\"name\",\"op\":\"regex\",\"value\":\"(\"}]}]"));
 
-            Assert.Contains("регулярное", ex.Message);
+            Assert.Contains("regular", ex.Message);
         }
 
-        // ---- форматы ----
+        // ---- formats ----
 
         private static readonly string[] FormatColumns = { "id", "name", "n" };
 
         private static List<object[]> FormatRows() => new List<object[]>
         {
-            new object[] { "1", "Простое", 5L },
-            new object[] { "2", "С ; разделителем и \"кавычками\"", 2.5 },
-            new object[] { "3", "Две\nстроки", null },
-            new object[] { "4", "=ФОРМУЛА()", 7L },
+            new object[] { "1", "Plain", 5L },
+            new object[] { "2", "With ; separator and \"quotes\"", 2.5 },
+            new object[] { "3", "Two\nlines", null },
+            new object[] { "4", "=FORMULA()", 7L },
         };
 
         [Fact]
@@ -211,9 +211,9 @@ namespace NetIntelligentChat.Core.Tests
 
             Assert.Equal(FormatColumns, loaded.Columns);
             Assert.Equal(4, loaded.Rows.Count);
-            Assert.Equal("С ; разделителем и \"кавычками\"", loaded.Rows[1][1]);
-            Assert.Equal("Две\nстроки", loaded.Rows[2][1]);
-            Assert.Equal("'=ФОРМУЛА()", loaded.Rows[3][1]);
+            Assert.Equal("With ; separator and \"quotes\"", loaded.Rows[1][1]);
+            Assert.Equal("Two\nlines", loaded.Rows[2][1]);
+            Assert.Equal("'=FORMULA()", loaded.Rows[3][1]);
         }
 
         [Fact]
@@ -225,10 +225,10 @@ namespace NetIntelligentChat.Core.Tests
 
             Assert.Equal(FormatColumns, loaded.Columns);
             Assert.Equal(4, loaded.Rows.Count);
-            Assert.Equal("Простое", loaded.Rows[0][1]);
+            Assert.Equal("Plain", loaded.Rows[0][1]);
             Assert.Equal("5", loaded.Rows[0][2]);
             Assert.Equal("2.5", loaded.Rows[1][2]);
-            Assert.Equal("Две\nстроки", loaded.Rows[2][1]);
+            Assert.Equal("Two\nlines", loaded.Rows[2][1]);
         }
 
         [Fact]
@@ -255,7 +255,7 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Equal(new[] { "a", "b", "a_2" }, loaded.Columns);
         }
 
-        // ---- инструменты ----
+        // ---- tools ----
 
         private sealed class Rig : IDisposable
         {
@@ -286,7 +286,7 @@ namespace NetIntelligentChat.Core.Tests
         {
             using (var rig = new Rig())
             {
-                rig.Store.Add(Columns, SampleStore(out var sample).Get("s1").Rows, "пример", out _);
+                rig.Store.Add(Columns, SampleStore(out var sample).Get("s1").Rows, "example", out _);
 
                 var list = await rig.Call("set_view", "{}");
                 Assert.Equal("s1", (string)list["sets"][0]["set"]);
@@ -304,7 +304,7 @@ namespace NetIntelligentChat.Core.Tests
         {
             using (var rig = new Rig())
             {
-                rig.Store.Add(Columns, SampleStore(out _).Get("s1").Rows, "пример", out _);
+                rig.Store.Add(Columns, SampleStore(out _).Get("s1").Rows, "example", out _);
 
                 var result = await rig.Call("set_transform", "{\"set\":\"s1\",\"steps\":[{\"where\":[{\"column\":\"type\",\"op\":\"eq\",\"value\":\"Project\"}]}]}");
 
@@ -320,12 +320,12 @@ namespace NetIntelligentChat.Core.Tests
         {
             using (var rig = new Rig())
             {
-                rig.Store.Add(Columns, SampleStore(out _).Get("s1").Rows, "пример", out _);
+                rig.Store.Add(Columns, SampleStore(out _).Get("s1").Rows, "example", out _);
 
-                var result = await rig.Tools.CallAsync("set_transform", JObject.Parse("{\"set\":\"s1\",\"steps\":[{\"limit\":1},{\"sort\":[\"нет\"]}]}"), CancellationToken.None);
+                var result = await rig.Tools.CallAsync("set_transform", JObject.Parse("{\"set\":\"s1\",\"steps\":[{\"limit\":1},{\"sort\":[\"missing\"]}]}"), CancellationToken.None);
 
                 Assert.True(result.IsError);
-                Assert.Contains("Шаг 2", result.Text);
+                Assert.Contains("Step 2", result.Text);
             }
         }
 
@@ -335,14 +335,14 @@ namespace NetIntelligentChat.Core.Tests
             using (var rig = new Rig())
             {
                 rig.Mode.Set(WriteMode.ReadWrite);
-                rig.Store.Add(Columns, SampleStore(out _).Get("s1").Rows, "пример", out _);
-                var path = Path.Combine(rig.Dir.Path, "out", "список.csv");
+                rig.Store.Add(Columns, SampleStore(out _).Get("s1").Rows, "example", out _);
+                var path = Path.Combine(rig.Dir.Path, "out", "list.csv");
 
                 var done = await rig.Call("set_export", "{\"set\":\"s1\",\"path\":" + JObject.FromObject(new { p = path })["p"].ToString(Newtonsoft.Json.Formatting.None) + ",\"columns\":[\"id\",\"name\"]}");
 
                 Assert.True((bool)done["written"]);
                 Assert.Single(rig.Confirmations.Requests);
-                Assert.Contains("Новый файл", string.Join("\n", rig.Confirmations.Requests[0].Lines));
+                Assert.Contains("New file", string.Join("\n", rig.Confirmations.Requests[0].Lines));
                 var loaded = DataFormats.Read(File.ReadAllBytes(path), "csv", null, 100);
                 Assert.Equal(new[] { "id", "name" }, loaded.Columns);
                 Assert.Equal(5, loaded.Rows.Count);
@@ -380,7 +380,7 @@ namespace NetIntelligentChat.Core.Tests
             {
                 rig.Mode.Set(WriteMode.ReadWrite);
                 rig.Confirmations.Decision = ConfirmationDecision.Rejected;
-                rig.Store.Add(Columns, SampleStore(out _).Get("s1").Rows, "пример", out _);
+                rig.Store.Add(Columns, SampleStore(out _).Get("s1").Rows, "example", out _);
                 var path = Path.Combine(rig.Dir.Path, "no.csv");
 
                 var result = await rig.Tools.CallAsync("set_export", new JObject { ["set"] = "s1", ["path"] = path }, CancellationToken.None);
@@ -396,18 +396,18 @@ namespace NetIntelligentChat.Core.Tests
         {
             using (var rig = new Rig())
             {
-                var path = Path.Combine(rig.Dir.Path, "данные.csv");
-                File.WriteAllText(path, "код;название\n1;Первый\n2;Второй\n");
+                var path = Path.Combine(rig.Dir.Path, "data.csv");
+                File.WriteAllText(path, "code;name\n1;First\n2;Second\n");
 
                 var result = await rig.Call("set_load", new JObject { ["path"] = path }.ToString());
 
                 Assert.Equal("s1", (string)result["set"]);
                 Assert.Equal(2, (int)result["total"]);
-                Assert.Equal("название", (string)result["columns"][1]);
+                Assert.Equal("name", (string)result["columns"][1]);
 
-                var outside = await rig.Tools.CallAsync("set_load", new JObject { ["path"] = Path.Combine(Path.GetTempPath(), "вне.csv") }, CancellationToken.None);
+                var outside = await rig.Tools.CallAsync("set_load", new JObject { ["path"] = Path.Combine(Path.GetTempPath(), "outside.csv") }, CancellationToken.None);
                 Assert.True(outside.IsError);
-                Assert.Contains("вне разрешённых", outside.Text);
+                Assert.Contains("outside the allowed folders", outside.Text);
             }
         }
 
@@ -416,14 +416,14 @@ namespace NetIntelligentChat.Core.Tests
         {
             var rows = Enumerable.Range(1, 40).Select(i => new object[] { "id" + i, (long)i }).ToList();
 
-            var inline = DataSetPublisher.Publish(new[] { "id", "n" }, rows, "тест");
+            var inline = DataSetPublisher.Publish(new[] { "id", "n" }, rows, "test");
             Assert.Null(inline["set"]);
             Assert.Equal(40, inline["rows"].Count());
 
             var store = new DataSetStore();
             JObject stored;
             using (DataSetScope.Enter(store))
-                stored = DataSetPublisher.Publish(new[] { "id", "n" }, rows, "тест", previewRows: 10);
+                stored = DataSetPublisher.Publish(new[] { "id", "n" }, rows, "test", previewRows: 10);
 
             Assert.Equal("s1", (string)stored["set"]);
             Assert.Equal(40, (int)stored["total"]);
@@ -438,7 +438,7 @@ namespace NetIntelligentChat.Core.Tests
         {
             var store = new DataSetStore();
             var host = new ToolSet(new WriteModeSwitch(WriteMode.ReadOnly), new FakeConfirmations())
-                .Read("find", "поиск", ToolArgs.Schema(new JObject()), (args, ct) => Task.FromResult<object>(DataSetPublisher.Publish(new[] { "id" }, new List<object[]> { new object[] { "x" } }, "поиск")));
+                .Read("find", "search", ToolArgs.Schema(new JObject()), (args, ct) => Task.FromResult<object>(DataSetPublisher.Publish(new[] { "id" }, new List<object[]> { new object[] { "x" } }, "search")));
             var composite = new CompositeToolProvider(new IMcpToolProvider[] { host }, null, store);
 
             var result = await composite.CallAsync("find", new JObject(), CancellationToken.None);

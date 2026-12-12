@@ -11,8 +11,8 @@ using NetIntelligentChat.Core.Localization;
 namespace NetIntelligentChat.Wpf
 {
     /// <summary>
-    /// Часть окна настроек для модуля внешних движков: вкладка «Внешний движок», выбор OpenCode, Goose и своего ACP-движка.
-    /// Файл лежит в папке модуля и вместе с ним исключается из сборки (NicWithExternalEngines=false).
+    /// A part of the settings window for the External engines module: the "External engine" tab, the choice of OpenCode, Goose and your own ACP engine.
+    /// The file lies in the module's folder and is excluded from the build together with it (NicWithExternalEngines=false).
     /// </summary>
     internal sealed partial class SettingsWindow
     {

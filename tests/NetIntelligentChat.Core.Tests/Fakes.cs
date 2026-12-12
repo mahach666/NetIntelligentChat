@@ -86,7 +86,7 @@ namespace NetIntelligentChat.Core.Tests
         }
     }
 
-    /// <summary>HTTP-обработчик, отвечающий по заданному сценарию; запоминает тела запросов.</summary>
+    /// <summary>HTTP handler that answers according to a given script; remembers the request bodies.</summary>
     internal sealed class FakeHandler : HttpMessageHandler
     {
         private readonly Func<int, HttpRequestMessage, string, HttpResponseMessage> _respond;

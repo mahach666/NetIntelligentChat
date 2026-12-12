@@ -13,10 +13,10 @@ using NetIntelligentChat.Core.Localization;
 namespace NetIntelligentChat.Wpf.Modules
 {
     /// <summary>
-    /// Модуль «Внешние движки»: OpenCode, Goose или свой ACP-движок как отдельный процесс. Приложение отдаёт ему свои инструменты
-    /// через мост nic-bridge.exe и именованный канал (доступ только у текущего пользователя и только с секретом сессии).
-    /// Запускает внешние программы, поэтому в сборках для компаний с таким запретом модуль не подключают (или исключают при сборке:
-    /// <c>NicWithExternalEngines=false</c>), и тогда в чате остаётся только встроенный агент.
+    /// The External engines module: OpenCode, Goose or your own ACP engine as a separate process. The application gives it its tools
+    /// through the nic-bridge.exe bridge and a named pipe (accessible only to the current user and only with the session secret).
+    /// It starts external programs, so in builds for companies that forbid that the module is not plugged in (or is excluded at build time:
+    /// <c>NicWithExternalEngines=false</c>), and then only the built-in agent remains in the chat.
     /// </summary>
     internal sealed class ExternalEnginesModule : IEngineModule, IDisposable
     {
@@ -25,7 +25,7 @@ namespace NetIntelligentChat.Wpf.Modules
         private readonly object _gate = new object();
         private PipeHost _pipe;
 
-        /// <param name="bridgePath">Где лежит мост. Пусто: подпапка bridge рядом со сборкой чата.</param>
+        /// <param name="bridgePath">Where the bridge is. Empty: the bridge subfolder next to the chat assembly.</param>
         public ExternalEnginesModule(Func<string> bridgePath = null)
         {
             _bridgePath = bridgePath ?? (() => ModulePaths.Bridge());

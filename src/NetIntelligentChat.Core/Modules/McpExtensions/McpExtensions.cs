@@ -19,15 +19,15 @@ using NetIntelligentChat.Core.Localization;
 namespace NetIntelligentChat.Core.Extensions
 {
     /// <summary>
-    /// Расширения агента: инструменты внешних серверов MCP (по сети или локальные программы). Серверы подключаются при старте чата;
-    /// недоступный сервер не мешает остальным, о нём приходит заметка. Вызовы подтверждаются по настройке сервера.
-    /// Имена инструментов получают префикс сервера (rag_search), чтобы не пересекаться с Pilot и друг с другом.
+    /// Agent extensions: tools of external MCP servers (over the network or local programs). The servers connect when the chat starts;
+    /// an unavailable server does not hinder the others, a note about it arrives. Calls are confirmed according to the server's setting.
+    /// Tool names get the server prefix (rag_search) so that they do not collide with the application's tools or with each other.
     /// </summary>
     public sealed class McpExtensions : IToolSession, IToolDescriber
     {
         private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(8);
 
-        /// <summary>Локальной программе (например npx) на первый запуск нужно больше времени: она может скачивать пакет.</summary>
+        /// <summary>A local program (for example npx) needs more time for the first start: it may download a package.</summary>
         private static readonly TimeSpan LocalConnectTimeout = TimeSpan.FromSeconds(40);
         private static readonly TimeSpan CallTimeout = TimeSpan.FromMinutes(3);
         private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromMinutes(2);
@@ -128,8 +128,8 @@ namespace NetIntelligentChat.Core.Extensions
             for (var i = 2; _entries.Any(e => e.Definition.Name == unique); i++)
                 unique = exposed.Substring(0, Math.Min(exposed.Length, 60)) + "_" + i;
 
-            var description = (string.IsNullOrWhiteSpace(remote.Description) ? remote.Name : remote.Description) + " [расширение: " + (string.IsNullOrWhiteSpace(server.Name) ? prefix : server.Name) + "]";
-            // ReadOnly=true здесь значит «не прятать в режиме только чтение»: расширения подтверждаются своими правилами, а не режимом записи в Pilot.
+            var description = (string.IsNullOrWhiteSpace(remote.Description) ? remote.Name : remote.Description) + " [extension: " + (string.IsNullOrWhiteSpace(server.Name) ? prefix : server.Name) + "]";
+            // ReadOnly=true here means "do not hide in read only mode": extensions are confirmed by their own rules, not by the application's write mode.
             return new Entry
             {
                 Server = server,
@@ -156,7 +156,7 @@ namespace NetIntelligentChat.Core.Extensions
         {
             var entry = Find(name);
             if (entry == null)
-                return McpToolResult.Error("Неизвестный инструмент: " + name);
+                return McpToolResult.Error("Unknown tool: " + name);
 
             if (NeedsConfirmation(entry))
             {
@@ -171,9 +171,9 @@ namespace NetIntelligentChat.Core.Extensions
                 var decision = await _confirmations.RequestAsync(new ConfirmationRequest { Title = Loc.T("Call an extension tool"), Lines = lines.ToArray() }, ConfirmTimeout, cancellation).ConfigureAwait(false);
                 _log?.Invoke("confirmation", new { tool = name, decision = decision.ToString() });
                 if (decision == ConfirmationDecision.Rejected)
-                    return McpToolResult.Refused("Пользователь отклонил вызов инструмента расширения. Не повторяй без новой просьбы.");
+                    return McpToolResult.Refused("The user declined the extension tool call. Do not repeat without a new request.");
                 if (decision != ConfirmationDecision.Approved)
-                    return McpToolResult.Refused("Вызов инструмента расширения не подтверждён.");
+                    return McpToolResult.Refused("The extension tool call was not confirmed.");
             }
 
             try
@@ -186,12 +186,12 @@ namespace NetIntelligentChat.Core.Extensions
             }
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
             {
-                return McpToolResult.Error("Сервер расширения не ответил за " + (int)CallTimeout.TotalSeconds + " с.");
+                return McpToolResult.Error("The extension server did not answer within " + (int)CallTimeout.TotalSeconds + " s.");
             }
             catch (Exception ex) when (ex is Rpc.JsonRpcException || ex is Rpc.PeerClosedException || ex is IOException)
             {
                 _log?.Invoke("mcp-call-failed", new { name, ex.Message });
-                return McpToolResult.Error("Ошибка расширения: " + ex.Message);
+                return McpToolResult.Error("Extension error: " + ex.Message);
             }
         }
 
@@ -228,12 +228,12 @@ namespace NetIntelligentChat.Core.Extensions
                 }
                 catch (Exception)
                 {
-                    // Сервер уже закрыт.
+                    // The server is already closed.
                 }
             }
         }
 
-        // ---- имена ----
+        // ---- names ----
 
         private static string UniquePrefix(McpServerSetting server, HashSet<string> used)
         {
@@ -248,7 +248,7 @@ namespace NetIntelligentChat.Core.Extensions
             return name;
         }
 
-        /// <summary>Допустимое для моделей имя функции: латиница, цифры, «_» и «-», не длиннее 64 знаков.</summary>
+        /// <summary>A function name acceptable to models: Latin letters, digits, "_" and "-", no longer than 64 characters.</summary>
         public static string Sanitize(string name)
         {
             var clean = NameChars.Replace(name ?? "", "_");
@@ -259,9 +259,9 @@ namespace NetIntelligentChat.Core.Extensions
         private static string Truncate(string text, int limit) => text.Length <= limit ? text : text.Substring(0, limit) + "…";
         private static string LastLines(string text, int count) => string.Join("\n", text.Replace("\r", "").Split('\n').Where(l => l.Length > 0).Reverse().Take(count).Reverse());
 
-        // ---- фабрика каналов по умолчанию ----
+        // ---- the default channel factory ----
 
-        /// <summary>Создаёт канал по настройкам сервера: HTTP, если задан адрес, иначе локальный процесс.</summary>
+        /// <summary>Creates a channel from the server's settings: HTTP if an address is set, otherwise a local process.</summary>
         public static Func<McpServerSetting, IMcpTransport> DefaultTransports(Func<HttpClient> http, string workingDirectory, string pathVariable)
         {
             return server =>
@@ -269,13 +269,13 @@ namespace NetIntelligentChat.Core.Extensions
                 if (!string.IsNullOrWhiteSpace(server.Url))
                 {
                     if (!Uri.TryCreate(server.Url.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-                        throw new InvalidOperationException("Адрес сервера MCP некорректен: " + server.Url);
+                        throw new InvalidOperationException("The MCP server address is invalid: " + server.Url);
                     return new HttpMcpTransport(http(), uri, server.Headers);
                 }
 
                 var command = ResolveCommand(server.Command, pathVariable);
                 if (command == null)
-                    throw new InvalidOperationException("Программа сервера не найдена: " + server.Command);
+                    throw new InvalidOperationException("The server program was not found: " + server.Command);
                 return new StdioMcpTransport(new EngineLaunch
                 {
                     DisplayName = server.Name,
@@ -288,7 +288,7 @@ namespace NetIntelligentChat.Core.Extensions
             };
         }
 
-        /// <summary>Находит программу: полный путь как есть, иначе поиск в PATH с расширениями .exe, .cmd, .bat (npx на Windows это npx.cmd).</summary>
+        /// <summary>Finds the program: a full path as is, otherwise a search in PATH with the extensions .exe, .cmd, .bat (npx on Windows is npx.cmd).</summary>
         public static string ResolveCommand(string command, string pathVariable)
         {
             if (string.IsNullOrWhiteSpace(command))

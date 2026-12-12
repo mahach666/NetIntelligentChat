@@ -9,7 +9,7 @@ using System.Threading;
 
 namespace NetIntelligentChat.Core.Rpc
 {
-    /// <summary>Как запускать движок: исполняемый файл, аргументы, окружение.</summary>
+    /// <summary>How to start an engine: the executable, the arguments, the environment.</summary>
     public sealed class EngineLaunch
     {
         public string DisplayName { get; set; }
@@ -17,26 +17,26 @@ namespace NetIntelligentChat.Core.Rpc
         public string[] Arguments { get; set; } = new string[0];
         public string WorkingDirectory { get; set; }
 
-        /// <summary>Переменные окружения поверх унаследованных. Значение null удаляет переменную из окружения движка.</summary>
+        /// <summary>Environment variables on top of the inherited ones. A null value removes the variable from the engine's environment.</summary>
         public IDictionary<string, string> Environment { get; set; } = new Dictionary<string, string>();
 
-        /// <summary>Значения, которые нельзя писать в журнал (ключи провайдеров).</summary>
+        /// <summary>Values that must not be written to the log (provider keys).</summary>
         public IList<string> SecretValues { get; set; } = new List<string>();
 
-        /// <summary>true: модель выбрана конфигурацией или окружением, session/set_model не нужен.</summary>
+        /// <summary>true: the model is chosen by the configuration or the environment, session/set_model is not needed.</summary>
         public bool ModelAppliedByConfig { get; set; }
 
         /// <summary>
-        /// true: запуск настроен нами (инструменты оболочки и правки файлов запрещены конфигурацией), поэтому запросы разрешений
-        /// движка можно отвечать автоматически: подтверждение записи даёт карточка в клиенте. Для чужих движков false.
+        /// true: the launch was set up by us (shell tools and file edits are forbidden by the configuration), so the engine's permission requests
+        /// can be answered automatically: the write confirmation is given by the card in the host. false for engines that are not ours.
         /// </summary>
         public bool RestrictedByUs { get; set; }
 
-        /// <summary>true: системный промпт Pilot доставляется конфигурацией движка. Иначе его добавляют к первому запросу.</summary>
+        /// <summary>true: the host's system prompt is delivered by the engine's configuration. Otherwise it is added to the first request.</summary>
         public bool SystemPromptDelivered { get; set; }
     }
 
-    /// <summary>Дочерний процесс движка с перенаправленными потоками. Завершается вместе с чатом вместе со своими потомками.</summary>
+    /// <summary>The engine's child process with redirected streams. It ends together with the chat and its descendants.</summary>
     public sealed class EngineProcess : IDisposable
     {
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
@@ -59,7 +59,7 @@ namespace NetIntelligentChat.Core.Rpc
         public int Id => _process.Id;
         public bool HasExited => _process.HasExited;
 
-        /// <summary>Движок завершился сам или был остановлен.</summary>
+        /// <summary>The engine ended by itself or was stopped.</summary>
         public event EventHandler Exited;
 
         public static EngineProcess Start(EngineLaunch launch)
@@ -67,7 +67,7 @@ namespace NetIntelligentChat.Core.Rpc
             var fileName = launch.FileName;
             var arguments = ArgumentQuoting.Join(launch.Arguments ?? new string[0]);
 
-            // npm ставит .cmd-обёртки, их запускает только командный процессор.
+            // npm installs .cmd wrappers, only the command processor can run them.
             var extension = Path.GetExtension(fileName)?.ToLowerInvariant();
             if (extension == ".cmd" || extension == ".bat")
             {
@@ -102,12 +102,12 @@ namespace NetIntelligentChat.Core.Rpc
             process.Exited += (s, e) => engine.Exited?.Invoke(engine, EventArgs.Empty);
             process.Start();
             process.BeginErrorReadLine();
-            // Поток stdin без BOM: протокол построчный, лишние байты в начале ломают разбор у некоторых движков.
+            // A stdin stream without a BOM: the protocol is line-based, and extra bytes at the start break parsing in some engines.
             engine._input = new StreamWriter(process.StandardInput.BaseStream, Utf8) { AutoFlush = true, NewLine = "\n" };
             return engine;
         }
 
-        /// <summary>Последние строки stderr: причина падения для пользователя и журнала.</summary>
+        /// <summary>The last stderr lines: the reason for a crash, for the user and the log.</summary>
         public string RecentStderr()
         {
             lock (_gate)
@@ -140,7 +140,7 @@ namespace NetIntelligentChat.Core.Rpc
             }
             catch (InvalidOperationException)
             {
-                // Процесс уже завершён.
+                // The process has already ended.
             }
             try
             {
@@ -155,7 +155,7 @@ namespace NetIntelligentChat.Core.Rpc
         {
             if (System.Environment.OSVersion.Platform == PlatformID.Win32NT)
             {
-                // OpenCode запускает вспомогательный процесс: убиваем всё дерево, иначе он останется висеть.
+                // OpenCode starts a helper process: kill the whole tree, otherwise it stays hanging.
                 try
                 {
                     var kill = Process.Start(new ProcessStartInfo
@@ -170,19 +170,19 @@ namespace NetIntelligentChat.Core.Rpc
                 }
                 catch (System.ComponentModel.Win32Exception)
                 {
-                    // Нет taskkill: падаем на обычное завершение.
+                    // No taskkill: fall back to a plain termination.
                 }
             }
             process.Kill();
         }
     }
 
-    /// <summary>Склейка аргументов командной строки по правилам Windows (CommandLineToArgvW).</summary>
+    /// <summary>Joins command line arguments by the Windows rules (CommandLineToArgvW).</summary>
     public static class ArgumentQuoting
     {
         public static string Join(IEnumerable<string> arguments) => string.Join(" ", arguments.Select(Quote));
 
-        /// <summary>Разбор строки аргументов, которую пользователь ввёл в настройках: пробелы разделяют, двойные кавычки группируют.</summary>
+        /// <summary>Splits an arguments string typed by the user in the settings: spaces separate, double quotes group.</summary>
         public static string[] Split(string commandLine)
         {
             var result = new List<string>();

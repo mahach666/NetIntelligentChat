@@ -12,7 +12,7 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
-    /// <summary>Ответ ассистента: текст с разметкой (выделяется и копируется) и сворачиваемые рассуждения модели.</summary>
+    /// <summary>The assistant's answer: text with markup (selectable and copyable) and the model's collapsible reasoning.</summary>
     internal sealed class AssistantMessage : StackPanel
     {
         private readonly RichTextBox _body;
@@ -26,15 +26,15 @@ namespace NetIntelligentChat.Wpf
         public AssistantMessage()
         {
             Margin = new Thickness(0, 8, 0, 10);
-            Background = Brushes.Transparent; // вся площадь сообщения ловит мышь: по наведению появляется «Копировать»
+            Background = Brushes.Transparent; // the whole area of the message catches the mouse: "Copy" appears on hover
             _body = new RichTextBox
             {
                 IsReadOnly = true,
                 FontSize = Ui.Message,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Visibility = Visibility.Collapsed, // пока текста нет (идут только рассуждения или инструменты), пустое поле не занимает места
-                IsDocumentEnabled = true,          // нужно, чтобы работали кнопки «Копировать» в блоках кода
+                Visibility = Visibility.Collapsed, // while there is no text (only reasoning or tools are going), the empty field takes no space
+                IsDocumentEnabled = true,          // needed so that the "Copy" buttons in code blocks work
             };
             AutomationProperties.SetAutomationId(_body, UiIds.AssistantMessage);
 
@@ -71,7 +71,7 @@ namespace NetIntelligentChat.Wpf
             Children.Add(_body);
             Children.Add(_copy);
 
-            // Действие над ответом нужно не всегда: показываем его при наведении мыши и при работе с клавиатуры, в покое оно не отвлекает.
+            // An action on an answer is not always needed: it is shown on mouse hover and when working with the keyboard, at rest it does not distract.
             MouseEnter += (s, e) => ShowActions(true);
             MouseLeave += (s, e) => ShowActions(IsKeyboardFocusWithin);
             IsKeyboardFocusWithinChanged += (s, e) => ShowActions(IsMouseOver || IsKeyboardFocusWithin);
@@ -79,7 +79,7 @@ namespace NetIntelligentChat.Wpf
 
         private void ShowActions(bool visible) => _copy.Opacity = visible ? 1 : 0;
 
-        /// <summary>Ответ закончен: появляется кнопка копирования всего ответа.</summary>
+        /// <summary>The answer is finished: the button that copies the whole answer appears.</summary>
         public void Complete()
         {
             if (_text.Length > 0)
@@ -106,7 +106,7 @@ namespace NetIntelligentChat.Wpf
             if (_renderScheduled)
                 return;
             _renderScheduled = true;
-            // Фоновый приоритет склеивает поток мелких фрагментов в одну перерисовку.
+            // Background priority merges a stream of small fragments into one redraw.
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 _renderScheduled = false;
@@ -118,8 +118,8 @@ namespace NetIntelligentChat.Wpf
     }
 
     /// <summary>
-    /// Строка вызова инструмента: значок состояния, имя и, пока не готово, статус. Без рамки и подложки: вызовы идут тихой строкой между
-    /// репликами и не спорят с ответом за внимание. Состояние читается и с экрана, и из дерева UI Automation (в имени строки есть статус).
+    /// A tool call row: a status icon, the name and, while not done, the status. No frame and no background: calls go as a quiet line between
+    /// the messages and do not compete with the answer for attention. The state can be read both from the screen and from the UI Automation tree (the row's name includes the status).
     /// </summary>
     internal sealed class ToolRow : Border
     {
@@ -153,7 +153,7 @@ namespace NetIntelligentChat.Wpf
             Update(title, status);
         }
 
-        /// <summary>Подпись без статуса: по ней строку находят автотесты и подсказка.</summary>
+        /// <summary>The caption without the status: auto-tests and the tooltip find the row by it.</summary>
         public string Label { get; private set; }
 
         public void Update(string title, string status)
@@ -161,7 +161,7 @@ namespace NetIntelligentChat.Wpf
             Label = string.IsNullOrWhiteSpace(title) ? Loc.T("tool") : title;
             _title.Text = Label;
             var statusText = ChatTexts.ToolStatus(status);
-            // Готовый вызов не подписывается: галочка уже всё сказала. Остальные состояния словом, чтобы их не нужно было угадывать по цвету.
+            // A finished call is not captioned: the check mark has said it all. The other states get a word so that they need not be guessed by color.
             _status.Text = status == "completed" ? "" : statusText;
             _status.Visibility = status == "completed" ? Visibility.Collapsed : Visibility.Visible;
             ToolTip = UiKit.Tip(Label);
@@ -200,7 +200,7 @@ namespace NetIntelligentChat.Wpf
         }
     }
 
-    /// <summary>Три мигающие точки: агент работает, но текста ответа ещё нет.</summary>
+    /// <summary>Three blinking dots: the agent is working but there is no answer text yet.</summary>
     internal sealed class ThinkingDots : StackPanel
     {
         public ThinkingDots()
@@ -226,7 +226,7 @@ namespace NetIntelligentChat.Wpf
         }
     }
 
-    /// <summary>Буфер обмена Windows бывает занят другой программой: тогда копирование тихо не выполняется, а не роняет окно.</summary>
+    /// <summary>The Windows clipboard can be busy with another program: then copying quietly does not happen instead of crashing the window.</summary>
     internal static class Clipboard2
     {
         public static bool TrySetText(string text)
@@ -245,7 +245,7 @@ namespace NetIntelligentChat.Wpf
 
     internal static class MessageFactory
     {
-        /// <summary>Реплика пользователя: пузырь справа. Текст в поле только для чтения, чтобы его можно было выделить и скопировать.</summary>
+        /// <summary>The user's message: a bubble on the right. The text is in a read-only field so that it can be selected and copied.</summary>
         public static UIElement User(string text)
         {
             var box = new TextBox
@@ -256,7 +256,7 @@ namespace NetIntelligentChat.Wpf
                 FontSize = Ui.Message,
             }.Styled("BareTextBox");
             AutomationProperties.SetAutomationId(box, UiIds.UserMessage);
-            // Реплика пользователя начинает новый ход: над ней больший отступ, чем между частями ответа.
+            // A user message starts a new turn: it has a larger margin above than between the parts of an answer.
             return new Border
             {
                 CornerRadius = new CornerRadius(Ui.RadiusPanel),
@@ -290,7 +290,7 @@ namespace NetIntelligentChat.Wpf
             }.Themed(Border.BackgroundProperty, "DangerSoft");
         }
 
-        /// <summary>Служебная строка: смена режима, прерванный ответ, остановка.</summary>
+        /// <summary>A service line: a mode change, an interrupted answer, a stop.</summary>
         public static UIElement Notice(string text) => new TextBlock
         {
             Text = text,

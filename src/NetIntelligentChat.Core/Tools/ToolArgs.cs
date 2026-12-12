@@ -3,7 +3,7 @@ using Newtonsoft.Json.Linq;
 
 namespace NetIntelligentChat.Core.Tools
 {
-    /// <summary>Исключение инструмента с текстом для модели: попадает в ответ как ошибка и не роняет беседу.</summary>
+    /// <summary>A tool exception with a text for the model: it goes into the result as an error and does not break the conversation.</summary>
     public sealed class ToolFailure : Exception
     {
         public ToolFailure(string message, bool declined = false) : base(message)
@@ -11,18 +11,18 @@ namespace NetIntelligentChat.Core.Tools
             Declined = declined;
         }
 
-        /// <summary>Причина отказа: пользователь не подтвердил действие. В окне чата это не ошибка.</summary>
+        /// <summary>The reason for a refusal: the user did not confirm the action. In the chat window this is not an error.</summary>
         public bool Declined { get; }
     }
 
-    /// <summary>Разбор аргументов инструмента.</summary>
+    /// <summary>Parsing of tool arguments.</summary>
     public static class ToolArgs
     {
         public static string Required(JObject args, string name)
         {
             var value = (string)args[name];
             if (string.IsNullOrWhiteSpace(value))
-                throw new ToolFailure("Не указан аргумент «" + name + "».");
+                throw new ToolFailure("Missing argument “" + name + "”.");
             return value;
         }
 
@@ -37,7 +37,7 @@ namespace NetIntelligentChat.Core.Tools
             if (token.Type == JTokenType.Integer || token.Type == JTokenType.Float)
                 value = (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, (double)token));
             else if (!int.TryParse((string)token, out value))
-                throw new ToolFailure("Аргумент «" + name + "» должен быть числом.");
+                throw new ToolFailure("Argument “" + name + "” must be a number.");
             return Math.Max(min, Math.Min(max, value));
         }
 

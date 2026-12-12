@@ -5,7 +5,7 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.History
 {
-    /// <summary>Группа чатов в списке слева: заголовок («Сегодня», «Вчера»…) и чаты от новых к старым.</summary>
+    /// <summary>A group of chats in the list on the left: a header ("Today", "Yesterday"…) and the chats from newest to oldest.</summary>
     public sealed class ChatGroup
     {
         public ChatGroup(string title, IReadOnlyList<ChatSummary> chats)
@@ -18,7 +18,7 @@ namespace NetIntelligentChat.Core.History
         public IReadOnlyList<ChatSummary> Chats { get; }
     }
 
-    /// <summary>Разбивка списка чатов по давности и поиск по названию. Не зависит от окон, поэтому проверяется тестами.</summary>
+    /// <summary>Splitting the chat list by age and searching by title. Independent of windows, so it is covered by tests.</summary>
     public static class ChatListGrouping
     {
         public static string Today => Loc.T("Today");
@@ -27,8 +27,8 @@ namespace NetIntelligentChat.Core.History
         public static string Earlier => Loc.T("Earlier");
 
         /// <summary>
-        /// Раскладывает чаты по группам. Давность считается по местному календарному дню, а не по часам:
-        /// чат, изменённый в 23:50, вечером ещё «сегодня», а в 00:10 уже «вчера». Пустые группы не возвращаются.
+        /// Lays the chats out in groups. Age is counted by the local calendar day, not by hours:
+        /// a chat changed at 23:50 is still "today" in the evening and already "yesterday" at 00:10. Empty groups are not returned.
         /// </summary>
         public static IReadOnlyList<ChatGroup> Group(IEnumerable<ChatSummary> chats, DateTime nowLocal)
         {
@@ -51,7 +51,7 @@ namespace NetIntelligentChat.Core.History
             return result;
         }
 
-        /// <summary>Чаты, в названии или модели которых есть запрос (без учёта регистра). Пустой запрос возвращает всё.</summary>
+        /// <summary>Chats whose title or model contains the query (case-insensitive). An empty query returns everything.</summary>
         public static IReadOnlyList<ChatSummary> Filter(IEnumerable<ChatSummary> chats, string query)
         {
             var all = (chats ?? Enumerable.Empty<ChatSummary>()).ToList();

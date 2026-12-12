@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace NetIntelligentChat.Core.Chat
 {
-    /// <summary>Вычищает значения секретов (ключи провайдеров, секрет канала) из всего, что пишется в журнал.</summary>
+    /// <summary>Scrubs secret values (provider keys, the channel secret) from everything that is written to the log.</summary>
     public sealed class SecretRedactor
     {
         public const string Mask = "***";

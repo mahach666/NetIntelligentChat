@@ -1,4 +1,5 @@
 using System;
+using NetIntelligentChat.Core.Localization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -13,9 +14,9 @@ using NetIntelligentChat.Core.Tools;
 namespace NetIntelligentChat.Core.Modules
 {
     /// <summary>
-    /// Инструменты одного источника (<see cref="IChatToolSource"/>) для агента. Чат ограждает чужой код: инструменты получают префикс
-    /// источника, запись идёт только через карточку с названием модуля, зависание обрывается по таймауту, любой сбой превращается
-    /// в ответ-ошибку и не роняет беседу, число и размер описаний ограничены.
+    /// The tools of one source (<see cref="IChatToolSource"/>) for the agent. The chat fences in foreign code: the tools get the source's
+    /// prefix, writing goes only through a card with the module's name, a hang is cut off by a timeout, any failure turns
+    /// into an error answer and does not break the conversation, the number and size of the descriptions are limited.
     /// </summary>
     public sealed class SourceTools : IMcpToolProvider, IToolDescriber
     {
@@ -44,12 +45,12 @@ namespace NetIntelligentChat.Core.Modules
 
         public event EventHandler ToolsChanged;
 
-        /// <summary>Идентификатор источника: префикс имён инструментов.</summary>
+        /// <summary>The source identifier: the prefix of the tool names.</summary>
         public string SourceId => _id;
 
         public string Title => _title;
 
-        /// <summary>Все инструменты, в том числе скрытые в режиме «только чтение».</summary>
+        /// <summary>All tools, including those hidden in read only mode.</summary>
         public IReadOnlyList<McpToolDefinition> AllTools => _tools.AllTools;
 
         public IReadOnlyList<McpToolDefinition> ListTools() => _tools.ListTools();
@@ -59,7 +60,7 @@ namespace NetIntelligentChat.Core.Modules
         public Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation) =>
             _tools.CallAsync(name, arguments, cancellation);
 
-        /// <summary>Просит источник объявить инструменты и собирает набор. Ошибка источника (исключение, неверное имя) выходит наружу: вызывающий покажет её пользователю.</summary>
+        /// <summary>Asks the source to declare its tools and builds the set. A source error (an exception, a wrong name) goes outward: the caller shows it to the user.</summary>
         public static SourceTools Create(IChatToolSource source, WriteModeSwitch mode, IConfirmationService confirmations,
             Action<string, object> log = null, TimeSpan? callTimeout = null)
         {
@@ -67,7 +68,7 @@ namespace NetIntelligentChat.Core.Modules
                 throw new ArgumentNullException(nameof(source));
             var id = source.Id;
             if (!ChatToolSourceRegistry.IsValidId(id))
-                throw new ArgumentException("Идентификатор источника «" + id + "» недопустим.", nameof(source));
+                throw new ArgumentException("The source identifier “" + id + "” is invalid.", nameof(source));
             var title = string.IsNullOrWhiteSpace(source.Title) ? id : source.Title.Trim();
 
             var set = new ToolSet(mode, confirmations, log);
@@ -99,7 +100,7 @@ namespace NetIntelligentChat.Core.Modules
                 Func<JObject, CancellationToken, Task<object>> run)
             {
                 if (confirm == null)
-                    throw new ArgumentException("Инструмент записи «" + name + "» объявлен без описания подтверждения (confirm): запись без карточки не допускается.", nameof(confirm));
+                    throw new ArgumentException("The write tool “" + name + "” is declared without a confirmation description (confirm): writing without a card is not allowed.", nameof(confirm));
                 var full = Reserve(name, run);
                 _set.Write(full, Clip(description), schema, args => _owner.Confirm(name, confirm, args),
                     (args, ct) => _owner.RunAsync(name, true, run, args, ct), args => _owner.Label(name));
@@ -111,11 +112,11 @@ namespace NetIntelligentChat.Core.Modules
                 if (run == null)
                     throw new ArgumentNullException(nameof(run));
                 if (name == null || !NamePattern.IsMatch(name))
-                    throw new ArgumentException("Имя инструмента «" + name + "» недопустимо: латиница, цифры, «_» и «-», до " + MaxNameLength + " знаков.", nameof(name));
+                    throw new ArgumentException("The tool name “" + name + "” is invalid: Latin letters, digits, \"_\" and \"-\", up to " + MaxNameLength + " characters.", nameof(name));
                 if (!_names.Add(name))
-                    throw new ArgumentException("Инструмент «" + name + "» объявлен дважды.", nameof(name));
+                    throw new ArgumentException("The tool “" + name + "” is declared twice.", nameof(name));
                 if (_names.Count > MaxTools)
-                    throw new InvalidOperationException("У источника больше " + MaxTools + " инструментов: сократите набор.");
+                    throw new InvalidOperationException("The source has more than " + MaxTools + " tools: reduce the set.");
                 return _owner._id + "_" + name;
             }
 
@@ -126,7 +127,7 @@ namespace NetIntelligentChat.Core.Modules
             }
         }
 
-        private string Label(string tool) => "Модуль «" + _title + "»: " + tool;
+        private string Label(string tool) => Loc.F("Module “{0}”: {1}", _title, tool);
 
         private ConfirmationRequest Confirm(string tool, Func<JObject, ConfirmationRequest> confirm, JObject args)
         {
@@ -142,14 +143,14 @@ namespace NetIntelligentChat.Core.Modules
             catch (Exception ex)
             {
                 _log?.Invoke("tool-source-exception", new { source = _id, tool, stage = "confirm", type = ex.GetType().Name });
-                throw new ToolFailure("Модуль «" + _title + "» не смог описать действие для подтверждения (" + ex.GetType().Name + "). Изменение не выполнено.");
+                throw new ToolFailure("Module “" + _title + "” could not describe the action for confirmation (" + ex.GetType().Name + "). The change was not made.");
             }
             if (request == null)
-                throw new ToolFailure("Модуль «" + _title + "» не описал действие для подтверждения. Изменение не выполнено.");
-            // В заголовке карточки всегда видно, чей это инструмент: пользователь подтверждает действие модуля, а не самого приложения.
+                throw new ToolFailure("Module “" + _title + "” did not describe the action for confirmation. The change was not made.");
+            // The card title always shows whose tool it is: the user confirms an action of a module, not of the application itself.
             return new ConfirmationRequest
             {
-                Title = "Модуль «" + _title + "»: " + (string.IsNullOrWhiteSpace(request.Title) ? tool : request.Title),
+                Title = Loc.F("Module “{0}”: {1}", _title, string.IsNullOrWhiteSpace(request.Title) ? tool : request.Title),
                 Lines = request.Lines ?? new string[0],
             };
         }
@@ -159,7 +160,7 @@ namespace NetIntelligentChat.Core.Modules
             using (var work = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
             using (var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
             {
-                // Task.Run: модуль, который блокирует поток синхронно, тоже не подвесит чат дольше таймаута.
+                // Task.Run: a module that blocks the thread synchronously will not hang the chat for longer than the timeout either.
                 var task = Task.Run(() => run(args, work.Token));
                 var finished = await Task.WhenAny(task, Task.Delay(_timeout, wait.Token)).ConfigureAwait(false);
                 if (finished != task)
@@ -168,8 +169,8 @@ namespace NetIntelligentChat.Core.Modules
                     work.Cancel();
                     var ignored = task.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                     _log?.Invoke("tool-source-timeout", new { source = _id, tool, seconds = (int)_timeout.TotalSeconds });
-                    throw new ToolFailure("Модуль «" + _title + "» не ответил за " + (int)_timeout.TotalSeconds + " с." +
-                                          (write ? " Результат изменения неизвестен: проверь данные, прежде чем повторять." : ""));
+                    throw new ToolFailure("Module “" + _title + "” did not answer within " + (int)_timeout.TotalSeconds + " s." +
+                                          (write ? " The result of the change is unknown: check the data before repeating." : ""));
                 }
 
                 wait.Cancel();
@@ -191,7 +192,7 @@ namespace NetIntelligentChat.Core.Modules
                     var message = (ex.Message ?? "").Replace("\r", " ").Replace("\n", " ");
                     if (message.Length > 300)
                         message = message.Substring(0, 300) + "…";
-                    throw new ToolFailure("Модуль «" + _title + "»: инструмент " + tool + " завершился сбоем (" + ex.GetType().Name + "): " + message);
+                    throw new ToolFailure("Module “" + _title + "”: tool " + tool + " failed (" + ex.GetType().Name + "): " + message);
                 }
             }
         }

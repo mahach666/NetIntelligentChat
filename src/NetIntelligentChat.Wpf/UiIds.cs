@@ -1,13 +1,13 @@
 namespace NetIntelligentChat.Wpf
 {
     /// <summary>
-    /// Идентификаторы UI Automation: по ним окно чата находят автотесты (например, <c>click id=PilotChatSend</c>).
-    /// Префикс задаёт приложение-хозяин (<see cref="NetIntelligentChat.Core.Host.ChatProfile.AutomationPrefix"/>): так у Pilot
-    /// идентификаторы остаются «PilotChat…», а у другого приложения свои. Менять имена значит ломать тесты, поэтому они в одном месте.
+    /// UI Automation identifiers: auto-tests find the chat window's elements by them (for example, <c>click id=PilotChatSend</c>).
+    /// The prefix is set by the host application (<see cref="NetIntelligentChat.Core.Host.ChatProfile.AutomationPrefix"/>): so in Pilot
+    /// the identifiers stay "PilotChat…", and another application has its own. Changing the names breaks tests, so they are in one place.
     /// </summary>
     public static class UiIds
     {
-        /// <summary>Префикс всех идентификаторов. Задаётся один раз при создании хозяина, до открытия окон.</summary>
+        /// <summary>The prefix of all identifiers. Set once when the host is created, before any window opens.</summary>
         public static string Prefix { get; set; } = "NetChat";
 
         public static string MenuOpen => Prefix + "Open";
@@ -50,10 +50,10 @@ namespace NetIntelligentChat.Wpf
         public static string SettingsProvider => Prefix + "SettingsProvider";
         public static string SettingsPreset => Prefix + "SettingsPreset";
 
-        /// <summary>Флажок группы инструментов приложения: «…SettingsToolGroup» + идентификатор группы.</summary>
+        /// <summary>The checkbox of an application tool group: "…SettingsToolGroup" + the group id.</summary>
         public static string SettingsToolGroup(string id) => Prefix + "SettingsToolGroup" + id;
 
-        /// <summary>Флажок подключённого модуля приложения (источника инструментов): «…SettingsToolSource» + идентификатор источника.</summary>
+        /// <summary>The checkbox of a plugged-in application module (a tool source): "…SettingsToolSource" + the source id.</summary>
         public static string SettingsToolSource(string id) => Prefix + "SettingsToolSource" + id;
         public static string SettingsFilesEnabled => Prefix + "SettingsFilesEnabled";
         public static string SettingsFolders => Prefix + "SettingsFolders";

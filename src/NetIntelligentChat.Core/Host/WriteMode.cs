@@ -6,36 +6,36 @@ namespace NetIntelligentChat.Core.Host
 {
     public enum WriteMode
     {
-        /// <summary>Агент только читает. Инструменты записи не показываются модели и отвечают отказом.</summary>
+        /// <summary>The agent only reads. Write tools are not shown to the model and answer with a refusal.</summary>
         ReadOnly,
 
-        /// <summary>Запись разрешена, но каждое изменение подтверждает пользователь карточкой в окне чата.</summary>
+        /// <summary>Writing is allowed, but the user confirms every change with a card in the chat window.</summary>
         ReadWrite,
     }
 
     /// <summary>
-    /// Уровень доступа агента к записи, как его видит пользователь: список «Режим» под полем ввода. Первые два — это <see cref="WriteMode"/>,
-    /// третий — запись без карточек, и он только по явному разрешению пользователя в настройках.
+    /// The agent's write access level as the user sees it: the Mode list under the input box. The first two are <see cref="WriteMode"/>,
+    /// the third is writing without cards, and only with the user's explicit permission in the settings.
     /// </summary>
     public enum AccessLevel
     {
-        /// <summary>Агент только читает.</summary>
+        /// <summary>The agent only reads.</summary>
         ReadOnly,
 
-        /// <summary>Агент предлагает изменения, каждое подтверждается карточкой.</summary>
+        /// <summary>The agent proposes changes, each confirmed with a card.</summary>
         Ask,
 
-        /// <summary>Агент меняет данные сразу, без карточек. Не сохраняется между запусками.</summary>
+        /// <summary>The agent changes data at once, without cards. Not saved between runs.</summary>
         Auto,
     }
 
-    /// <summary>Переключатель режима записи, общий для окна чата и всех инструментов приложения и модулей.</summary>
+    /// <summary>The write mode switch shared by the chat window and all tools of the application and its modules.</summary>
     public sealed class WriteModeSwitch
     {
-        /// <summary>Ответ инструмента записи в режиме «Только чтение»: модель получает его как ошибку и не повторяет попытку.</summary>
+        /// <summary>The answer of a write tool in Read only mode: the model receives it as an error and does not retry.</summary>
         public const string ReadOnlyRefusal =
-            "Запись выключена: чат работает в режиме «Только чтение». Не пытайся изменить данные. " +
-            "Если изменение нужно, попроси пользователя включить запись в списке «Режим» под полем ввода.";
+            "Writing is off: the chat works in Read only mode. Do not try to change data. " +
+            "If a change is needed, ask the user to turn writing on in the Mode list under the input box.";
 
         private readonly object _gate = new object();
         private int _mode;
@@ -48,14 +48,14 @@ namespace NetIntelligentChat.Core.Host
 
         public WriteMode Mode => (WriteMode)Volatile.Read(ref _mode);
 
-        /// <summary>Запись разрешена и карточки подтверждения не показываются (<see cref="AccessLevel.Auto"/>). Только вместе с <see cref="WriteMode.ReadWrite"/>.</summary>
+        /// <summary>Writing is allowed and confirmation cards are not shown (<see cref="AccessLevel.Auto"/>). Only together with <see cref="WriteMode.ReadWrite"/>.</summary>
         public bool AutoApprove => Mode == WriteMode.ReadWrite && Volatile.Read(ref _auto) == 1;
 
         public AccessLevel Level => Mode == WriteMode.ReadOnly ? AccessLevel.ReadOnly : AutoApprove ? AccessLevel.Auto : AccessLevel.Ask;
 
         public event EventHandler Changed;
 
-        /// <summary>Выбирает «Только чтение» или «С подтверждением»; запись без карточек этим вызовом выключается.</summary>
+        /// <summary>Selects Read only or Ask first; this call turns off writing without cards.</summary>
         public void Set(WriteMode mode) => Set(mode == WriteMode.ReadOnly ? AccessLevel.ReadOnly : AccessLevel.Ask);
 
         public void Set(AccessLevel level)
@@ -74,8 +74,8 @@ namespace NetIntelligentChat.Core.Host
         }
 
         /// <summary>
-        /// Подтверждение записи. В режиме без карточек разрешает сразу (и пишет об этом в журнал), иначе спрашивает пользователя.
-        /// Только для записи данных: сеть и вызовы расширений подтверждаются по своим настройкам и этим режимом не отменяются.
+        /// Write confirmation. In the mode without cards it allows at once (and logs it), otherwise it asks the user.
+        /// Only for writing data: the web and extension calls are confirmed according to their own settings and are not cancelled by this mode.
         /// </summary>
         public Task<ConfirmationDecision> ConfirmWriteAsync(IConfirmationService service, ConfirmationRequest request, TimeSpan timeout,
             CancellationToken cancellation, Action<string, object> log = null, string tool = null)

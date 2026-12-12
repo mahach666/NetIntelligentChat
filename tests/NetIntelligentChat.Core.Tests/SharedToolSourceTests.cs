@@ -15,17 +15,17 @@ using Xunit;
 namespace NetIntelligentChat.Core.Tests
 {
     /// <summary>
-    /// Связь модуля приложения с чатом без общей сборки: модуль публикует обработчик «строка JSON → строка JSON» в данных домена,
-    /// чат находит его при любом порядке загрузки. Состояние домена общее на весь процесс, поэтому каждый тест берёт свой
-    /// идентификатор и снимает публикацию в finally.
+    /// How an application module is tied to the chat without a shared assembly: the module publishes a "JSON string -> JSON string" handler in the domain data,
+    /// and the chat finds it in any load order. The domain state is shared by the whole process, so every test takes its own
+    /// identifier and removes the publication in finally.
     /// </summary>
     public class SharedToolSourceTests
     {
         private sealed class Module : IChatToolSource
         {
             public string Id { get; set; }
-            public string Title { get; set; } = "Коллизии";
-            public string Description { get; set; } = "Результаты проверки коллизий.";
+            public string Title { get; set; } = "Clashes";
+            public string Description { get; set; } = "Results of the clash check.";
             public Action<IChatToolBuilder> Describe { get; set; }
             public int DescribeCalls;
 
@@ -47,14 +47,14 @@ namespace NetIntelligentChat.Core.Tests
         {
             Id = id,
             Describe = tools => tools
-                .Read("list", "Список коллизий", NoArgs, (args, ct) => Task.FromResult<object>(new[] { "К-1", "К-2" }))
-                .Read("text", "Текст", NoArgs, (args, ct) => Task.FromResult<object>("просто текст"))
-                .Write("resolve", "Пометить решённой", ToolArgs.Schema(new JObject { ["id"] = ToolArgs.Str("Номер") }, "id"),
-                    args => new ConfirmationRequest { Title = "пометить решённой", Lines = new[] { (string)args["id"] } },
+                .Read("list", "List of clashes", NoArgs, (args, ct) => Task.FromResult<object>(new[] { "C-1", "C-2" }))
+                .Read("text", "Text", NoArgs, (args, ct) => Task.FromResult<object>("plain text"))
+                .Write("resolve", "Mark as resolved", ToolArgs.Schema(new JObject { ["id"] = ToolArgs.Str("Number") }, "id"),
+                    args => new ConfirmationRequest { Title = "mark as resolved", Lines = new[] { (string)args["id"] } },
                     (args, ct) =>
                     {
                         resolved?.Add((string)args["id"]);
-                        return Task.FromResult<object>(new { ok = true, ReadBy = "модуль" });
+                        return Task.FromResult<object>(new { ok = true, ReadBy = "module" });
                     }),
         };
 
@@ -69,8 +69,8 @@ namespace NetIntelligentChat.Core.Tests
                 var found = Found(id);
 
                 Assert.NotNull(found);
-                Assert.Equal("Коллизии", found.Title);
-                Assert.Equal("Результаты проверки коллизий.", found.Description);
+                Assert.Equal("Clashes", found.Title);
+                Assert.Equal("Results of the clash check.", found.Description);
             }
             finally
             {
@@ -109,18 +109,18 @@ namespace NetIntelligentChat.Core.Tests
                 Assert.Equal(new[] { id + "_list", id + "_text", id + "_resolve" }, tools.ListTools().Select(t => t.Name));
                 var list = await tools.CallAsync(id + "_list", new JObject(), CancellationToken.None);
                 var text = await tools.CallAsync(id + "_text", new JObject(), CancellationToken.None);
-                var write = await tools.CallAsync(id + "_resolve", new JObject { ["id"] = "К-2" }, CancellationToken.None);
+                var write = await tools.CallAsync(id + "_resolve", new JObject { ["id"] = "C-2" }, CancellationToken.None);
 
                 Assert.False(list.IsError);
-                Assert.Equal("[\"К-1\",\"К-2\"]", list.Text);
-                Assert.Equal("просто текст", text.Text);
+                Assert.Equal("[\"C-1\",\"C-2\"]", list.Text);
+                Assert.Equal("plain text", text.Text);
                 Assert.False(write.IsError);
-                // Тот же стиль JSON, что у инструментов приложения: camelCase.
-                Assert.Equal("{\"ok\":true,\"readBy\":\"модуль\"}", write.Text);
-                Assert.Equal(new[] { "К-2" }, resolved);
+                // The same JSON style as the application tools: camelCase.
+                Assert.Equal("{\"ok\":true,\"readBy\":\"module\"}", write.Text);
+                Assert.Equal(new[] { "C-2" }, resolved);
                 var card = Assert.Single(confirmations.Requests);
-                Assert.Equal("Модуль «Коллизии»: пометить решённой", card.Title);
-                Assert.Equal(new[] { "К-2" }, card.Lines);
+                Assert.Equal("Module “Clashes”: mark as resolved", card.Title);
+                Assert.Equal(new[] { "C-2" }, card.Lines);
             }
             finally
             {
@@ -139,7 +139,7 @@ namespace NetIntelligentChat.Core.Tests
                 ChatToolSources.Register(Clashes(id, resolved));
                 var tools = SourceTools.Create(Found(id), new WriteModeSwitch(WriteMode.ReadWrite), confirmations);
 
-                var result = await tools.CallAsync(id + "_resolve", new JObject { ["id"] = "К-1" }, CancellationToken.None);
+                var result = await tools.CallAsync(id + "_resolve", new JObject { ["id"] = "C-1" }, CancellationToken.None);
 
                 Assert.True(result.IsDeclined);
                 Assert.Empty(resolved);
@@ -160,7 +160,7 @@ namespace NetIntelligentChat.Core.Tests
                 ChatToolSources.Register(Clashes(id, resolved));
                 var tools = SourceTools.Create(Found(id), new WriteModeSwitch(WriteMode.ReadOnly), new FakeConfirmations());
 
-                var result = await tools.CallAsync(id + "_resolve", new JObject { ["id"] = "К-1" }, CancellationToken.None);
+                var result = await tools.CallAsync(id + "_resolve", new JObject { ["id"] = "C-1" }, CancellationToken.None);
 
                 Assert.DoesNotContain(tools.ListTools(), t => t.Name == id + "_resolve");
                 Assert.True(result.IsError);
@@ -182,8 +182,8 @@ namespace NetIntelligentChat.Core.Tests
                 {
                     Id = id,
                     Describe = tools => tools
-                        .Read("polite", "x", NoArgs, (args, ct) => throw new ToolFailure("Нет такого номера"))
-                        .Read("crash", "x", NoArgs, (args, ct) => throw new InvalidOperationException(new string('я', 800))),
+                        .Read("polite", "x", NoArgs, (args, ct) => throw new ToolFailure("No such number"))
+                        .Read("crash", "x", NoArgs, (args, ct) => throw new InvalidOperationException(new string('Q', 800))),
                 });
                 var tools = SourceTools.Create(Found(id), new WriteModeSwitch(), new FakeConfirmations());
 
@@ -191,7 +191,7 @@ namespace NetIntelligentChat.Core.Tests
                 var crash = await tools.CallAsync(id + "_crash", new JObject(), CancellationToken.None);
 
                 Assert.True(polite.IsError);
-                Assert.Contains("Нет такого номера", polite.Text);
+                Assert.Contains("No such number", polite.Text);
                 Assert.True(crash.IsError);
                 Assert.Contains("InvalidOperationException", crash.Text);
                 Assert.True(crash.Text.Length < 600);
@@ -225,11 +225,11 @@ namespace NetIntelligentChat.Core.Tests
                 using (var stop = new CancellationTokenSource())
                 {
                     var call = tools.CallAsync(id + "_wait", new JObject(), stop.Token);
-                    Assert.True(await Task.WhenAny(started.Task, Task.Delay(20000)) == started.Task, "модуль не запустился");
+                    Assert.True(await Task.WhenAny(started.Task, Task.Delay(20000)) == started.Task, "the module did not start");
                     stop.Cancel();
 
                     await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
-                    Assert.True(await Task.WhenAny(seen.Task, Task.Delay(20000)) == seen.Task, "модуль не получил отмену");
+                    Assert.True(await Task.WhenAny(seen.Task, Task.Delay(20000)) == seen.Task, "the module did not receive the cancellation");
                 }
             }
             finally
@@ -244,11 +244,11 @@ namespace NetIntelligentChat.Core.Tests
             var id = NewId();
             try
             {
-                ChatToolSources.Register(new Module { Id = id, Title = "Первая версия" });
-                Assert.Equal("Первая версия", Found(id).Title);
+                ChatToolSources.Register(new Module { Id = id, Title = "First version" });
+                Assert.Equal("First version", Found(id).Title);
 
-                ChatToolSources.Register(new Module { Id = id, Title = "Вторая версия" });
-                Assert.Equal("Вторая версия", Found(id).Title);
+                ChatToolSources.Register(new Module { Id = id, Title = "Second version" });
+                Assert.Equal("Second version", Found(id).Title);
 
                 Assert.True(ChatToolSources.Unregister(id));
                 Assert.False(ChatToolSources.Unregister(id));
@@ -290,7 +290,7 @@ namespace NetIntelligentChat.Core.Tests
             }
         }
 
-        // ---- чужой модуль: только строки, ни одного типа чата ----
+        // ---- a foreign module: only strings, not a single chat type ----
 
         private static ConcurrentDictionary<string, Func<string, CancellationToken, Task<string>>> Table()
         {
@@ -318,11 +318,11 @@ namespace NetIntelligentChat.Core.Tests
                 switch ((string)message["op"])
                 {
                     case "describe":
-                        return Task.FromResult("{\"protocol\":1,\"id\":\"" + id + "\",\"title\":\"Чужой модуль\",\"description\":\"Пишет без общей сборки.\"}");
+                        return Task.FromResult("{\"protocol\":1,\"id\":\"" + id + "\",\"title\":\"Foreign module\",\"description\":\"Writes without a shared assembly.\"}");
                     case "tools":
-                        return Task.FromResult("{\"tools\":[{\"name\":\"echo\",\"description\":\"Эхо\",\"schema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}},\"write\":false}]}");
+                        return Task.FromResult("{\"tools\":[{\"name\":\"echo\",\"description\":\"Echo\",\"schema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}},\"write\":false}]}");
                     case "call":
-                        return Task.FromResult("{\"text\":\"эхо: " + (string)message["arguments"]["text"] + "\"}");
+                        return Task.FromResult("{\"text\":\"echo: " + (string)message["arguments"]["text"] + "\"}");
                     default:
                         return Task.FromResult("{\"exception\":\"BadRequest\",\"message\":\"?\"}");
                 }
@@ -331,10 +331,10 @@ namespace NetIntelligentChat.Core.Tests
             {
                 var found = Found(id);
                 var tools = SourceTools.Create(found, new WriteModeSwitch(), new FakeConfirmations());
-                var result = await tools.CallAsync(id + "_echo", new JObject { ["text"] = "раз" }, CancellationToken.None);
+                var result = await tools.CallAsync(id + "_echo", new JObject { ["text"] = "once" }, CancellationToken.None);
 
-                Assert.Equal("Чужой модуль", found.Title);
-                Assert.Equal("эхо: раз", result.Text);
+                Assert.Equal("Foreign module", found.Title);
+                Assert.Equal("echo: once", result.Text);
                 Assert.Equal("call", (string)JObject.Parse(calls.Last())["op"]);
             }
             finally
@@ -351,7 +351,7 @@ namespace NetIntelligentChat.Core.Tests
             Table()[id] = (request, ct) =>
             {
                 Interlocked.Increment(ref asked);
-                return Task.FromResult("это не JSON");
+                return Task.FromResult("this is not JSON");
             };
             var pause = SharedToolSources.RetryAfterFailure;
             try
@@ -397,7 +397,7 @@ namespace NetIntelligentChat.Core.Tests
         {
             var bad = NewId();
             var good = NewId();
-            Table()[bad] = (request, ct) => throw new InvalidOperationException("упал");
+            Table()[bad] = (request, ct) => throw new InvalidOperationException("failed");
             try
             {
                 ChatToolSources.Register(Clashes(good));
@@ -426,8 +426,8 @@ namespace NetIntelligentChat.Core.Tests
                 var raw = await handler(new JObject { ["op"] = "call", ["tool"] = "text", ["arguments"] = new JObject() }.ToString(), CancellationToken.None);
                 var unknown = await handler(new JObject { ["op"] = "call", ["tool"] = "nope", ["arguments"] = new JObject() }.ToString(), CancellationToken.None);
 
-                Assert.Equal("просто текст", (string)JObject.Parse(raw)["text"]);
-                Assert.Contains("нет", (string)JObject.Parse(unknown)["failure"]);
+                Assert.Equal("plain text", (string)JObject.Parse(raw)["text"]);
+                Assert.Contains("nope", (string)JObject.Parse(unknown)["failure"]);
             }
             finally
             {

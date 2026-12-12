@@ -22,8 +22,8 @@ namespace NetIntelligentChat.Wpf
     }
 
     /// <summary>
-    /// Карточка с вопросом пользователю внутри окна чата: заголовок, строки и кнопки. После выбора сворачивается в одну строку.
-    /// Используется для подтверждения записи в Pilot и для вопросов внешних движков.
+    /// A card with a question to the user inside the chat window: a title, lines and buttons. After the choice it collapses into one line.
+    /// Used for confirming writes in the host and for questions from external engines.
     /// </summary>
     internal sealed class DecisionCard : Border
     {
@@ -32,9 +32,9 @@ namespace NetIntelligentChat.Wpf
         private readonly int _approveIndex;
         private readonly string _subject;
 
-        /// <param name="accentKey">Ключ цвета палитры для значка и подложки заголовка (Warn для записи, Accent для вопросов движка).</param>
-        /// <param name="approveIndex">Кнопка, которая означает «да»: после выбора в свёрнутой строке рядом с ней галочка. -1: без оценки.</param>
-        /// <param name="subject">Что решалось, коротко («добавить заметку»): после ответа свёрнутая строка читается как «Подтверждено · добавить заметку». Без него в строке заголовок карточки и название нажатой кнопки.</param>
+        /// <param name="accentKey">The palette color key for the icon and the title background (Warn for writes, Accent for engine questions).</param>
+        /// <param name="approveIndex">The button that means "yes": after the choice a check mark is shown next to it in the collapsed line. -1: no judgement.</param>
+        /// <param name="subject">What was decided, briefly ("add a note"): after the answer the collapsed line reads like "Confirmed · add a note". Without it the line has the card title and the name of the pressed button.</param>
         public DecisionCard(string title, IEnumerable<string> lines, IReadOnlyList<CardButton> buttons, string accentKey, int approveIndex = -1, string subject = null)
         {
             _title = title;
@@ -47,7 +47,7 @@ namespace NetIntelligentChat.Wpf
             this.Themed(BackgroundProperty, "Raised").Themed(BorderBrushProperty, "BorderStrong");
             AccentKey = accentKey;
 
-            // Заголовок на подложке цвета вопроса: запись (Warn) и вопрос движка (Accent) различаются сразу. Цветной полоски слева нет.
+            // The title is on a background of the question's color: a write (Warn) and an engine question (Accent) differ at once. There is no colored stripe on the left.
             var header = new StackPanel { Orientation = Orientation.Horizontal };
             var icon = Icons.Create("lock", 15, accentKey);
             icon.Margin = new Thickness(0, 1, 9, 0);
@@ -84,8 +84,8 @@ namespace NetIntelligentChat.Wpf
         }
 
         /// <summary>
-        /// Строка вида «Тип: Папка проектов» раскладывается на подпись и значение в два столбца (так сверять запись с намерением быстрее),
-        /// остальные строки идут обычным текстом. Подпись узнаём по короткому началу до «: », JSON и длинные фразы не трогаем.
+        /// A line like "Type: Projects folder" is split into a label and a value in two columns (so checking a write against the intent is faster),
+        /// the other lines go as plain text. The label is recognized by a short beginning before ": "; JSON and long phrases are left alone.
         /// </summary>
         private static void AddDetail(Grid grid, string line)
         {
@@ -114,7 +114,7 @@ namespace NetIntelligentChat.Wpf
 
         public string AccentKey { get; }
 
-        /// <summary>Индекс нажатой кнопки или -1, если вопрос закрыт без ответа (время вышло, чат закрыт).</summary>
+        /// <summary>The index of the pressed button, or -1 if the question was closed without an answer (the time ran out, the chat was closed).</summary>
         public Task<int> Result => _result.Task;
 
         public void Resolve(int index, string summary)
@@ -148,7 +148,7 @@ namespace NetIntelligentChat.Wpf
             }
             else
             {
-                // Решение заметнее предмета решения: «Подтверждено» вес и цвет текста, дальше «· добавить заметку» тише.
+                // The decision is more prominent than its subject: "Confirmed" gets the weight and the color of the text, the following "· add a note" is quieter.
                 var verdictRun = new System.Windows.Documents.Run(text) { FontWeight = FontWeights.SemiBold };
                 verdictRun.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Text");
                 line.Inlines.Add(verdictRun);

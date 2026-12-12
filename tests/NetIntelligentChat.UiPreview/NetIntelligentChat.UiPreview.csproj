@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Рисует окно чата в картинки без приложения-хозяина: светлая и тёмная тема, пустой экран, беседа, окно выбора модели, настройки.
-    Берёт пробное приложение (src\NetIntelligentChat.Demo). Запускается на Windows в CI: сбой при разборе стилей или построении
-    окна даёт ненулевой код возврата, а снимки лежат в артефактах и в журнале шага (по ним оформление проверяют глазами).
+    Renders the chat window to images without a host application: light and dark theme, empty screen, conversation, model picker, settings.
+    Uses the demo application (src\NetIntelligentChat.Demo). Runs on Windows in CI: a failure while parsing styles or building the
+    window gives a non-zero exit code, and the snapshots are in the artifacts and in the step log (the look is checked by eye).
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

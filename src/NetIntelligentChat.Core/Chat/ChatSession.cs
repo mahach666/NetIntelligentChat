@@ -8,38 +8,38 @@ namespace NetIntelligentChat.Core.Chat
 {
     public enum ChatState
     {
-        /// <summary>Агент не запущен. Запустится при первом сообщении.</summary>
+        /// <summary>The agent is not started. It starts on the first message.</summary>
         Idle,
         Starting,
         Ready,
-        /// <summary>Агент отвечает.</summary>
+        /// <summary>The agent is answering.</summary>
         Busy,
-        /// <summary>Агент не запустился или соединение потеряно. Следующее сообщение попробует снова.</summary>
+        /// <summary>The agent did not start or the connection was lost. The next message tries again.</summary>
         Failed,
         Stopped,
     }
 
-    /// <summary>Что чат показывает пользователю. Методы вызываются из фоновых потоков, интерфейс сам переходит в свой поток.</summary>
+    /// <summary>What the chat shows to the user. Methods are called from background threads; the interface switches to its own thread itself.</summary>
     public interface IChatSink
     {
         void StateChanged(ChatState state, string detail);
         void AssistantText(string chunk);
         void AssistantThought(string chunk);
 
-        /// <summary>Вызов инструмента агентом: начало и обновления статуса (pending, in_progress, completed, failed) с одним id.</summary>
+        /// <summary>A tool call by the agent: the start and status updates (pending, in_progress, completed, failed) with the same id.</summary>
         void ToolActivity(string id, string title, string status);
 
         void TurnFinished(string stopReason);
         void Error(string message);
         void Notice(string message);
 
-        /// <summary>Внешний движок просит разрешение. Вернуть optionId выбранного варианта или null (отмена).</summary>
+        /// <summary>An external engine asks for permission. Return the optionId of the chosen option, or null (cancel).</summary>
         Task<string> AskPermissionAsync(AcpPermissionRequest request, CancellationToken cancellation);
     }
 
     /// <summary>
-    /// Одна беседа с агентом: следит за состоянием, пускает сообщения по одному, сообщает об ошибках.
-    /// Сам агент (встроенный или внешний движок) скрыт за <see cref="IAgentConnection"/>.
+    /// One conversation with an agent: tracks the state, lets messages through one at a time, reports errors.
+    /// The agent itself (built-in or an external engine) is hidden behind <see cref="IAgentConnection"/>.
     /// </summary>
     public sealed class ChatSession : IDisposable
     {
@@ -74,7 +74,7 @@ namespace NetIntelligentChat.Core.Chat
 
         public string AgentName => _agent.DisplayName;
 
-        /// <summary>Отправляет сообщение агенту и ждёт конца хода. Ошибки показываются в окне чата и наружу не бросаются.</summary>
+        /// <summary>Sends a message to the agent and waits for the end of the turn. Errors are shown in the chat window and are not thrown outward.</summary>
         public async Task SendAsync(string text)
         {
             if (string.IsNullOrWhiteSpace(text))
@@ -138,7 +138,7 @@ namespace NetIntelligentChat.Core.Chat
             }
         }
 
-        /// <summary>Останавливает текущий ответ. Агент завершит ход сам; если не успеет за 10 секунд, ожидание отменяется принудительно.</summary>
+        /// <summary>Stops the current answer. The agent ends the turn itself; if it does not manage within 10 seconds, the wait is cancelled forcibly.</summary>
         public void CancelTurn()
         {
             CancellationTokenSource turn;
@@ -162,7 +162,7 @@ namespace NetIntelligentChat.Core.Chat
                 }
                 catch (ObjectDisposedException)
                 {
-                    // Ход уже закончился.
+                    // The turn has already ended.
                 }
             });
         }

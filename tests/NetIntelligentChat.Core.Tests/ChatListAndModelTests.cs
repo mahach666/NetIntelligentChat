@@ -18,25 +18,25 @@ namespace NetIntelligentChat.Core.Tests
             var now = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Local);
             var groups = ChatListGrouping.Group(new[]
             {
-                Chat("старый", now.AddDays(-20)),
-                Chat("вчера вечером", now.AddDays(-1).Date.AddHours(23).AddMinutes(50)),
-                Chat("утро", now.Date.AddHours(8)),
-                Chat("полночь", now.Date.AddMinutes(1)),
-                Chat("четыре дня назад", now.AddDays(-4)),
+                Chat("old", now.AddDays(-20)),
+                Chat("yesterday evening", now.AddDays(-1).Date.AddHours(23).AddMinutes(50)),
+                Chat("morning", now.Date.AddHours(8)),
+                Chat("midnight", now.Date.AddMinutes(1)),
+                Chat("four days ago", now.AddDays(-4)),
             }, now);
 
             Assert.Equal(new[] { ChatListGrouping.Today, ChatListGrouping.Yesterday, ChatListGrouping.ThisWeek, ChatListGrouping.Earlier }, groups.Select(g => g.Title));
-            Assert.Equal(new[] { "утро", "полночь" }, groups[0].Chats.Select(c => c.Title));
-            Assert.Equal("вчера вечером", groups[1].Chats.Single().Title);
-            Assert.Equal("четыре дня назад", groups[2].Chats.Single().Title);
-            Assert.Equal("старый", groups[3].Chats.Single().Title);
+            Assert.Equal(new[] { "morning", "midnight" }, groups[0].Chats.Select(c => c.Title));
+            Assert.Equal("yesterday evening", groups[1].Chats.Single().Title);
+            Assert.Equal("four days ago", groups[2].Chats.Single().Title);
+            Assert.Equal("old", groups[3].Chats.Single().Title);
         }
 
         [Fact]
         public void Empty_groups_are_skipped_and_an_empty_list_gives_no_groups()
         {
             var now = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Local);
-            var groups = ChatListGrouping.Group(new[] { Chat("только ранее", now.AddDays(-40)) }, now);
+            var groups = ChatListGrouping.Group(new[] { Chat("only earlier", now.AddDays(-40)) }, now);
 
             Assert.Equal(ChatListGrouping.Earlier, groups.Single().Title);
             Assert.Empty(ChatListGrouping.Group(new ChatSummary[0], now));
@@ -46,19 +46,19 @@ namespace NetIntelligentChat.Core.Tests
         public void Filter_matches_title_or_model_ignoring_case()
         {
             var now = DateTime.Now;
-            var chats = new[] { Chat("Найди проекты", now, "gpt-x"), Chat("Кто я", now, "Claude-Opus"), Chat("Другое", now) };
+            var chats = new[] { Chat("Find projects", now, "gpt-x"), Chat("Who am I", now, "Claude-Opus"), Chat("Other", now) };
 
             Assert.Equal(3, ChatListGrouping.Filter(chats, "  ").Count);
-            Assert.Equal("Найди проекты", ChatListGrouping.Filter(chats, "ПРОЕКТЫ").Single().Title);
-            Assert.Equal("Кто я", ChatListGrouping.Filter(chats, "opus").Single().Title);
-            Assert.Empty(ChatListGrouping.Filter(chats, "нет такого"));
+            Assert.Equal("Find projects", ChatListGrouping.Filter(chats, "PROJECTS").Single().Title);
+            Assert.Equal("Who am I", ChatListGrouping.Filter(chats, "opus").Single().Title);
+            Assert.Empty(ChatListGrouping.Filter(chats, "no such thing"));
         }
 
         private static ChatSettings TwoProviders()
         {
             var settings = new ChatSettings();
-            settings.Providers.Add(new BuiltInAgentSettings { Id = "a", Name = "Первый", LastModel = "m-1", Models = new List<string> { "m-1", "m-2" } });
-            settings.Providers.Add(new BuiltInAgentSettings { Id = "b", Name = "Второй" });
+            settings.Providers.Add(new BuiltInAgentSettings { Id = "a", Name = "First", LastModel = "m-1", Models = new List<string> { "m-1", "m-2" } });
+            settings.Providers.Add(new BuiltInAgentSettings { Id = "b", Name = "Second" });
             settings.ActiveProviderId = "b";
             settings.ModelId = "custom-model";
             return settings;
@@ -89,9 +89,9 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Equal("a", byModel.Single().ProviderId);
             Assert.Equal("m-2", byModel.Single().Models.Single().Model);
 
-            var byProvider = ModelCatalog.Build(settings, "первый");
+            var byProvider = ModelCatalog.Build(settings, "first");
             Assert.Equal(2, byProvider.Single().Models.Count);
-            Assert.Empty(ModelCatalog.Build(settings, "ничего"));
+            Assert.Empty(ModelCatalog.Build(settings, "nothing"));
         }
 
         [Fact]
@@ -111,7 +111,7 @@ namespace NetIntelligentChat.Core.Tests
         [InlineData("dark", "dark")]
         [InlineData(" LIGHT ", "light")]
         [InlineData("auto", "auto")]
-        [InlineData("розовая", "auto")]
+        [InlineData("pink", "auto")]
         [InlineData(null, "auto")]
         public void Theme_mode_is_normalised(string value, string expected) => Assert.Equal(expected, ThemeModes.Normalize(value));
 
