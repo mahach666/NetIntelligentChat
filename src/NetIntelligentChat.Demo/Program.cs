@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using NetIntelligentChat.Core.Extensibility;
 using NetIntelligentChat.Wpf.Hosting;
 
 namespace NetIntelligentChat.Demo
@@ -39,6 +40,8 @@ namespace NetIntelligentChat.Demo
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             var window = new Window { Width = 1100, Height = 760, MinWidth = 640, MinHeight = 480, WindowStartupLocation = WindowStartupLocation.CenterScreen };
             app.MainWindow = window;
+            // Подключаемый модуль приложения: одна строка при запуске. Пользователь включает его в настройках чата.
+            ChatToolSources.Register(new DemoToolSource());
             var host = DemoChat.Create(app.Dispatcher, new WindowSurface(window));
             host.OpenChat();
             app.Run();

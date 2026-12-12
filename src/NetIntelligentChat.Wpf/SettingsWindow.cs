@@ -315,6 +315,24 @@ namespace NetIntelligentChat.Wpf
                 }
             }
 
+            var sources = _host.ToolSources;
+            if (sources.Count > 0)
+            {
+                page.Children.Add(Heading("Подключённые модули", first: firstSection));
+                firstSection = false;
+                foreach (var source in sources)
+                {
+                    var key = ChatSettings.ToolSourceKey(source.Id);
+                    var box = new CheckBox { Content = source.Title, Margin = new Thickness(0, 4, 0, 0), IsChecked = _settings.IsToolSourceEnabled(source.Id) };
+                    AutomationProperties.SetAutomationId(box, UiIds.SettingsToolSource(source.Id));
+                    _toolGroups[key] = box;
+                    page.Children.Add(box);
+                    page.Children.Add(Hint((string.IsNullOrWhiteSpace(source.Description) ? "" : source.Description.Trim() + " ") +
+                                           "Модуль работает внутри приложения с теми же правами, что и приложение; что он читает, уходит модели выбранного провайдера. " +
+                                           "Включайте только модули, которым доверяете. Запись, если модуль её умеет, идёт через карточку."));
+                }
+            }
+
             if (_host.HasModule(ModuleIds.Files))
             {
             page.Children.Add(Heading("Файлы", first: firstSection));
@@ -443,7 +461,7 @@ namespace NetIntelligentChat.Wpf
 
         private string SelectedEngine => (string)_engine.SelectedValue ?? EngineIds.BuiltIn;
 
-        private bool HasAccess => _host.HasModule(ModuleIds.Files) || _host.HasModule(ModuleIds.Web) || _host.Profile.ToolGroups.Count > 0;
+        private bool HasAccess => _host.HasModule(ModuleIds.Files) || _host.HasModule(ModuleIds.Web) || _host.Profile.ToolGroups.Count > 0 || _host.ToolSources.Count > 0;
         private bool HasExtensions => _host.HasModule(ModuleIds.McpExtensions) || _host.HasModule(ModuleIds.UserContent);
 
         // ---- точки подключения модуля внешних движков ----

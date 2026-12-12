@@ -25,6 +25,7 @@ namespace NetIntelligentChat.Core.Host
         public const string UserContent = "content";
         public const string ExternalEngines = "engines";
         public const string DataSets = "datasets";
+        public const string ToolSources = "toolsources";
     }
 
     /// <summary>Модуль, который добавляет инструменты встроенному агенту. Вызывается при создании беседы по снимку настроек.</summary>
