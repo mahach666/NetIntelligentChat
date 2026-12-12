@@ -17,7 +17,12 @@ namespace SourcesConsumer
                 ToolServerName = "smoke",
                 SystemPrompt = "You are a test.",
             };
-            return new ChatHostBuilder(profile, ui).StandardModules().Build();
+            var builder = new ChatHostBuilder(profile, ui).StandardModules();
+#if NIC_ENGINES
+            // The engines module is part of the build unless NicWithExternalEngines is false.
+            builder.Module(new NetIntelligentChat.Wpf.Modules.ExternalEnginesModule());
+#endif
+            return builder.Build();
         }
 
         public static int Languages => LanguageCodes.Languages.Count;

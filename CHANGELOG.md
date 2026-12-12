@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
+### Added
+- `NetIntelligentChat.Sources` carries the bridge for external engines (`nic-bridge.exe` and its files). A host that keeps the engines module gets it in `bridge\` next to its assembly; `<NicCopyBridge>false</NicCopyBridge>` switches the copy off. Before, the bridge was only a release asset.
+
+### Changed
+- The tests of the chat session against a real ACP process (the fake engine) live in this repository; the hosts no longer need the fake engine from the sources.
+
 ## [0.1.0] - 2026-12-12
 
 First release.
@@ -19,5 +27,6 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mahach666/NetIntelligentChat/releases/tag/v0.1.0

@@ -36,7 +36,7 @@ Options go into your project file and are read after the package props:
 </PropertyGroup>
 ```
 
-Everything is compiled into your assembly, so no chat DLL is deployed next to it.
+Everything is compiled into your assembly, so no chat DLL is deployed next to it. The one thing that is not compiled in is the bridge for external engines (`nic-bridge.exe`, a separate process): the package copies it to `bridge\` next to your assembly when the engines module is part of the build. Deploy that folder with your module, or set `<NicCopyBridge>false</NicCopyBridge>` if you ship the bridge your own way (from the [release](https://github.com/mahach666/NetIntelligentChat/releases/latest) zip, for example).
 
 ### C. A git submodule
 
