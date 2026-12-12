@@ -254,6 +254,9 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Null(result.FileName);
             Assert.Contains("npm install -g @google/gemini-cli", result.Message);
             Assert.Contains("allow package runners", result.Message);
+            Assert.Contains("gemini-cli. Or allow", result.Message); // the hint is a phrase: it is closed before the next sentence
+            Assert.DoesNotContain("npm install", result.Summary); // the settings page shows the hint in its guide
+            Assert.Contains("allow package runners", result.Summary);
         }
 
         [Fact]

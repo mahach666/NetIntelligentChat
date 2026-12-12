@@ -31,8 +31,11 @@ namespace NetIntelligentChat.Core.Acp
         /// <summary>Arguments before the user's extra arguments: the package for npx and the ACP switch.</summary>
         public string[] Arguments { get; set; } = new string[0];
 
-        /// <summary>One line for the settings window: where the program was found, or what is missing and how to fix it.</summary>
+        /// <summary>Where the program was found, or what is missing and how to fix it, with the install hint (for a conversation that cannot start).</summary>
         public string Message { get; set; }
+
+        /// <summary>The same without the install hint, for a settings page that shows the hint in its own guide.</summary>
+        public string Summary { get; set; }
     }
 
     /// <summary>Finds a catalog CLI and builds its command line. Pure file-system lookups, no process is started.</summary>
@@ -59,6 +62,7 @@ namespace NetIntelligentChat.Core.Acp
                     FileName = found,
                     Arguments = engine.Arguments ?? new string[0],
                     Message = Loc.F("Found: {0}", found),
+                    Summary = Loc.F("Found: {0}", found),
                 };
             }
 
@@ -68,26 +72,29 @@ namespace NetIntelligentChat.Core.Acp
                 {
                     Availability = CliAvailability.Missing,
                     Message = Loc.F("{0}: file not found at the path from the settings: {1}", engine.Name, explicitPath),
+                    Summary = Loc.F("{0}: file not found at the path from the settings: {1}", engine.Name, explicitPath),
                 };
             }
 
-            var install = string.IsNullOrWhiteSpace(engine.InstallHint) ? "" : " " + Loc.T(engine.InstallHint);
+            var install = string.IsNullOrWhiteSpace(engine.InstallHint) ? "" : " " + EndSentence(Loc.T(engine.InstallHint));
             if (string.IsNullOrWhiteSpace(engine.NpxPackage))
             {
                 return new CliResolution
                 {
                     Availability = CliAvailability.Missing,
                     Message = Loc.F("{0} was not found in PATH or the usual install folders.", engine.Name) + install,
+                    Summary = Loc.F("{0} was not found in PATH or the usual install folders.", engine.Name),
                 };
             }
 
             if (!settings.AllowPackageRunners)
             {
+                var allowRunners = Loc.T("Or allow package runners in the settings: the chat then starts it with npx and downloads it from the npm registry.");
                 return new CliResolution
                 {
                     Availability = CliAvailability.Missing,
-                    Message = Loc.F("{0} was not found in PATH or the usual install folders.", engine.Name) + install + " "
-                        + Loc.T("Or allow package runners in the settings: the chat then starts it with npx and downloads it from the npm registry."),
+                    Message = Loc.F("{0} was not found in PATH or the usual install folders.", engine.Name) + install + " " + allowRunners,
+                    Summary = Loc.F("{0} was not found in PATH or the usual install folders.", engine.Name) + " " + allowRunners,
                 };
             }
 
@@ -98,6 +105,7 @@ namespace NetIntelligentChat.Core.Acp
                 {
                     Availability = CliAvailability.Missing,
                     Message = Loc.F("{0} was not found, and npx (Node.js) is not installed, so it cannot be downloaded.", engine.Name) + install,
+                    Summary = Loc.F("{0} was not found, and npx (Node.js) is not installed, so it cannot be downloaded.", engine.Name),
                 };
             }
 
@@ -107,7 +115,15 @@ namespace NetIntelligentChat.Core.Acp
                 FileName = npx,
                 Arguments = new[] { "-y", engine.NpxPackage }.Concat(engine.Arguments ?? new string[0]).ToArray(),
                 Message = Loc.F("Not installed: it will be started with npx (package {0}, downloaded from the npm registry).", engine.NpxPackage),
+                Summary = Loc.F("Not installed: it will be started with npx (package {0}, downloaded from the npm registry).", engine.NpxPackage),
             };
+        }
+
+        /// <summary>A hint is a phrase without a full stop; another sentence follows it, so it gets one.</summary>
+        private static string EndSentence(string text)
+        {
+            var trimmed = text.TrimEnd();
+            return trimmed.Length == 0 || ".!?。".IndexOf(trimmed[trimmed.Length - 1]) >= 0 ? trimmed : trimmed + ".";
         }
     }
 }

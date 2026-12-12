@@ -548,6 +548,13 @@ namespace NetIntelligentChat.UiPreview
                     settings.ModelId = "openai/gpt-5";
                     settings.SetEffort("router", "openai/gpt-5", "high");
                 }
+                if (settings.EngineId != EngineIds.BuiltIn)
+                {
+                    // Saved like the settings window saves it: the flat model belongs to the external engine (empty until the user picks one),
+                    // the built-in provider keeps its own last model.
+                    settings.Providers.First(provider => provider.Id == settings.ActiveProviderId).LastModel = settings.ModelId;
+                    settings.ModelId = "";
+                }
                 settings.Web.Enabled = true;
                 settings.Files.Enabled = true;
                 settings.Files.Folders.Add(new FolderGrant { Path = @"C:\Work\Docs", Write = false });

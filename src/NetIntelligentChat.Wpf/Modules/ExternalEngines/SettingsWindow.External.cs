@@ -340,7 +340,7 @@ namespace NetIntelligentChat.Wpf
             var context = Context(typed);
             var resolution = CliLauncher.Resolve(cli, typed, context.PathVariable, context.ExtraDirectories);
             _cliStatus.SetResourceReference(TextBlock.ForegroundProperty, resolution.Availability == CliAvailability.Missing ? "Danger" : "Success");
-            _cliStatus.Text = resolution.Message;
+            _cliStatus.Text = resolution.Summary; // the install hint is in the guide right below
         }
 
         // ---- check and sign in ----
