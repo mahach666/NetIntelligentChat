@@ -17,7 +17,7 @@ namespace NetIntelligentChat.Wpf.Modules
     /// It starts external programs, so in builds for companies that forbid that the module is not plugged in (or is excluded at build time:
     /// <c>NicWithExternalEngines=false</c>), and then only the built-in agent remains in the chat.
     /// </summary>
-    internal sealed class ExternalEnginesModule : IEngineModule, IDisposable
+    public sealed class ExternalEnginesModule : IEngineModule, IDisposable
     {
         private readonly Func<string> _bridgePath;
         private readonly SessionSecrets _secrets = new SessionSecrets();

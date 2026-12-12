@@ -9,11 +9,11 @@ using NetIntelligentChat.Core.Chat;
 namespace NetIntelligentChat.Wpf.Hosting
 {
     /// <summary>
-    /// The module's log: one JSON line per event in %LocalAppData%\<ProductId>\logs. There are no texts of conversations or model answers
+    /// The module's log: one JSON line per event in %LocalAppData%\{ProductId}\logs. There are no texts of conversations or model answers
     /// in it, only events (an engine start, a tool call, a decision on a card, errors). Key values are scrubbed.
     /// Files older than 14 days are deleted at start, the size of a day's file is limited.
     /// </summary>
-    internal sealed class FileLog
+    public sealed class FileLog
     {
         private const long DailyLimitBytes = 8 * 1024 * 1024;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);

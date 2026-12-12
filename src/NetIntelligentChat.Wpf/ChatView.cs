@@ -31,7 +31,7 @@ namespace NetIntelligentChat.Wpf
     /// The layout is built in code (no XAML) so that the project builds and can be checked in any environment.
     /// Agent events arrive from background threads and are moved to the UI thread by the Post method.
     /// </summary>
-    internal sealed class ChatView : Grid, IDisposable
+    public sealed class ChatView : Grid, IDisposable
     {
         private const double SidebarWidth = 260;
         // The conversation column: at 14 px it is about 90 characters per line, beyond that the eye loses the start of the next one. We do not stretch it wider.

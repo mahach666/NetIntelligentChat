@@ -10,7 +10,7 @@ using NetIntelligentChat.Core.Tools;
 namespace NetIntelligentChat.Wpf.Hosting
 {
     /// <summary>What the chat gives the application's tool factory: confirmations, the write mode, the log, the UI thread, the data folders.</summary>
-    internal sealed class ChatHostServices
+    public sealed class ChatHostServices
     {
         public IConfirmationService Confirmations { get; set; }
         public WriteModeSwitch Mode { get; set; }
@@ -41,7 +41,7 @@ namespace NetIntelligentChat.Wpf.Hosting
     ///     .Build();
     /// </code>
     /// </summary>
-    internal sealed class ChatHostBuilder
+    public sealed class ChatHostBuilder
     {
         internal ChatProfile Profile { get; }
         internal Dispatcher Ui { get; }

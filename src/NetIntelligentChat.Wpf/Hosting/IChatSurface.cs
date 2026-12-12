@@ -6,7 +6,7 @@ namespace NetIntelligentChat.Wpf.Hosting
     /// Where the application shows the chat: a host client tab, a Revit panel, an ordinary window. Implemented by the host.
     /// The chat calls the members only from the UI thread.
     /// </summary>
-    internal interface IChatSurface
+    public interface IChatSurface
     {
         /// <summary>Whether a tab (window) with that title is already open. If the application did not answer, return false.</summary>
         bool IsOpen(string title);

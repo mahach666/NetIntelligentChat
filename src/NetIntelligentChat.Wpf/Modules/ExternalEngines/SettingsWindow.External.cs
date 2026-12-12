@@ -23,7 +23,7 @@ namespace NetIntelligentChat.Wpf
     /// (Claude, Codex, Gemini, Copilot, ...) and any other ACP engine. For catalog agents it shows whether the program is installed, how to sign in,
     /// and has the Check and Sign in buttons. The file lives in the module's folder and is left out of the build with it (NicWithExternalEngines=false).
     /// </summary>
-    internal sealed partial class SettingsWindow
+    public sealed partial class SettingsWindow
     {
         private static readonly TimeSpan SignInTerminalTimeout = TimeSpan.FromMinutes(10);
 

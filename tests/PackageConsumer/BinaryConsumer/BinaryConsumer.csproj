@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A host that references the compiled packages: NetIntelligentChat.Wpf brings NetIntelligentChat.Core and the WPF framework references. -->
+  <PropertyGroup>
+    <TargetFrameworks>net48</TargetFrameworks>
+    <!-- On Windows the package is also consumed from modern .NET: the WPF framework reference must flow from the package. -->
+    <TargetFrameworks Condition="'$(OS)' == 'Windows_NT'">net48;net8.0-windows</TargetFrameworks>
+    <RestoreAdditionalProjectSources>$(PackageFeed)</RestoreAdditionalProjectSources>
+    <!-- Every run restores the packages that were just packed, not a cached build of the same version. -->
+    <RestorePackagesPath>$(MSBuildProjectDirectory)\obj\packages</RestorePackagesPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NetIntelligentChat.Wpf" Version="$(Version)" />
+  </ItemGroup>
+
+</Project>

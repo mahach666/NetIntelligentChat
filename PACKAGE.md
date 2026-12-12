@@ -1,0 +1,46 @@
+# NetIntelligentChat
+
+An AI chat with tools for your .NET application. One chat window (WPF) and one agent core that you connect to your own application:
+you decide which tools the model can call, what it sees, and what needs the user's confirmation.
+
+- **Your tools.** Describe the tools of your application once; the agent calls them. Reading is on by default, every write waits behind a confirmation card.
+- **Any model.** OpenAI-compatible providers (OpenRouter, OpenCode, local servers and others), a model picker, and a reasoning-effort setting.
+- **MCP and modules.** Connect MCP servers, plug in tools from other modules of the same application, or add file, web and content tools.
+- **Ten interface languages.** English, Russian, Spanish, Portuguese, French, German, Italian, Chinese (Simplified), Japanese and Korean; the host can add more.
+- **Light and dark themes**, keyboard and screen-reader friendly.
+
+## Packages
+
+| Package | What it is |
+|---|---|
+| `NetIntelligentChat.Core` | The agent, providers, history, tools, modules and languages. `netstandard2.0`, no UI. |
+| `NetIntelligentChat.Wpf` | The chat window, the settings window and the host builder. `net48` and `net8.0-windows`; uses `NetIntelligentChat.Core`. |
+| `NetIntelligentChat.Sources` | The same code as C# sources that compile into your project, for plug-ins that must ship a single assembly. Use it instead of the two packages above. |
+
+## Quick start
+
+```csharp
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Wpf.Hosting;
+
+var profile = new ChatProfile
+{
+    ProductId = "MyApp",
+    AppName = "My application",
+    ToolServerName = "myapp",
+    SystemPrompt = "You are an assistant inside My application. Be brief.",
+};
+
+var host = new ChatHostBuilder(profile, Dispatcher.CurrentDispatcher)
+    .Context(new ChatContext("Project 1", "localhost"))
+    .Tools(services => new ToolSet(services.Mode, services.Confirmations, services.Log)
+        .Read("get_time", "The current time.", ToolArgs.Schema(new JObject()),
+            (args, ct) => Task.FromResult<object>(DateTime.Now.ToString("s"))))
+    .StandardModules()
+    .Build();
+```
+
+The full guide, the architecture and how to add a language are in the repository:
+<https://github.com/mahach666/NetIntelligentChat>
+
+Licensed under the Apache License 2.0.

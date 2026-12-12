@@ -5,14 +5,25 @@
     <Authors>mahach666</Authors>
     <Copyright>Copyright (c) 2026 mahach666</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/mahach666/NetIntelligentChat</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/mahach666/NetIntelligentChat</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <PackageTags>chat;ai;llm;agent;mcp;wpf;openai;host-agnostic</PackageTags>
+    <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
     <LangVersion>10.0</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Only the projects that make a package switch this on (Core, Wpf, Sources). -->
     <IsPackable>false</IsPackable>
     <!-- Building net48 on Linux (cloud check) needs this flag; on Windows it changes nothing -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- Debugging a package from nuget.org: source link to the commit and a symbol package next to the library. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
 </Project>

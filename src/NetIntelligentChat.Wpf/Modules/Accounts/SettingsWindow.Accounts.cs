@@ -15,7 +15,7 @@ namespace NetIntelligentChat.Wpf
     /// Settings window part of the Accounts module: "Sign in with OpenRouter" under the API key. The button appears while the provider's address
     /// is an OpenRouter address. The browser does the sign-in; the window only receives the API key that OpenRouter creates for the user.
     /// </summary>
-    internal sealed partial class SettingsWindow
+    public sealed partial class SettingsWindow
     {
         private readonly StackPanel _signInPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
         private readonly Button _signInButton = new Button { Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left };

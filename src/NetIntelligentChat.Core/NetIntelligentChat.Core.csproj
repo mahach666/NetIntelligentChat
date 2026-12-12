@@ -8,6 +8,15 @@
     <AssemblyName>NetIntelligentChat.Core</AssemblyName>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>NetIntelligentChat.Core</PackageId>
+    <Description>The host-independent core of NetIntelligentChat: the agent loop, chat providers and models, history, file, web and MCP tools, the module and tool-source contracts, and the interface languages. No UI and no dependency on a host application; only Newtonsoft.Json.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CS1591/CS1573: not every member and every parameter has a doc comment; the ones that exist must be well formed. -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
