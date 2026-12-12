@@ -8,6 +8,7 @@ using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Tools;
 using static NetIntelligentChat.Core.Tools.ToolArgs;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Data
 {
@@ -35,7 +36,7 @@ namespace NetIntelligentChat.Core.Data
                         ["columns"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "string" }, ["description"] = "Какие колонки показать" },
                     }),
                     (args, ct) => Task.FromResult<object>(View(store, args)),
-                    args => "Набор: просмотр " + ((string)args["set"] ?? "списка"))
+                    args => Loc.F("Набор: просмотр {0}", (string)args["set"] ?? Loc.T("списка")))
                 .Read("set_transform",
                     "Преобразует набор цепочкой шагов и сохраняет результат новым набором (исходный не меняется). Шаг — объект с одним действием: " +
                     "where/whereAny [{column,op,value}] (op: eq ne contains notContains startsWith endsWith regex in gt ge lt le empty notEmpty); " +
@@ -50,7 +51,7 @@ namespace NetIntelligentChat.Core.Data
                         ["title"] = Str("Название результата, необязательно"),
                     }, "set", "steps"),
                     (args, ct) => Task.FromResult<object>(Transform(store, args)),
-                    args => "Набор: преобразование " + (string)args["set"])
+                    args => Loc.F("Набор: преобразование {0}", (string)args["set"]))
                 .Read("set_drop", "Удаляет набор из памяти беседы (set) или все наборы (all=true).",
                     Schema(new JObject { ["set"] = Str("Id набора"), ["all"] = Flag("Удалить все наборы") }),
                     (args, ct) => Task.FromResult<object>(Drop(store, args)));
@@ -67,7 +68,7 @@ namespace NetIntelligentChat.Core.Data
                         ["title"] = Str("Название набора"),
                     }, "path"),
                     (args, ct) => Task.FromResult<object>(Load(store, files, args)),
-                    args => "Набор: загрузка " + (string)args["path"]);
+                    args => Loc.F("Набор: загрузка {0}", (string)args["path"]));
 
                 if (files.Grants.Any(g => g.Write))
                 {
@@ -84,7 +85,7 @@ namespace NetIntelligentChat.Core.Data
                         }, "set", "path"),
                         args => ExportRequest(store, files, args, out _),
                         (args, ct) => Task.FromResult<object>(Export(store, files, args)),
-                        args => "Набор: выгрузка в " + (string)args["path"]);
+                        args => Loc.F("Набор: выгрузка в {0}", (string)args["path"]));
                 }
             }
             return tools;
@@ -195,13 +196,13 @@ namespace NetIntelligentChat.Core.Data
             var columns = (args["columns"] as JArray)?.Select(t => (string)t).ToArray();
             return new ConfirmationRequest
             {
-                Title = "Записать таблицу в файл",
+                Title = Loc.T("Записать таблицу в файл"),
                 Lines = new[]
                 {
-                    "Файл: " + path,
-                    exists ? "Перезапись существующего файла (" + new FileInfo(path).Length + " байт)." : "Новый файл.",
-                    "Формат: " + format + ", строк: " + set.Rows.Count + ", колонок: " + (columns?.Length ?? set.Columns.Length) + ".",
-                    "Колонки: " + string.Join(", ", columns ?? set.Columns),
+                    Loc.F("Файл: {0}", path),
+                    exists ? Loc.F("Перезапись существующего файла ({0} байт).", new FileInfo(path).Length) : Loc.T("Новый файл."),
+                    Loc.F("Формат: {0}, строк: {1}, колонок: {2}.", format, set.Rows.Count, columns?.Length ?? set.Columns.Length),
+                    Loc.F("Колонки: {0}", string.Join(", ", columns ?? set.Columns)),
                 },
             };
         }

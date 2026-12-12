@@ -150,60 +150,68 @@ namespace NetIntelligentChat.Wpf
         }
 
         // ---- палитры ----
-        // Нейтральные серые с одним цветом акцента. Прозрачные «мягкие» варианты (#AARRGGBB) нужны для подложек: предупреждение, ошибка, выбранное.
+        // Нейтральные серые с лёгким холодным оттенком (как у интерфейса Pilot) и один цвет акцента: он нужен только для действия, фокуса и выбранного.
+        // Чистых белого и чёрного нет: фон окна чуть тоньше «бумаги», поле ввода и всплывающие окна на ступень светлее.
+        // Контраст текста проверен: Text, Muted и Faint не ниже 4.5:1 на всех подложках обеих тем (Faint раньше давал 2.6:1 на светлой и 3.4:1 на тёмной).
+        // Прозрачные «мягкие» варианты (#AARRGGBB) нужны для подложек: предупреждение, ошибка, выбранное.
+
+        /// <summary>Палитры для проверки контраста в снимках интерфейса (UiPreview).</summary>
+        internal static IReadOnlyDictionary<string, string> LightPalette => Light;
+
+        internal static IReadOnlyDictionary<string, string> DarkPalette => Dark;
 
         private static Dictionary<string, string> Light => new Dictionary<string, string>
         {
-            ["Bg"] = "#FFFFFF",
-            ["Surface"] = "#F6F7F9",
+            ["Bg"] = "#FBFBFC",
+            ["Surface"] = "#F3F4F6",
             ["Raised"] = "#FFFFFF",
-            ["Bubble"] = "#EEF1F5",
-            ["Hover"] = "#EEF0F3",
-            ["Active"] = "#E3E6EB",
-            ["Border"] = "#E1E4E9",
-            ["BorderStrong"] = "#CBD0D8",
-            ["Text"] = "#16181B",
-            ["Muted"] = "#667085",
-            ["Faint"] = "#98A2B3",
-            ["Accent"] = "#2563EB",
-            ["AccentHover"] = "#1D4FD8",
+            ["Bubble"] = "#ECEEF2",
+            ["Hover"] = "#EBEDF1",
+            ["Active"] = "#E0E3E9",
+            ["Border"] = "#E2E5EA",
+            ["BorderStrong"] = "#C9CED7",
+            ["Text"] = "#14171C",
+            ["Muted"] = "#4F5867",
+            ["Faint"] = "#5F6A7C",
+            ["Accent"] = "#2160E0",
+            ["AccentHover"] = "#1A4FC4",
             ["AccentText"] = "#FFFFFF",
-            ["AccentSoft"] = "#1F2563EB",
-            ["Danger"] = "#D92D20",
+            ["AccentSoft"] = "#1F2160E0",
+            ["Danger"] = "#C62A1F",
             ["DangerSoft"] = "#1AD92D20",
-            ["Warn"] = "#B45309",
+            ["Warn"] = "#9A4A07",
             ["WarnSoft"] = "#24F59E0B",
-            ["Success"] = "#15803D",
+            ["Success"] = "#13703A",
             ["SuccessSoft"] = "#1A16A34A",
-            ["CodeBg"] = "#F4F5F7",
+            ["CodeBg"] = "#F2F3F6",
             ["ScrollThumb"] = "#C7CCD4",
             ["ScrollThumbHover"] = "#A5ACB8",
         };
 
         private static Dictionary<string, string> Dark => new Dictionary<string, string>
         {
-            ["Bg"] = "#0E0F11",
-            ["Surface"] = "#141518",
-            ["Raised"] = "#1A1C20",
-            ["Bubble"] = "#22252A",
-            ["Hover"] = "#22252A",
-            ["Active"] = "#2B2E34",
-            ["Border"] = "#2A2D33",
-            ["BorderStrong"] = "#3A3E46",
-            ["Text"] = "#ECEDEF",
-            ["Muted"] = "#9097A1",
-            ["Faint"] = "#626873",
-            ["Accent"] = "#5B9DFF",
-            ["AccentHover"] = "#7AB0FF",
+            ["Bg"] = "#101114",
+            ["Surface"] = "#15171B",
+            ["Raised"] = "#1B1D22",
+            ["Bubble"] = "#23262C",
+            ["Hover"] = "#22252B",
+            ["Active"] = "#2C3037",
+            ["Border"] = "#262930",
+            ["BorderStrong"] = "#383C45",
+            ["Text"] = "#E8EAED",
+            ["Muted"] = "#A0A7B2",
+            ["Faint"] = "#8B93A0",
+            ["Accent"] = "#6BA5FF",
+            ["AccentHover"] = "#8ABAFF",
             ["AccentText"] = "#07101F",
-            ["AccentSoft"] = "#295B9DFF",
-            ["Danger"] = "#F2666C",
+            ["AccentSoft"] = "#296BA5FF",
+            ["Danger"] = "#F47A80",
             ["DangerSoft"] = "#24F2666C",
             ["Warn"] = "#F0B45A",
             ["WarnSoft"] = "#29F0B45A",
             ["Success"] = "#4CC38A",
             ["SuccessSoft"] = "#244CC38A",
-            ["CodeBg"] = "#121316",
+            ["CodeBg"] = "#131519",
             ["ScrollThumb"] = "#3A3E46",
             ["ScrollThumbHover"] = "#565B66",
         };

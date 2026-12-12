@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Host
 {
@@ -38,6 +39,12 @@ namespace NetIntelligentChat.Core.Host
         /// <summary>Показывать переключатель «Чтение / Запись». Выключается у хозяина без инструментов записи.</summary>
         public bool ShowWriteToggle { get; set; } = true;
 
+        /// <summary>
+        /// Предлагать пользователю режим «Без подтверждений» (запись без карточек). Даже при true пункт появляется только после флажка в настройках
+        /// («Разрешить режим без подтверждений»); хозяин, чьи данные нельзя менять без вопроса, оставляет false.
+        /// </summary>
+        public bool OfferUnattendedWrites { get; set; }
+
         /// <summary>Показывать значок темы в шапке. Хозяин с собственной темой отключает.</summary>
         public bool ShowThemeToggle { get; set; } = true;
 
@@ -55,18 +62,21 @@ namespace NetIntelligentChat.Core.Host
         public ChatToolGroup(string id, string title, string hint = null, bool enabledByDefault = true)
         {
             Id = id ?? throw new ArgumentNullException(nameof(id));
-            Title = title ?? id;
-            Hint = hint;
+            _title = title ?? id;
+            _hint = hint;
             EnabledByDefault = enabledByDefault;
         }
 
+        private readonly string _title;
+        private readonly string _hint;
+
         public string Id { get; }
 
-        /// <summary>Подпись флажка: коротко, до 80 знаков (длинный текст в флажке не переносится).</summary>
-        public string Title { get; }
+        /// <summary>Подпись флажка: коротко, до 80 знаков (длинный текст в флажке не переносится). Переводится на язык интерфейса при чтении (хозяин пишет по-русски и регистрирует перевод через <c>Loc.Register</c>).</summary>
+        public string Title => Loc.T(_title);
 
-        /// <summary>Пояснение под флажком: что входит и чем это чревато.</summary>
-        public string Hint { get; }
+        /// <summary>Пояснение под флажком: что входит и чем это чревато. Переводится при чтении.</summary>
+        public string Hint => _hint == null ? null : Loc.T(_hint);
 
         public bool EnabledByDefault { get; }
     }
@@ -74,44 +84,60 @@ namespace NetIntelligentChat.Core.Host
     /// <summary>Тексты окна чата, зависящие от приложения. Значения по умолчанию подходят любому хозяину.</summary>
     public sealed class ChatBranding
     {
-        public string InputPlaceholder { get; set; } = "Спросите агента…";
+        public string InputPlaceholder { get => Loc.T(_inputPlaceholder); set => _inputPlaceholder = value; }
+        private string _inputPlaceholder = Loc.K("Спросите агента…");
 
         /// <summary>Чью тему повторяет режим «авто» («Как в Windows», «Как в Pilot»). Хозяин, который сообщает свою тему (ChatHostBuilder.HostTheme), задаёт здесь своё имя.</summary>
         public string ThemeFollowName { get; set; } = "Windows";
 
-        public string WelcomeTitle { get; set; } = "Чем помочь?";
+        /// <summary>Чей язык повторяет режим «Как в …» в настройках языка («Windows», «Pilot»). Хозяин, который сообщает свой язык (ChatHostBuilder.HostLanguage), задаёт здесь своё имя.</summary>
+        public string LanguageFollowName { get; set; } = "Windows";
 
-        public string WelcomeSubtitle { get; set; } = "Агент работает от вашего имени и видит только то, что доступно вам.";
+        public string WelcomeTitle { get => Loc.T(_welcomeTitle); set => _welcomeTitle = value; }
+        private string _welcomeTitle = Loc.K("Чем помочь?");
+
+        public string WelcomeSubtitle { get => Loc.T(_welcomeSubtitle); set => _welcomeSubtitle = value; }
+        private string _welcomeSubtitle = Loc.K("Агент работает от вашего имени и видит только то, что доступно вам.");
 
         /// <summary>Название контекста в значке и приветствии: «База» у Pilot, «Модель» у Revit.</summary>
-        public string ContextLabel { get; set; } = "Контекст";
+        public string ContextLabel { get => Loc.T(_contextLabel); set => _contextLabel = value; }
+        private string _contextLabel = Loc.K("Контекст");
 
         /// <summary>Текст значка, пока имя контекста неизвестно («база Pilot»).</summary>
-        public string ContextFallback { get; set; } = "контекст";
+        public string ContextFallback { get => Loc.T(_contextFallback); set => _contextFallback = value; }
+        private string _contextFallback = Loc.K("контекст");
 
         /// <summary>Первое слово кнопки доступа под полем ввода: что агент видит всегда («Pilot» → «Pilot · файлы · сеть»).</summary>
-        public string AccessHostName { get; set; } = "Приложение";
+        public string AccessHostName { get => Loc.T(_accessHostName); set => _accessHostName = value; }
+        private string _accessHostName = Loc.K("Приложение");
 
         /// <summary>Первая строка подсказки к кнопке доступа.</summary>
-        public string AccessHostLine { get; set; } = "Агент видит данные приложения от имени вошедшего пользователя.";
+        public string AccessHostLine { get => Loc.T(_accessHostLine); set => _accessHostLine = value; }
+        private string _accessHostLine = Loc.K("Агент видит данные приложения от имени вошедшего пользователя.");
 
         /// <summary>Уведомление при включении записи.</summary>
-        public string WriteOnNotice { get; set; } = "Запись включена: агент сможет менять данные. Каждое изменение подтверждается карточкой.";
+        public string WriteOnNotice { get => Loc.T(_writeOnNotice); set => _writeOnNotice = value; }
+        private string _writeOnNotice = Loc.K("Запись включена: агент сможет менять данные. Каждое изменение подтверждается карточкой.");
 
         /// <summary>Уведомление при выключении записи.</summary>
-        public string WriteOffNotice { get; set; } = "Режим «Только чтение»: инструменты записи недоступны агенту.";
+        public string WriteOffNotice { get => Loc.T(_writeOffNotice); set => _writeOffNotice = value; }
+        private string _writeOffNotice = Loc.K("Режим «Только чтение»: инструменты записи недоступны агенту.");
 
         /// <summary>Фраза о записи под приветствием.</summary>
-        public string WriteConfirmationNote { get; set; } = "Любая запись выполняется только после вашего подтверждения.";
+        public string WriteConfirmationNote { get => Loc.T(_writeConfirmationNote); set => _writeConfirmationNote = value; }
+        private string _writeConfirmationNote = Loc.K("Любая запись выполняется только после вашего подтверждения.");
 
         /// <summary>Подпись поля «где чат разрешён» в общих настройках.</summary>
-        public string AllowedContextLabel { get; set; } = "Где чат разрешён (имена через запятую; пусто: везде)";
+        public string AllowedContextLabel { get => Loc.T(_allowedContextLabel); set => _allowedContextLabel = value; }
+        private string _allowedContextLabel = Loc.K("Где чат разрешён (имена через запятую; пусто: везде)");
 
         /// <summary>Строка встроенного агента в списке движков.</summary>
-        public string BuiltInEngineLabel { get; set; } = "Встроенный агент (внутри приложения, без внешних программ)";
+        public string BuiltInEngineLabel { get => Loc.T(_builtInEngineLabel); set => _builtInEngineLabel = value; }
+        private string _builtInEngineLabel = Loc.K("Встроенный агент (внутри приложения, без внешних программ)");
 
         /// <summary>Сообщение, когда контекст не входит в список разрешённых. {0}: имя контекста, {1}: список разрешённых.</summary>
-        public string ContextDisabledFormat { get; set; } = "Чат отключён для «{0}». Разрешены: {1}.";
+        public string ContextDisabledFormat { get => Loc.T(_contextDisabledFormat); set => _contextDisabledFormat = value; }
+        private string _contextDisabledFormat = Loc.K("Чат отключён для «{0}». Разрешены: {1}.");
 
         /// <summary>Четыре карточки-подсказки на приветствии. Пустой список: карточек нет.</summary>
         public IReadOnlyList<ChatSuggestion> Suggestions { get; set; } = new ChatSuggestion[0];
@@ -122,17 +148,22 @@ namespace NetIntelligentChat.Core.Host
     {
         public ChatSuggestion(string title, string subtitle, string prompt, bool sendNow)
         {
-            Title = title ?? throw new ArgumentNullException(nameof(title));
-            Subtitle = subtitle;
-            Prompt = prompt ?? title;
+            _title = title ?? throw new ArgumentNullException(nameof(title));
+            _subtitle = subtitle;
+            _prompt = prompt ?? title;
             SendNow = sendNow;
         }
 
-        public string Title { get; }
-        public string Subtitle { get; }
+        // Тексты хозяина переводятся при показе: хозяин, который знает английский, добавляет переводы через Loc.Register.
+        private readonly string _title;
+        private readonly string _subtitle;
+        private readonly string _prompt;
+
+        public string Title => Loc.T(_title);
+        public string Subtitle => _subtitle == null ? null : Loc.T(_subtitle);
 
         /// <summary>Текст, который попадает в поле ввода.</summary>
-        public string Prompt { get; }
+        public string Prompt => Loc.T(_prompt);
 
         /// <summary>true: запрос сразу отправляется; false: остаётся в поле, чтобы пользователь дописал.</summary>
         public bool SendNow { get; }

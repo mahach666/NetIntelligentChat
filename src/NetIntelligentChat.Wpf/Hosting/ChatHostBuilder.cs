@@ -53,6 +53,7 @@ namespace NetIntelligentChat.Wpf.Hosting
         internal ISecretProtector ProtectorValue { get; private set; }
         internal Func<ChatSettings> DefaultsValue { get; private set; }
         internal Func<bool?> HostThemeValue { get; private set; }
+        internal Func<string> HostLanguageValue { get; private set; }
 
         public ChatHostBuilder(ChatProfile profile, Dispatcher ui)
         {
@@ -128,6 +129,16 @@ namespace NetIntelligentChat.Wpf.Hosting
         public ChatHostBuilder HostTheme(Func<bool?> prefersDark)
         {
             HostThemeValue = prefersDark;
+            return this;
+        }
+
+        /// <summary>
+        /// Язык приложения для режима «авто» (название культуры: «ru», «en-US»; null: неизвестен): чат говорит на языке хозяина, а не Windows.
+        /// Вызывается в UI-потоке при старте и после смены настроек; исключения и null приводят к языку Windows.
+        /// </summary>
+        public ChatHostBuilder HostLanguage(Func<string> language)
+        {
+            HostLanguageValue = language;
             return this;
         }
 

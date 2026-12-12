@@ -14,6 +14,7 @@ using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Agent;
 using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Wpf.Hosting;
 
@@ -27,11 +28,11 @@ namespace NetIntelligentChat.Wpf
     {
         private static readonly Regex ServerNamePattern = new Regex("^[A-Za-z0-9_-]{1,32}$", RegexOptions.Compiled);
 
-        private static readonly KeyValuePair<string, string>[] ConfirmModes =
+        private static KeyValuePair<string, string>[] ConfirmModes() => new[]
         {
-            new KeyValuePair<string, string>(McpConfirm.Ask, "Спрашивать перед каждым вызовом"),
-            new KeyValuePair<string, string>(McpConfirm.ReadOnlyAuto, "Без вопроса только инструменты «только чтение»"),
-            new KeyValuePair<string, string>(McpConfirm.Never, "Не спрашивать (доверенный сервер)"),
+            new KeyValuePair<string, string>(McpConfirm.Ask, Loc.T("Спрашивать перед каждым вызовом")),
+            new KeyValuePair<string, string>(McpConfirm.ReadOnlyAuto, Loc.T("Без вопроса только инструменты «только чтение»")),
+            new KeyValuePair<string, string>(McpConfirm.Never, Loc.T("Не спрашивать (доверенный сервер)")),
         };
 
         private readonly ChatHost _host;
@@ -40,10 +41,10 @@ namespace NetIntelligentChat.Wpf
 
         private readonly ComboBox _engine = new ComboBox();
         private readonly TabControl _tabs = new TabControl { Margin = new Thickness(12, 4, 12, 0) };
-        private readonly TabItem _modelTab = new TabItem { Header = "Модель" };
-        private readonly TabItem _accessTab = new TabItem { Header = "Доступ" };
-        private readonly TabItem _extensionsTab = new TabItem { Header = "Расширения" };
-        private readonly TabItem _generalTab = new TabItem { Header = "Общее" };
+        private readonly TabItem _modelTab = new TabItem { Header = Loc.T("Модель") };
+        private readonly TabItem _accessTab = new TabItem { Header = Loc.T("Доступ") };
+        private readonly TabItem _extensionsTab = new TabItem { Header = Loc.T("Расширения") };
+        private readonly TabItem _generalTab = new TabItem { Header = Loc.T("Общее") };
 
         // ---- вкладка «Модель» ----
         private BuiltInAgentSettings _provider;
@@ -56,18 +57,19 @@ namespace NetIntelligentChat.Wpf
         private readonly CheckBox _clearKey = new CheckBox { Margin = new Thickness(0, 4, 0, 0) };
         private readonly TextBox _headers = Multiline(60);
         private readonly ComboBox _model = new ComboBox { IsEditable = true };
-        private readonly Button _fetchModels = new Button { Content = "Получить список", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
+        private readonly Button _fetchModels = new Button { Content = Loc.T("Получить список"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
         private readonly TextBlock _modelsResult = Note();
+        private readonly CheckBox _alwaysEffort = new CheckBox { Margin = new Thickness(0, 8, 0, 0) };
         private readonly TextBox _timeout = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly TextBox _toolRounds = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
-        private readonly Button _test = new Button { Content = "Проверить подключение", Padding = new Thickness(12, 4, 12, 4) };
-        private readonly TextBlock _testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        private readonly Button _test = new Button { Content = Loc.T("Проверить подключение"), Padding = new Thickness(12, 4, 12, 4) };
+        private readonly TextBlock _testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small };
 
         // ---- вкладка «Доступ» ----
-        private readonly CheckBox _filesEnabled = new CheckBox { Content = "Разрешить агенту работать с файлами на этом компьютере" };
+        private readonly CheckBox _filesEnabled = new CheckBox { Content = Loc.T("Разрешить агенту работать с файлами на этом компьютере") };
         private readonly TextBox _folders = Multiline(110);
         private readonly TextBox _maxReadKb = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
-        private readonly CheckBox _webEnabled = new CheckBox { Content = "Разрешить агенту читать страницы по сети (инструмент web_fetch)" };
+        private readonly CheckBox _webEnabled = new CheckBox { Content = Loc.T("Разрешить агенту читать страницы по сети (инструмент web_fetch)") };
         private readonly Dictionary<string, CheckBox> _toolGroups = new Dictionary<string, CheckBox>();
         private readonly TextBox _webHosts = Multiline(80);
 
@@ -75,26 +77,28 @@ namespace NetIntelligentChat.Wpf
         private McpServerSetting _server;
         private readonly ListBox _servers = new ListBox { DisplayMemberPath = "Name", Height = 90 };
         private readonly StackPanel _serverForm = new StackPanel();
-        private readonly CheckBox _serverEnabled = new CheckBox { Content = "Включён" };
+        private readonly CheckBox _serverEnabled = new CheckBox { Content = Loc.T("Включён") };
         private readonly TextBox _serverName = new TextBox();
         private readonly TextBox _serverUrl = new TextBox();
         private readonly TextBox _serverHeaders = Multiline(50);
         private readonly TextBox _serverCommand = new TextBox();
         private readonly TextBox _serverArgs = new TextBox();
         private readonly TextBox _serverEnv = Multiline(50);
-        private readonly ComboBox _serverConfirm = new ComboBox { ItemsSource = ConfirmModes, DisplayMemberPath = "Value", SelectedValuePath = "Key" };
+        private readonly ComboBox _serverConfirm = new ComboBox { ItemsSource = ConfirmModes(), DisplayMemberPath = "Value", SelectedValuePath = "Key" };
         private readonly CheckBox _allowLocal = new CheckBox
         {
-            Content = Wrapped("Разрешить запуск локальных серверов MCP (дочерние процессы приложения)"),
+            Content = Wrapped(Loc.T("Разрешить запуск локальных серверов MCP (дочерние процессы приложения)")),
             Margin = new Thickness(0, 4, 0, 0),
         };
 
         // ---- вкладка «Общее» ----
-        private readonly ComboBox _defaultMode = new ComboBox { ItemsSource = new[] { "Только чтение", "Запись с подтверждением" } };
+        private readonly ComboBox _defaultMode = new ComboBox { ItemsSource = new[] { Loc.T("Только чтение"), Loc.T("Запись с подтверждением") } };
         private readonly ComboBox _theme = new ComboBox();
+        private readonly ComboBox _language = new ComboBox { SelectedValuePath = "Key" };
+        private readonly CheckBox _allowUnattended = new CheckBox { Margin = new Thickness(0, 8, 0, 0) };
         private readonly TextBox _allowedDatabases = new TextBox();
         private readonly TextBox _instructions = Multiline(90);
-        private readonly CheckBox _saveHistory = new CheckBox { Content = Wrapped("Сохранять историю чатов на этом компьютере (зашифрованно, в вашем профиле Windows)") };
+        private readonly CheckBox _saveHistory = new CheckBox { Content = Wrapped(Loc.T("Сохранять историю чатов на этом компьютере (зашифрованно, в вашем профиле Windows)")) };
         private readonly TextBox _maxChats = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
 
         private CancellationTokenSource _network;
@@ -104,20 +108,30 @@ namespace NetIntelligentChat.Wpf
             _host = host;
             _settings = host.Settings.Clone();
 
-            Title = "Чат с ИИ: настройки";
+            Title = Loc.T("Чат с ИИ: настройки");
             Width = 760;
             Height = Math.Min(740, SystemParameters.WorkArea.Height * 0.92);
             MinWidth = 600;
             MinHeight = 480;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
-            _theme.ItemsSource = new[] { "Как в " + host.Profile.Branding.ThemeFollowName, "Светлая", "Тёмная" };
+            _theme.ItemsSource = new[] { Loc.F("Как в {0}", host.Profile.Branding.ThemeFollowName), Loc.T("Светлая"), Loc.T("Тёмная") };
+            _language.ItemsSource = new[]
+            {
+                new KeyValuePair<string, string>(LanguageCodes.Auto, Loc.F("Как в {0}", host.Profile.Branding.LanguageFollowName)),
+                new KeyValuePair<string, string>(LanguageCodes.Russian, "Русский"),
+                new KeyValuePair<string, string>(LanguageCodes.English, "English"),
+            };
+            _language.DisplayMemberPath = "Value";
+            _allowUnattended.Content = Wrapped(Loc.T("Разрешить режим «Без подтверждений» (запись без карточек)"));
+            _alwaysEffort.Content = Wrapped(Loc.T("Всегда показывать выбор рассуждения (effort) под полем ввода"));
             ChatTheme.Apply(host.Settings.Theme);
             ChatTheme.Attach(this);
             FontFamily = UiKit.Font;
-            FontSize = 13.5;
+            FontSize = Ui.Body;
             this.Themed(BackgroundProperty, "Bg");
             SetResourceReference(ForegroundProperty, "Text");
+            TitleBar.Follow(this);
 
             var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -125,7 +139,7 @@ namespace NetIntelligentChat.Wpf
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var top = new StackPanel { Margin = new Thickness(16, 12, 16, 4) };
-            top.Children.Add(new TextBlock { Text = "Агент", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) }.Themed(TextBlock.ForegroundProperty, "Text"));
+            top.Children.Add(new TextBlock { Text = Loc.T("Агент"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) }.Themed(TextBlock.ForegroundProperty, "Text"));
             var engines = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>(EngineIds.BuiltIn, host.Profile.Branding.BuiltInEngineLabel) };
             AddEngines(engines);
             _engine.ItemsSource = engines;
@@ -136,7 +150,8 @@ namespace NetIntelligentChat.Wpf
             NameItems(_preset, "Name", typeof(ComboBoxItem));
             NameItems(_servers, "Name", typeof(ListBoxItem));
             NameItems(_serverConfirm, "Value", typeof(ComboBoxItem));
-            foreach (var box in new[] { _allowLocal, _saveHistory })
+            NameItems(_language, "Value", typeof(ComboBoxItem));
+            foreach (var box in new[] { _allowLocal, _saveHistory, _allowUnattended, _alwaysEffort })
                 AutomationProperties.SetName(box, ((TextBlock)box.Content).Text); // имя флажка для UIA не зависит от вложенного текстового блока
             AutomationProperties.SetAutomationId(_engine, UiIds.SettingsEngine);
             AutomationProperties.SetAutomationId(_preset, UiIds.SettingsPreset);
@@ -148,7 +163,7 @@ namespace NetIntelligentChat.Wpf
             if (engines.Count > 1)
             {
                 top.Children.Add(_engine);
-                top.Children.Add(Hint("Встроенный агент работает внутри приложения без внешних программ. OpenCode и Goose ставятся отдельно и в чат не входят."));
+                top.Children.Add(Hint(Loc.T("Встроенный агент работает внутри приложения без внешних программ. OpenCode и Goose ставятся отдельно и в чат не входят.")));
                 root.Children.Add(top);
             }
 
@@ -190,12 +205,12 @@ namespace NetIntelligentChat.Wpf
             _test.Margin = new Thickness(0, 0, 8, 0);
             _test.Click += async (s, e) => await TestConnectionAsync();
             buttons.Children.Add(_test);
-            var logs = new Button { Content = "Папка журналов", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 16, 0) };
+            var logs = new Button { Content = Loc.T("Папка журналов"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 16, 0) };
             logs.Click += (s, e) => OpenFolder(_host.Paths.Logs);
-            var save = new Button { Content = "Сохранить", Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true }.Styled("PrimaryButton");
+            var save = new Button { Content = Loc.T("Сохранить"), Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true }.Styled("PrimaryButton");
             AutomationProperties.SetAutomationId(save, UiIds.SettingsSave);
             save.Click += (s, e) => Save();
-            var cancel = new Button { Content = "Отмена", Padding = new Thickness(18, 6, 18, 6), IsCancel = true };
+            var cancel = new Button { Content = Loc.T("Отмена"), Padding = new Thickness(18, 6, 18, 6), IsCancel = true };
             AutomationProperties.SetAutomationId(cancel, UiIds.SettingsCancel);
             buttons.Children.Add(logs);
             buttons.Children.Add(save);
@@ -229,11 +244,11 @@ namespace NetIntelligentChat.Wpf
         private StackPanel BuildModelPage()
         {
             var page = new StackPanel();
-            page.Children.Add(Heading("Провайдер", first: true));
+            page.Children.Add(Heading(Loc.T("Провайдер"), first: true));
 
             var row = new DockPanel();
-            var remove = new Button { Content = "Удалить", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
-            var add = new Button { Content = "Добавить", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
+            var remove = new Button { Content = Loc.T("Удалить"), Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
+            var add = new Button { Content = Loc.T("Добавить"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
             AutomationProperties.SetAutomationId(remove, UiIds.SettingsRemoveProvider);
             AutomationProperties.SetAutomationId(add, UiIds.SettingsAddProvider);
             add.Click += (s, e) => AddProvider();
@@ -246,7 +261,7 @@ namespace NetIntelligentChat.Wpf
             _providers.SelectionChanged += (s, e) => OnProviderSelected();
             row.Children.Add(_providers);
             page.Children.Add(row);
-            page.Children.Add(Hint("Выбранный здесь провайдер используется в чате; его можно переключить и в окне выбора модели под полем ввода."));
+            page.Children.Add(Hint(Loc.T("Выбранный здесь провайдер используется в чате; его можно переключить и в окне выбора модели под полем ввода.")));
 
             AutomationProperties.SetAutomationId(_providerName, UiIds.SettingsProviderName);
             _providerName.TextChanged += (s, e) => OnProviderNameChanged();
@@ -255,8 +270,8 @@ namespace NetIntelligentChat.Wpf
             identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
             identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var nameField = Labeled("Название", _providerName);
-            var presetField = Labeled("Заполнить по шаблону", _preset);
+            var nameField = Labeled(Loc.T("Название"), _providerName);
+            var presetField = Labeled(Loc.T("Заполнить по шаблону"), _preset);
             Grid.SetColumn(presetField, 2);
             identity.Children.Add(nameField);
             identity.Children.Add(presetField);
@@ -264,14 +279,14 @@ namespace NetIntelligentChat.Wpf
             page.Children.Add(_presetNote);
 
             AutomationProperties.SetAutomationId(_baseUrl, UiIds.SettingsBaseUrl);
-            page.Children.Add(Labeled("Адрес API (без /chat/completions)", _baseUrl));
+            page.Children.Add(Labeled(Loc.T("Адрес API (без /chat/completions)"), _baseUrl));
 
             AutomationProperties.SetAutomationId(_apiKey, UiIds.SettingsApiKey);
-            page.Children.Add(Labeled("Ключ API (оставьте пустым, чтобы не менять)", _apiKey));
+            page.Children.Add(Labeled(Loc.T("Ключ API (оставьте пустым, чтобы не менять)"), _apiKey));
             page.Children.Add(_clearKey);
-            page.Children.Add(Hint("Ключ хранится зашифрованно (DPAPI) и в журнал не попадает. Для локальных моделей он не нужен."));
+            page.Children.Add(Hint(Loc.T("Ключ хранится зашифрованно (DPAPI) и в журнал не попадает. Для локальных моделей он не нужен.")));
 
-            page.Children.Add(Heading("Модель"));
+            page.Children.Add(Heading(Loc.T("Модель")));
             var modelRow = new DockPanel();
             DockPanel.SetDock(_fetchModels, Dock.Right);
             AutomationProperties.SetAutomationId(_fetchModels, UiIds.SettingsFetchModels);
@@ -279,19 +294,22 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(_model, UiIds.SettingsModel);
             modelRow.Children.Add(_fetchModels);
             modelRow.Children.Add(_model);
-            page.Children.Add(Labeled("Имя модели (выберите из списка или введите вручную)", modelRow));
+            page.Children.Add(Labeled(Loc.T("Имя модели (выберите из списка или введите вручную)"), modelRow));
             page.Children.Add(_modelsResult);
-            page.Children.Add(Hint("Модель должна поддерживать вызов инструментов (tools)."));
+            page.Children.Add(Hint(Loc.T("Модель должна поддерживать вызов инструментов (tools).")));
+            AutomationProperties.SetAutomationId(_alwaysEffort, UiIds.SettingsAlwaysEffort);
+            page.Children.Add(_alwaysEffort);
+            page.Children.Add(Hint(Loc.T("Кнопка выбора рассуждения (effort) под полем ввода по умолчанию есть у моделей OpenAI, gpt-oss, Gemini и Grok: их провайдеры описывают параметр reasoning_effort. У других моделей включите показ здесь; провайдер может параметр проигнорировать.")));
 
             // Редкие поля свёрнуты, чтобы кнопка проверки и её результат помещались в окно без прокрутки.
             var advanced = new StackPanel();
-            advanced.Children.Add(Labeled("Дополнительные заголовки (по одному в строке: Имя: значение)", _headers));
+            advanced.Children.Add(Labeled(Loc.T("Дополнительные заголовки (по одному в строке: Имя: значение)"), _headers));
             var limits = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
-            limits.Children.Add(Labeled("Ожидание ответа, с", _timeout));
+            limits.Children.Add(Labeled(Loc.T("Ожидание ответа, с"), _timeout));
             limits.Children.Add(new Border { Width = 24 });
-            limits.Children.Add(Labeled("Раундов инструментов за ответ", _toolRounds));
+            limits.Children.Add(Labeled(Loc.T("Раундов инструментов за ответ"), _toolRounds));
             advanced.Children.Add(limits);
-            page.Children.Add(new Expander { Header = "Дополнительно: заголовки, ожидание, число раундов", Content = advanced, Margin = new Thickness(0, 14, 0, 0) });
+            page.Children.Add(new Expander { Header = Loc.T("Дополнительно: заголовки, ожидание, число раундов"), Content = advanced, Margin = new Thickness(0, 14, 0, 0) });
             return page;
         }
 
@@ -301,7 +319,7 @@ namespace NetIntelligentChat.Wpf
             var firstSection = true;
             if (_host.Profile.ToolGroups.Count > 0)
             {
-                page.Children.Add(Heading("Инструменты: " + _host.Profile.Branding.AccessHostName, first: true));
+                page.Children.Add(Heading(Loc.F("Инструменты: {0}", _host.Profile.Branding.AccessHostName), first: true));
                 firstSection = false;
                 foreach (var group in _host.Profile.ToolGroups)
                 {
@@ -317,29 +335,29 @@ namespace NetIntelligentChat.Wpf
 
             if (_host.HasModule(ModuleIds.Files))
             {
-            page.Children.Add(Heading("Файлы", first: firstSection));
+            page.Children.Add(Heading(Loc.T("Файлы"), first: firstSection));
             firstSection = false;
             AutomationProperties.SetAutomationId(_filesEnabled, UiIds.SettingsFilesEnabled);
             page.Children.Add(_filesEnabled);
             AutomationProperties.SetAutomationId(_folders, UiIds.SettingsFolders);
-            page.Children.Add(Labeled("Папки (по одной в строке: «путь» — только чтение, «путь ; запись» — с правом менять файлы)", _folders));
+            page.Children.Add(Labeled(Loc.T("Папки (по одной в строке: «путь» — только чтение, «путь ; запись» — с правом менять файлы)"), _folders));
             AutomationProperties.SetAutomationId(_maxReadKb, UiIds.SettingsMaxReadKb);
-            page.Children.Add(Labeled("За одно чтение файла агент получает не больше, КБ", _maxReadKb));
-            page.Children.Add(Hint("Агент видит только перечисленные папки. Изменение файлов нужно разрешить и в списке (запись), и переключателем «Запись» под полем ввода; " +
-                                   "каждое изменение подтверждается карточкой. Содержимое прочитанных файлов уходит модели выбранного провайдера: " +
-                                   "не открывайте папки с данными, которые нельзя передавать за пределы компании. Папка настроек и истории чата для агента закрыта всегда."));
+            page.Children.Add(Labeled(Loc.T("За одно чтение файла агент получает не больше, КБ"), _maxReadKb));
+            page.Children.Add(Hint(Loc.T("Агент видит только перечисленные папки. Изменение файлов нужно разрешить и в списке (запись), и режимом «С подтверждением» под полем ввода; ") +
+                                   Loc.T("каждое изменение подтверждается карточкой (кроме режима «Без подтверждений»). Содержимое прочитанных файлов уходит модели выбранного провайдера: ") +
+                                   Loc.T("не открывайте папки с данными, которые нельзя передавать за пределы компании. Папка настроек и истории чата для агента закрыта всегда.")));
             }
 
             if (_host.HasModule(ModuleIds.Web))
             {
-            page.Children.Add(Heading("Сеть", first: firstSection));
+            page.Children.Add(Heading(Loc.T("Сеть"), first: firstSection));
             AutomationProperties.SetAutomationId(_webEnabled, UiIds.SettingsWebEnabled);
             page.Children.Add(_webEnabled);
             AutomationProperties.SetAutomationId(_webHosts, UiIds.SettingsWebHosts);
-            page.Children.Add(Labeled("Узлы, к которым агент ходит без вопроса (по одному в строке; можно *.corp.local)", _webHosts));
-            page.Children.Add(Hint("Только чтение страниц (GET). К новому узлу агент идёт после подтверждения в карточке; подтверждение действует до конца чата. " +
-                                   "Внутренние адреса компании разрешены: так подключается, например, внутренний RAG-сервер. " +
-                                   "Страница может содержать вредоносные инструкции для модели: поэтому любые записи всегда подтверждаются вами."));
+            page.Children.Add(Labeled(Loc.T("Узлы, к которым агент ходит без вопроса (по одному в строке; можно *.corp.local)"), _webHosts));
+            page.Children.Add(Hint(Loc.T("Только чтение страниц (GET). К новому узлу агент идёт после подтверждения в карточке; подтверждение действует до конца чата. ") +
+                                   Loc.T("Внутренние адреса компании разрешены: так подключается, например, внутренний RAG-сервер. ") +
+                                   Loc.T("Страница может содержать вредоносные инструкции для модели: поэтому записи лучше оставлять с подтверждением.")));
             }
             return page;
         }
@@ -349,8 +367,8 @@ namespace NetIntelligentChat.Wpf
             var page = new StackPanel();
             if (_host.HasModule(ModuleIds.McpExtensions))
             {
-            page.Children.Add(Heading("Серверы MCP", first: true));
-            page.Children.Add(Hint("Расширения добавляют агенту инструменты: внутренний RAG-сервер, поиск, свои сервисы. Имя инструмента для агента: «имя_инструмент»."));
+            page.Children.Add(Heading(Loc.T("Серверы MCP"), first: true));
+            page.Children.Add(Hint(Loc.T("Расширения добавляют агенту инструменты: внутренний RAG-сервер, поиск, свои сервисы. Имя инструмента для агента: «имя_инструмент».")));
 
             AutomationProperties.SetAutomationId(_servers, UiIds.SettingsMcpServers);
             _servers.ItemsSource = _settings.McpServers;
@@ -358,8 +376,8 @@ namespace NetIntelligentChat.Wpf
             page.Children.Add(_servers);
 
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-            var add = new Button { Content = "Добавить сервер", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
-            var remove = new Button { Content = "Удалить", Padding = new Thickness(10, 2, 10, 2) };
+            var add = new Button { Content = Loc.T("Добавить сервер"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
+            var remove = new Button { Content = Loc.T("Удалить"), Padding = new Thickness(10, 2, 10, 2) };
             AutomationProperties.SetAutomationId(add, UiIds.SettingsAddServer);
             AutomationProperties.SetAutomationId(remove, UiIds.SettingsRemoveServer);
             add.Click += (s, e) => AddServer();
@@ -372,40 +390,40 @@ namespace NetIntelligentChat.Wpf
             _serverForm.Children.Add(_serverEnabled);
             AutomationProperties.SetAutomationId(_serverName, UiIds.SettingsServerName);
             _serverName.TextChanged += (s, e) => OnServerNameChanged();
-            _serverForm.Children.Add(Labeled("Имя (латиница, цифры, «_» и «-»)", _serverName));
+            _serverForm.Children.Add(Labeled(Loc.T("Имя (латиница, цифры, «_» и «-»)"), _serverName));
             AutomationProperties.SetAutomationId(_serverUrl, UiIds.SettingsServerUrl);
-            _serverForm.Children.Add(Labeled("Адрес сервера MCP по HTTP (например http://rag.corp.local/mcp)", _serverUrl));
-            _serverForm.Children.Add(Labeled("Заголовки (по одному в строке: Имя: значение; значения шифруются)", _serverHeaders));
+            _serverForm.Children.Add(Labeled(Loc.T("Адрес сервера MCP по HTTP (например http://rag.corp.local/mcp)"), _serverUrl));
+            _serverForm.Children.Add(Labeled(Loc.T("Заголовки (по одному в строке: Имя: значение; значения шифруются)"), _serverHeaders));
             AutomationProperties.SetAutomationId(_serverCommand, UiIds.SettingsServerCommand);
-            _serverForm.Children.Add(Labeled("Или локальная программа сервера (stdio), например npx. Нужна галочка ниже", _serverCommand));
-            _serverForm.Children.Add(Labeled("Аргументы программы", _serverArgs));
-            _serverForm.Children.Add(Labeled("Переменные окружения программы (ИМЯ=значение; ключи шифруются)", _serverEnv));
-            _serverForm.Children.Add(Labeled("Подтверждение вызовов", _serverConfirm));
+            _serverForm.Children.Add(Labeled(Loc.T("Или локальная программа сервера (stdio), например npx. Нужна галочка ниже"), _serverCommand));
+            _serverForm.Children.Add(Labeled(Loc.T("Аргументы программы"), _serverArgs));
+            _serverForm.Children.Add(Labeled(Loc.T("Переменные окружения программы (ИМЯ=значение; ключи шифруются)"), _serverEnv));
+            _serverForm.Children.Add(Labeled(Loc.T("Подтверждение вызовов"), _serverConfirm));
             _serverForm.IsEnabled = false;
             page.Children.Add(_serverForm);
 
             AutomationProperties.SetAutomationId(_allowLocal, UiIds.SettingsAllowLocalMcp);
-            page.Children.Add(Heading("Локальные серверы"));
+            page.Children.Add(Heading(Loc.T("Локальные серверы")));
             page.Children.Add(_allowLocal);
-            page.Children.Add(Hint("Локальный сервер — это отдельная программа на вашем компьютере, которую приложение запускает как дочерний процесс. " +
-                                   "Во многих компаниях политика безопасности запрещает запуск неутверждённых программ: включайте только если это разрешено. " +
-                                   "Серверы по сети от этой галочки не зависят."));
+            page.Children.Add(Hint(Loc.T("Локальный сервер — это отдельная программа на вашем компьютере, которую приложение запускает как дочерний процесс. ") +
+                                   Loc.T("Во многих компаниях политика безопасности запрещает запуск неутверждённых программ: включайте только если это разрешено. ") +
+                                   Loc.T("Серверы по сети от этой галочки не зависят.")));
 
             }
 
             if (_host.HasModule(ModuleIds.UserContent))
             {
-            page.Children.Add(Heading("Инструкции и команды", first: !_host.HasModule(ModuleIds.McpExtensions)));
+            page.Children.Add(Heading(Loc.T("Инструкции и команды"), first: !_host.HasModule(ModuleIds.McpExtensions)));
             var folders = new StackPanel { Orientation = Orientation.Horizontal };
-            var instructions = new Button { Content = "Папка инструкций", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
-            var commands = new Button { Content = "Папка команд", Padding = new Thickness(10, 2, 10, 2) };
+            var instructions = new Button { Content = Loc.T("Папка инструкций"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
+            var commands = new Button { Content = Loc.T("Папка команд"), Padding = new Thickness(10, 2, 10, 2) };
             instructions.Click += (s, e) => OpenFolder(_host.Paths.Instructions);
             commands.Click += (s, e) => OpenFolder(_host.Paths.Commands);
             folders.Children.Add(instructions);
             folders.Children.Add(commands);
             page.Children.Add(folders);
-            page.Children.Add(Hint("Файлы .md и .txt из папки инструкций добавляются к системному промпту агента (правила компании, терминология). " +
-                                   "Файл commands\\имя.md становится командой чата «/имя»; первая строка вида «# описание» — подсказка, «$ARGUMENTS» — текст после команды."));
+            page.Children.Add(Hint(Loc.T("Файлы .md и .txt из папки инструкций добавляются к системному промпту агента (правила компании, терминология). ") +
+                                   Loc.T("Файл commands\\имя.md становится командой чата «/имя»; первая строка вида «# описание» — подсказка, «$ARGUMENTS» — текст после команды.")));
             }
             return page;
         }
@@ -413,19 +431,28 @@ namespace NetIntelligentChat.Wpf
         private StackPanel BuildGeneralPage()
         {
             var page = new StackPanel();
-            page.Children.Add(Heading("Общее", first: true));
+            page.Children.Add(Heading(Loc.T("Общее"), first: true));
             AutomationProperties.SetAutomationId(_theme, UiIds.SettingsTheme);
-            page.Children.Add(Labeled("Оформление окна чата", _theme));
-            page.Children.Add(Labeled("Режим записи при открытии чата", _defaultMode));
+            page.Children.Add(Labeled(Loc.T("Оформление окна чата"), _theme));
+            AutomationProperties.SetAutomationId(_language, UiIds.SettingsLanguage);
+            page.Children.Add(Labeled(Loc.T("Язык интерфейса"), _language));
+            page.Children.Add(Hint(Loc.F("«Как в {0}»: язык берётся оттуда, где работает чат. Язык меняется сразу после «Сохранить»; уже написанные сообщения остаются на своём языке.", _host.Profile.Branding.LanguageFollowName)));
+            page.Children.Add(Labeled(Loc.T("Режим записи при открытии чата"), _defaultMode));
+            if (_host.Profile.OfferUnattendedWrites)
+            {
+                AutomationProperties.SetAutomationId(_allowUnattended, UiIds.SettingsAllowUnattended);
+                page.Children.Add(_allowUnattended);
+                page.Children.Add(Hint(Loc.T("Тогда в списке «Режим» под полем ввода появится пункт «Без подтверждений»: агент меняет данные сразу, без карточек. Включайте на тестовых данных. Сам режим между запусками не сохраняется.")));
+            }
             page.Children.Add(Labeled(_host.Profile.Branding.AllowedContextLabel, _allowedDatabases));
-            page.Children.Add(Labeled("Дополнительные инструкции агенту (терминология компании, правила ответов)", _instructions));
+            page.Children.Add(Labeled(Loc.T("Дополнительные инструкции агенту (терминология компании, правила ответов)"), _instructions));
 
-            page.Children.Add(Heading("История чатов"));
+            page.Children.Add(Heading(Loc.T("История чатов")));
             AutomationProperties.SetAutomationId(_saveHistory, UiIds.SettingsSaveHistory);
             page.Children.Add(_saveHistory);
             AutomationProperties.SetAutomationId(_maxChats, UiIds.SettingsMaxChats);
-            page.Children.Add(Labeled("Сколько чатов хранить (старые удаляются)", _maxChats));
-            page.Children.Add(Hint("Если выключить, новые чаты на диск не пишутся, уже сохранённые остаются. Удалить всё сразу можно кнопкой в списке чатов слева."));
+            page.Children.Add(Labeled(Loc.T("Сколько чатов хранить (старые удаляются)"), _maxChats));
+            page.Children.Add(Hint(Loc.T("Если выключить, новые чаты на диск не пишутся, уже сохранённые остаются. Удалить всё сразу можно кнопкой в списке чатов слева.")));
             return page;
         }
 
@@ -496,7 +523,7 @@ namespace NetIntelligentChat.Wpf
         private void AddProvider()
         {
             FlushProvider();
-            var created = new BuiltInAgentSettings { Id = Guid.NewGuid().ToString("N").Substring(0, 8), Name = "Новый провайдер" };
+            var created = new BuiltInAgentSettings { Id = Guid.NewGuid().ToString("N").Substring(0, 8), Name = Loc.T("Новый провайдер") };
             _settings.Providers.Add(created);
             _provider = created;
             RebuildProviderList();
@@ -509,10 +536,10 @@ namespace NetIntelligentChat.Wpf
         {
             if (_settings.Providers.Count <= 1)
             {
-                MessageBox.Show(this, "Должен остаться хотя бы один провайдер. Измените его или добавьте другой и удалите этот.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, Loc.T("Должен остаться хотя бы один провайдер. Измените его или добавьте другой и удалите этот."), Title, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            var question = "Удалить провайдера «" + (string.IsNullOrWhiteSpace(_provider.Name) ? "без названия" : _provider.Name) + "» вместе с сохранённым ключом?";
+            var question = Loc.F("Удалить провайдера «{0}» вместе с сохранённым ключом?", string.IsNullOrWhiteSpace(_provider.Name) ? Loc.T("без названия") : _provider.Name);
             if (MessageBox.Show(this, question, Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
             var index = _settings.Providers.IndexOf(_provider);
@@ -523,7 +550,7 @@ namespace NetIntelligentChat.Wpf
         }
 
         private static bool IsPlaceholderName(string name) =>
-            string.IsNullOrWhiteSpace(name) || name == "Провайдер" || name == "Новый провайдер";
+            string.IsNullOrWhiteSpace(name) || name == "Провайдер" || name == "Новый провайдер" || name == Loc.T("Новый провайдер");
 
         private void OnPresetSelected()
         {
@@ -532,7 +559,7 @@ namespace NetIntelligentChat.Wpf
             _baseUrl.Text = preset.BaseUrl;
             if (IsPlaceholderName(_providerName.Text) || ProviderPreset.All.Any(p => p.Name == _providerName.Text))
                 _providerName.Text = preset.Name;
-            _presetNote.Text = preset.Note ?? (preset.NeedsKey ? "" : "Ключ не нужен.");
+            _presetNote.Text = preset.Note ?? (preset.NeedsKey ? "" : Loc.T("Ключ не нужен."));
             _loading = true;
             try
             {
@@ -563,7 +590,7 @@ namespace NetIntelligentChat.Wpf
                 _toolRounds.Text = _provider.MaxToolRounds.ToString();
                 _presetNote.Text = "";
                 _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-                _modelsResult.Text = (_provider.Models?.Count ?? 0) > 0 ? "В списке моделей: " + _provider.Models.Count + "." : "";
+                _modelsResult.Text = (_provider.Models?.Count ?? 0) > 0 ? Loc.F("В списке моделей: {0}.", _provider.Models.Count) : "";
                 _testResult.Text = "";
             }
             finally
@@ -576,7 +603,7 @@ namespace NetIntelligentChat.Wpf
         {
             var hasKey = !string.IsNullOrEmpty(_provider?.ApiKey);
             _clearKey.IsEnabled = hasKey;
-            _clearKey.Content = hasKey ? "Удалить сохранённый ключ (сейчас ключ задан)" : "Ключа нет";
+            _clearKey.Content = hasKey ? Loc.T("Удалить сохранённый ключ (сейчас ключ задан)") : Loc.T("Ключа нет");
         }
 
         /// <summary>Переносит значения формы в редактируемого провайдера. Можно вызывать сколько угодно раз.</summary>
@@ -612,7 +639,7 @@ namespace NetIntelligentChat.Wpf
             if (string.IsNullOrWhiteSpace(provider.BaseUrl))
             {
                 _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
-                _modelsResult.Text = "Сначала укажите адрес API.";
+                _modelsResult.Text = Loc.T("Сначала укажите адрес API.");
                 return;
             }
 
@@ -620,7 +647,7 @@ namespace NetIntelligentChat.Wpf
             var cancellation = _network = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             _fetchModels.IsEnabled = false;
             _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-            _modelsResult.Text = "Запрашиваю список…";
+            _modelsResult.Text = Loc.T("Запрашиваю список…");
             try
             {
                 List<string> models;
@@ -636,18 +663,18 @@ namespace NetIntelligentChat.Wpf
                 }
                 _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Success");
                 _modelsResult.Text = models.Count == 0
-                    ? "Провайдер вернул пустой список: введите имя модели вручную."
-                    : "Получено моделей: " + models.Count + ". Выберите нужную в списке.";
+                    ? Loc.T("Провайдер вернул пустой список: введите имя модели вручную.")
+                    : Loc.F("Получено моделей: {0}. Выберите нужную в списке.", models.Count);
             }
             catch (AgentException ex)
             {
                 _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
-                _modelsResult.Text = ex.Message + " Имя модели можно ввести вручную.";
+                _modelsResult.Text = ex.Message + Loc.T(" Имя модели можно ввести вручную.");
             }
             catch (OperationCanceledException)
             {
                 _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
-                _modelsResult.Text = "Запрос прерван или не уложился в 60 с.";
+                _modelsResult.Text = Loc.T("Запрос прерван или не уложился в 60 с.");
             }
             finally
             {
@@ -664,7 +691,7 @@ namespace NetIntelligentChat.Wpf
             if (string.IsNullOrWhiteSpace(provider.BaseUrl) || string.IsNullOrWhiteSpace(model))
             {
                 _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
-                _testResult.Text = "Укажите адрес API и имя модели.";
+                _testResult.Text = Loc.T("Укажите адрес API и имя модели.");
                 return;
             }
 
@@ -672,7 +699,7 @@ namespace NetIntelligentChat.Wpf
             var cancellation = _network = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             _test.IsEnabled = false;
             _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-            _testResult.Text = "Проверяю…";
+            _testResult.Text = Loc.T("Проверяю…");
             var timer = Stopwatch.StartNew();
             try
             {
@@ -685,7 +712,7 @@ namespace NetIntelligentChat.Wpf
                     answer = response.Content.Trim();
                 }
                 _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Success");
-                _testResult.Text = "Подключение работает за " + timer.ElapsedMilliseconds + " мс. Ответ модели: «" + (answer.Length > 80 ? answer.Substring(0, 80) + "…" : answer) + "».";
+                _testResult.Text = Loc.F("Подключение работает за {0} мс. Ответ модели: «{1}».", timer.ElapsedMilliseconds, answer.Length > 80 ? answer.Substring(0, 80) + "…" : answer);
             }
             catch (AgentException ex)
             {
@@ -695,7 +722,7 @@ namespace NetIntelligentChat.Wpf
             catch (OperationCanceledException)
             {
                 _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
-                _testResult.Text = "Проверка прервана или не уложилась в 45 с.";
+                _testResult.Text = Loc.T("Проверка прервана или не уложилась в 45 с.");
             }
             finally
             {
@@ -754,7 +781,7 @@ namespace NetIntelligentChat.Wpf
         {
             if (_server == null)
                 return;
-            if (MessageBox.Show(this, "Удалить сервер «" + _server.Name + "» из настроек?", Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (MessageBox.Show(this, Loc.F("Удалить сервер «{0}» из настроек?", _server.Name), Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
             _settings.McpServers.Remove(_server);
             _server = null;
@@ -828,6 +855,9 @@ namespace NetIntelligentChat.Wpf
 
                 _defaultMode.SelectedIndex = _settings.DefaultWriteMode == WriteMode.ReadWrite ? 1 : 0;
                 _theme.SelectedIndex = _settings.Theme == ThemeModes.Light ? 1 : _settings.Theme == ThemeModes.Dark ? 2 : 0;
+                _language.SelectedValue = LanguageCodes.Normalize(_settings.Language);
+                _allowUnattended.IsChecked = _settings.AllowUnattendedWrites;
+                _alwaysEffort.IsChecked = _settings.AlwaysShowEffort;
                 _allowedDatabases.Text = _settings.AllowedDatabases ?? "";
                 _instructions.Text = _settings.ExtraInstructions ?? "";
                 _saveHistory.IsChecked = _settings.SaveHistory;
@@ -871,6 +901,10 @@ namespace NetIntelligentChat.Wpf
 
             result.DefaultWriteMode = _defaultMode.SelectedIndex == 1 ? WriteMode.ReadWrite : WriteMode.ReadOnly;
             result.Theme = _theme.SelectedIndex == 1 ? ThemeModes.Light : _theme.SelectedIndex == 2 ? ThemeModes.Dark : ThemeModes.Auto;
+            result.Language = LanguageCodes.Normalize((string)_language.SelectedValue);
+            if (_host.Profile.OfferUnattendedWrites)
+                result.AllowUnattendedWrites = _allowUnattended.IsChecked == true;
+            result.AlwaysShowEffort = _alwaysEffort.IsChecked == true;
             result.AllowedDatabases = _allowedDatabases.Text.Trim();
             result.ExtraInstructions = _instructions.Text.Trim();
             result.SaveHistory = _saveHistory.IsChecked == true;
@@ -893,7 +927,7 @@ namespace NetIntelligentChat.Wpf
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show(this, "Не удалось сохранить настройки: " + ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, Loc.F("Не удалось сохранить настройки: {0}", ex.Message), Title, MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
             Close();
@@ -909,14 +943,14 @@ namespace NetIntelligentChat.Wpf
                 }
                 catch (AgentException ex)
                 {
-                    return "Провайдер «" + provider.Name + "»: " + ex.Message;
+                    return Loc.F("Провайдер «{0}»: {1}", provider.Name, ex.Message);
                 }
             }
 
             foreach (var folder in settings.Files.Folders)
             {
                 if (!Path.IsPathRooted(folder.Path))
-                    return "Папка «" + folder.Path + "» указана не полным путём. Пример: C:\\Projects\\docs";
+                    return Loc.F("Папка «{0}» указана не полным путём. Пример: C:\\Projects\\docs", folder.Path);
             }
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -924,23 +958,23 @@ namespace NetIntelligentChat.Wpf
             {
                 var name = server.Name ?? "";
                 if (!ServerNamePattern.IsMatch(name))
-                    return "Имя сервера MCP «" + name + "» не подходит: только латинские буквы, цифры, «_» и «-», до 32 знаков.";
+                    return Loc.F("Имя сервера MCP «{0}» не подходит: только латинские буквы, цифры, «_» и «-», до 32 знаков.", name);
                 if (!seen.Add(name))
-                    return "Два сервера MCP называются «" + name + "». Имена должны различаться.";
+                    return Loc.F("Два сервера MCP называются «{0}». Имена должны различаться.", name);
                 if (!server.Enabled)
                     continue;
                 if (!string.IsNullOrWhiteSpace(server.Url))
                 {
                     if (!Uri.TryCreate(server.Url.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-                        return "Сервер MCP «" + name + "»: адрес должен начинаться с http:// или https://.";
+                        return Loc.F("Сервер MCP «{0}»: адрес должен начинаться с http:// или https://.", name);
                 }
                 else if (string.IsNullOrWhiteSpace(server.Command))
                 {
-                    return "Сервер MCP «" + name + "»: укажите адрес или локальную программу.";
+                    return Loc.F("Сервер MCP «{0}»: укажите адрес или локальную программу.", name);
                 }
                 else if (!settings.AllowLocalMcpServers)
                 {
-                    return "Сервер MCP «" + name + "» запускает локальную программу, а запуск локальных серверов выключен. Включите его на вкладке «Расширения» или отключите сервер.";
+                    return Loc.F("Сервер MCP «{0}» запускает локальную программу, а запуск локальных серверов выключен. Включите его на вкладке «Расширения» или отключите сервер.", name);
                 }
             }
 
@@ -960,7 +994,7 @@ namespace NetIntelligentChat.Wpf
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is IOException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show(this, "Папка: " + folder, Title);
+                MessageBox.Show(this, Loc.F("Папка: {0}", folder), Title);
             }
         }
 
@@ -1003,16 +1037,17 @@ namespace NetIntelligentChat.Wpf
         private static TextBlock Heading(string text, bool first = false) => new TextBlock
         {
             Text = text,
-            FontSize = 15,
+            FontSize = Ui.Heading,
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, first ? 8 : 22, 0, 6),
+            Margin = new Thickness(0, first ? 8 : 26, 0, 6),
         }.Themed(TextBlock.ForegroundProperty, "Text");
 
         private static TextBlock Hint(string text) => new TextBlock
         {
             Text = text,
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 12.5,
+            FontSize = Ui.Small,
+            LineHeight = 17,
             Margin = new Thickness(0, 4, 0, 4),
         }.Themed(TextBlock.ForegroundProperty, "Muted");
 
@@ -1022,14 +1057,14 @@ namespace NetIntelligentChat.Wpf
         private static TextBlock Note() => new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 12.5,
+            FontSize = Ui.Small,
             Margin = new Thickness(0, 2, 0, 0),
         }.Themed(TextBlock.ForegroundProperty, "Muted");
 
         private static UIElement Labeled(string label, UIElement control)
         {
             var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 4), TextWrapping = TextWrapping.Wrap, FontSize = 13 }.Themed(TextBlock.ForegroundProperty, "Text"));
+            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 5), TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small }.Themed(TextBlock.ForegroundProperty, "Muted"));
             panel.Children.Add(control);
             return panel;
         }

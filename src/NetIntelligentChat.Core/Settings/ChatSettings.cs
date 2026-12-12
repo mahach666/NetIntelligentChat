@@ -5,6 +5,7 @@ using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Settings
 {
@@ -24,10 +25,10 @@ namespace NetIntelligentChat.Core.Settings
         {
             switch (engineId)
             {
-                case BuiltIn: return "Встроенный агент";
+                case BuiltIn: return Loc.T("Встроенный агент");
                 case OpenCode: return "OpenCode";
                 case Goose: return "Goose";
-                default: return "Свой движок";
+                default: return Loc.T("Свой движок");
             }
         }
     }
@@ -209,6 +210,46 @@ namespace NetIntelligentChat.Core.Settings
         /// <summary>Оформление окна чата: <see cref="ThemeModes"/>. «auto» следует за темой приложений Windows.</summary>
         public string Theme { get; set; } = ThemeModes.Auto;
 
+        /// <summary>Язык интерфейса: «auto» (язык приложения-хозяина, а без него Windows), «ru» или «en» (<see cref="LanguageCodes"/>).</summary>
+        public string Language { get; set; } = LanguageCodes.Auto;
+
+        /// <summary>
+        /// Разрешить в списке режимов пункт «Без подтверждений» (запись без карточек). Выключено: пункта нет. Сам режим между запусками
+        /// не сохраняется: чат всегда открывается в <see cref="DefaultWriteMode"/>.
+        /// </summary>
+        public bool AllowUnattendedWrites { get; set; }
+
+        /// <summary>
+        /// Усилие рассуждения по моделям: ключ «провайдер/модель» (<see cref="EffortKey"/>), значение из <see cref="ReasoningEffort"/>.
+        /// Нет записи или пусто: параметр не отправляется, модель рассуждает как задумал провайдер.
+        /// </summary>
+        public Dictionary<string, string> ModelEfforts { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>Показывать выбор усилия рассуждения для любой модели, а не только для тех, что похожи на рассуждающие.</summary>
+        public bool AlwaysShowEffort { get; set; }
+
+        public static string EffortKey(string providerId, string model) => (providerId ?? "") + "/" + (model ?? "").Trim();
+
+        /// <summary>Усилие рассуждения, выбранное для модели; пусто, если не выбрано.</summary>
+        public string GetEffort(string providerId, string model)
+        {
+            if (ModelEfforts != null && ModelEfforts.TryGetValue(EffortKey(providerId, model), out var value))
+                return ReasoningEffort.Normalize(value);
+            return "";
+        }
+
+        /// <summary>Запоминает усилие для модели. Пустое значение убирает запись.</summary>
+        public void SetEffort(string providerId, string model, string effort)
+        {
+            ModelEfforts = ModelEfforts ?? new Dictionary<string, string>();
+            var value = ReasoningEffort.Normalize(effort);
+            var key = EffortKey(providerId, model);
+            if (value.Length == 0)
+                ModelEfforts.Remove(key);
+            else
+                ModelEfforts[key] = value;
+        }
+
         /// <summary>Хранить историю чатов на диске (зашифрованно, в профиле пользователя).</summary>
         public bool SaveHistory { get; set; } = true;
 
@@ -364,6 +405,8 @@ namespace NetIntelligentChat.Core.Settings
         private static void Normalize(ChatSettings settings)
         {
             settings.Theme = ThemeModes.Normalize(settings.Theme);
+            settings.Language = LanguageCodes.Normalize(settings.Language);
+            settings.ModelEfforts = settings.ModelEfforts ?? new Dictionary<string, string>();
             settings.Environment = settings.Environment ?? new List<EnvVarSetting>();
             settings.Providers = settings.Providers ?? new List<BuiltInAgentSettings>();
             settings.McpServers = settings.McpServers ?? new List<McpServerSetting>();
