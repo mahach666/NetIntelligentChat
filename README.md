@@ -20,7 +20,8 @@ A ready-made AI chat with an agent for desktop applications on .NET: Pilot, Revi
 - **Reasoning effort** (Auto, Low, Medium, High, Max) for the models that support it.
 - **Ten interface languages**: English, Russian, Spanish, Portuguese, French, German, Italian, Chinese (Simplified), Japanese and Korean. The language follows the host application, then Windows, and the user can change it in the settings; the switch is instant and keeps the conversation and the typed text. See [docs/localization.md](docs/localization.md) for how to add one.
 - **Chat history**, encrypted with the Windows data protection API (DPAPI), as are the secrets in the settings.
-- **Modules** that the host switches on one by one: files, web, MCP extensions, rules and commands, result sets, tools from other modules of the application, and external engines (OpenCode, Goose over ACP).
+- **Modules** that the host switches on one by one: files, web, MCP extensions, rules and commands, result sets, tools from other modules of the application, and external engines (OpenCode, Goose and twelve command-line agents over ACP).
+- **Three ways to connect a model**: an API key, a sign-in in the browser (OpenRouter) and the user's own command-line agent that does its own sign-in. See [docs/connections.md](docs/connections.md).
 
 ## Install
 
@@ -65,7 +66,7 @@ var host = new ChatHostBuilder(new ChatProfile
     .Tools(services => new ToolSet(services.Mode, services.Confirmations, services.Log)
         .Read("get_selection", "The selected elements", schema, (args, ct) => …)
         .Write("set_parameter", "Changes a parameter", schema, args => new ConfirmationRequest { … }, (args, ct) => …))
-    .StandardModules()                               // files, web, MCP extensions, rules and commands, result sets, module tools
+    .StandardModules()                               // files, web, MCP extensions, rules and commands, result sets, module tools, sign-in with an account
     .Build();
 host.OpenChat();
 ```
@@ -82,9 +83,10 @@ The [hosting guide](docs/hosting.md) explains every part. A working sample with 
 | `content` | Rules and commands (`/name`) from the user's folders | The same |
 | `datasets` | Result sets (tables s1, s2, …) with `set_view`, `set_transform`, `set_drop`; with the folders from `files` also `set_load` and `set_export` (CSV, XLSX, JSON) | The same |
 | `toolsources` | Tools that other modules of the application hand to the chat through `IChatToolSource` and `ChatToolSources.Register(...)`; off until the user turns them on ([docs/extensibility.md](docs/extensibility.md)) | The same |
-| `engines` | External engines (OpenCode, Goose over ACP) and the bridge `nic-bridge.exe` | Do not add it; to drop the code from the build entirely set `<NicWithExternalEngines>false</NicWithExternalEngines>` |
+| `accounts` | The **Sign in with OpenRouter** button next to the key field: OAuth in the browser, the chat never sees a password ([docs/connections.md](docs/connections.md)) | Register modules one by one instead of `StandardModules()`: no button, nothing listens on a local port |
+| `engines` | External engines (OpenCode, Goose and the catalog of command-line agents over ACP) and the bridge `nic-bridge.exe` | Do not add it; to drop the code from the build entirely set `<NicWithExternalEngines>false</NicWithExternalEngines>` |
 
-`StandardModules()` adds `files`, `web`, `mcp`, `content`, `datasets` and `toolsources`. External engines are added separately: `.Module(new ExternalEnginesModule())`. You write your own module with `IToolModule`, `ICommandModule` or `IEngineModule` ([docs/architecture.md](docs/architecture.md)).
+`StandardModules()` adds `files`, `web`, `mcp`, `content`, `datasets`, `toolsources` and `accounts`. External engines are added separately: `.Module(new ExternalEnginesModule())`. You write your own module with `IToolModule`, `ICommandModule` or `IEngineModule` ([docs/architecture.md](docs/architecture.md)).
 
 ## Documentation
 
@@ -93,6 +95,7 @@ The [hosting guide](docs/hosting.md) explains every part. A working sample with 
 | [Getting started](docs/getting-started.md) | Install, connect, first run |
 | [Hosting guide](docs/hosting.md) | The profile, tools, modules, first-run defaults, files for host tools |
 | [Extensibility](docs/extensibility.md) | Tools from other modules (`IChatToolSource`) and MCP servers |
+| [Connecting models](docs/connections.md) | API keys, sign-in with an account, command-line agents, provider terms, `engines.json` |
 | [Localization](docs/localization.md) | Languages, host texts, how to add a language |
 | [Architecture](docs/architecture.md) | Layers, modules, security |
 | [Window design](docs/design.md) | Principles of the interface and how it is checked |
