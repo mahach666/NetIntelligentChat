@@ -65,6 +65,13 @@ jobs:
           # A host that compiles the sources keeps one assembly: no chat library lies next to it.
           $output = Get-ChildItem tests/PackageConsumer/SourcesConsumer/bin/Release/net48 -Name
           if ($output -match '^NetIntelligentChat\.(Core|Wpf)\.dll$') { throw "SourcesConsumer output holds a chat library: $output" }
+          # With the engines module the package copies the bridge next to the assembly.
+          if (-not (Test-Path tests/PackageConsumer/SourcesConsumer/bin/Release/net48/bridge/nic-bridge.exe)) { throw "The bridge was not copied to bridge/ of the SourcesConsumer output" }
+          # Without the engines module there is no bridge.
+          dotnet build tests/PackageConsumer/SourcesConsumer -c Release -nologo -warnaserror --no-incremental "-p:PackageFeed=$PWD/artifacts" -p:NicWithExternalEngines=false "-p:OutDir=$PWD/artifacts/no-engines/"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path artifacts/no-engines/bridge) { throw "The bridge was copied although NicWithExternalEngines is false" }
+          if (-not (Test-Path artifacts/no-engines/SourcesConsumer.dll)) { throw "The build without engines produced no assembly" }
 
       - uses: actions/upload-artifact@v7
         if: always()

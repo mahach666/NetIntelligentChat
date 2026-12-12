@@ -4,8 +4,21 @@
     Imported by NuGet into every project that references NetIntelligentChat.Sources, after the project body, so the options
     below are read from the project file:
         <NicWithExternalEngines>false</NicWithExternalEngines>   leaves the external-engines module out of the build
+        <NicCopyBridge>false</NicCopyBridge>                     keeps the bridge out of your output folder (the module stays in)
     The package root is the NicRoot of the shared props: the sources are compiled from the package folder, not copied into your project.
   -->
   <Import Project="$(MSBuildThisFileDirectory)NetIntelligentChat.props" />
+
+  <!--
+    The bridge for external engines (nic-bridge.exe) is copied to bridge\ next to your assembly when the engines module is part of the build.
+    Set <NicCopyBridge>false</NicCopyBridge> to take care of it yourself, for example when your own project already builds the bridge.
+  -->
+  <ItemGroup Condition="'$(NicWithExternalEngines)' == 'true' And '$(NicCopyBridge)' != 'false'">
+    <NicBridgeFile Include="$(MSBuildThisFileDirectory)bridge\*" />
+  </ItemGroup>
+
+  <Target Name="NicCopyBridge" AfterTargets="Build" Condition="'@(NicBridgeFile)' != ''">
+    <Copy SourceFiles="@(NicBridgeFile)" DestinationFolder="$(OutDir)bridge" SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

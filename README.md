@@ -44,7 +44,7 @@ dotnet add package NetIntelligentChat.Sources
 dotnet add package Newtonsoft.Json
 ```
 
-The same packages are attached to every [GitHub release](https://github.com/mahach666/NetIntelligentChat/releases/latest) together with `nic-bridge-<version>.zip` (the bridge that external engines need) and `SHA256SUMS.txt`. A git submodule plus `build/NetIntelligentChat.props` also works; [Getting started](docs/getting-started.md) shows all three.
+The same packages are attached to every [GitHub release](https://github.com/mahach666/NetIntelligentChat/releases/latest) together with `nic-bridge-<version>.zip` (the bridge that external engines need; the Sources package already carries it) and `SHA256SUMS.txt`. A git submodule plus `build/NetIntelligentChat.props` also works; [Getting started](docs/getting-started.md) shows all three.
 
 ## Quick start
 

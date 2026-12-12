@@ -5,8 +5,7 @@
     <TargetFramework>net48</TargetFramework>
     <RestoreAdditionalProjectSources>$(PackageFeed)</RestoreAdditionalProjectSources>
     <RestorePackagesPath>$(MSBuildProjectDirectory)\obj\packages</RestorePackagesPath>
-    <!-- Leave the external-engines module out of this plug-in. -->
-    <NicWithExternalEngines>false</NicWithExternalEngines>
+    <!-- The engines module is part of the build by default; CI builds a second time with -p:NicWithExternalEngines=false (a global property wins over the project). -->
   </PropertyGroup>
 
   <ItemGroup>
