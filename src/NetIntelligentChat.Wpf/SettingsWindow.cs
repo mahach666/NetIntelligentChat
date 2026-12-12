@@ -24,7 +24,7 @@ namespace NetIntelligentChat.Wpf
     /// The settings window in tabs: the model and providers, access to files and the web, extensions (MCP), the external engine, general.
     /// The window works with a copy of the settings; changes reach the application and the disk only with the Save button. The layout is in code.
     /// </summary>
-    internal sealed partial class SettingsWindow : Window
+    public sealed partial class SettingsWindow : Window
     {
         private static readonly Regex ServerNamePattern = new Regex("^[A-Za-z0-9_-]{1,32}$", RegexOptions.Compiled);
 

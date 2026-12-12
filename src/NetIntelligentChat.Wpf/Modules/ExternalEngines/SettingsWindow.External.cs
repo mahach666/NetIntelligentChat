@@ -14,7 +14,7 @@ namespace NetIntelligentChat.Wpf
     /// A part of the settings window for the External engines module: the "External engine" tab, the choice of OpenCode, Goose and your own ACP engine.
     /// The file lies in the module's folder and is excluded from the build together with it (NicWithExternalEngines=false).
     /// </summary>
-    internal sealed partial class SettingsWindow
+    public sealed partial class SettingsWindow
     {
         private readonly TabItem _externalTab = new TabItem { Header = Loc.T("External engine") };
 

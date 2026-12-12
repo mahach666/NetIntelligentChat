@@ -51,7 +51,7 @@ namespace NetIntelligentChat.Core.Host
         /// <summary>
         /// Groups of the application's tools that the user switches on and off with checkboxes in the settings (the Access tab).
         /// The host decides which of its tools belong to which group: the tool factory asks
-        /// <see cref="ChatSettings.IsToolGroupEnabled"/> by the group id.
+        /// <c>IsToolGroupEnabled</c> of the host services by the group id.
         /// </summary>
         public IReadOnlyList<ChatToolGroup> ToolGroups { get; set; } = new ChatToolGroup[0];
     }

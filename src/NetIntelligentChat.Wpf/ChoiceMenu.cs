@@ -55,7 +55,8 @@ namespace NetIntelligentChat.Wpf
         private string _chipLabel = "";
 
         /// <param name="header">The header of the list ("Mode").</param>
-        /// <param name="keysHint">The key hint to the right of the header (optional): keys joined with "|", then the words, for example "Shift|Tab" and "switch".</param>
+        /// <param name="keys">The keys of the hint to the right of the header (optional), for example "Shift" and "Tab".</param>
+        /// <param name="keysCaption">The words after the keys, for example "switch".</param>
         public ChoiceMenu(string header, string[] keys, string keysCaption, Action<string> pick, double width = 380)
         {
             _pick = pick;

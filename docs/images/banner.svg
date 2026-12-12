@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="360" viewBox="0 0 1440 360" role="img" aria-label="NetIntelligentChat">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101114"/>
+      <stop offset="1" stop-color="#1B2638"/>
+    </linearGradient>
+  </defs>
+  <rect width="1440" height="360" rx="28" fill="url(#bg)"/>
+  <g transform="translate(120 100)">
+    <path d="M30 0h128a20 20 0 0 1 20 20v76a20 20 0 0 1-20 20H110L66 160v-44H30a20 20 0 0 1-20-20V20A20 20 0 0 1 30 0z" fill="#6BA5FF"/>
+    <circle cx="62" cy="58" r="11" fill="#07101F"/>
+    <circle cx="94" cy="58" r="11" fill="#07101F"/>
+    <circle cx="126" cy="58" r="11" fill="#07101F"/>
+  </g>
+  <text x="360" y="178" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="92" font-weight="700" fill="#F2F4F8">NetIntelligentChat</text>
+  <text x="364" y="238" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="36" fill="#9DB4D8">An AI chat with tools for your .NET application</text>
+</svg>

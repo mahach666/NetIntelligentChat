@@ -439,7 +439,7 @@ namespace NetIntelligentChat.UiPreview
         {
             "Warehouse-2025", "Local model", "AI chat", "Show my notes and add a reminder", "What time is it now?",
             "Compare two notes and suggest which to do first", "Prepare the task list for the week from my notes",
-            "What to check before sending the drawings", "A very long chat title", "What do I have this week",
+            "What to check before sending the drawings", "A very long chat title", "What do I have this week", "message draft",
         }.Concat(ProviderPreset.All.Select(preset => preset.Name)));
 
         /// <summary>The conversation rows of the sample (user messages and answers): this is chat content, not the shell.</summary>

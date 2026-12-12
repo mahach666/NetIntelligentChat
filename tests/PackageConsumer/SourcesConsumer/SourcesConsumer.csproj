@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A plug-in that ships a single assembly: the chat is compiled into it from the NetIntelligentChat.Sources package. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <RestoreAdditionalProjectSources>$(PackageFeed)</RestoreAdditionalProjectSources>
+    <RestorePackagesPath>$(MSBuildProjectDirectory)\obj\packages</RestorePackagesPath>
+    <!-- Leave the external-engines module out of this plug-in. -->
+    <NicWithExternalEngines>false</NicWithExternalEngines>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NetIntelligentChat.Sources" Version="$(Version)" PrivateAssets="all" />
+    <!-- The sources package declares no dependencies: the host supplies Newtonsoft.Json itself. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+</Project>

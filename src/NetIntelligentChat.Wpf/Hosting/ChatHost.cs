@@ -23,7 +23,7 @@ namespace NetIntelligentChat.Wpf.Hosting
     /// and creates the agent. Created through <see cref="ChatHostBuilder"/>. Knows nothing about a particular application: everything specific is
     /// passed in by the profile, the tool factory, the context and the surface.
     /// </summary>
-    internal sealed class ChatHost : IConfirmationService, IDisposable
+    public sealed class ChatHost : IConfirmationService, IDisposable
     {
         private readonly IChatSurface _surface;
         private readonly List<IChatModule> _modules;

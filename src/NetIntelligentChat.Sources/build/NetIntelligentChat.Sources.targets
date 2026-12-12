@@ -1,0 +1,11 @@
+<Project>
+
+  <!--
+    Imported by NuGet into every project that references NetIntelligentChat.Sources, after the project body, so the options
+    below are read from the project file:
+        <NicWithExternalEngines>false</NicWithExternalEngines>   leaves the external-engines module out of the build
+    The package root is the NicRoot of the shared props: the sources are compiled from the package folder, not copied into your project.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)NetIntelligentChat.props" />
+
+</Project>
