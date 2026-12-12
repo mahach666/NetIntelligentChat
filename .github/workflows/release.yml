@@ -151,9 +151,11 @@ jobs:
           version="${TAG#v}"
           for package in artifacts/*.nupkg; do
             id="$(basename "$package" ".$version.nupkg" | tr '[:upper:]' '[:lower:]')"
-            for attempt in $(seq 1 20); do
+            # A new package is validated before it is listed (scan, indexing): the first one can take more than five minutes.
+            # The push above already succeeded, so a late package is a warning, not a failed release.
+            for attempt in $(seq 1 45); do
               if curl -fsS "https://api.nuget.org/v3-flatcontainer/$id/index.json" | grep -q "\"$version\""; then echo "$id $version is on nuget.org"; continue 2; fi
-              sleep 15
+              sleep 20
             done
-            echo "::error::$id $version did not appear on nuget.org"; exit 1
+            echo "::warning::$id $version is not listed on nuget.org yet; it is still being validated. Check https://www.nuget.org/packages/$id/$version"
           done
