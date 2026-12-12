@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.History;
+using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Demo;
 using NetIntelligentChat.Wpf;
@@ -25,7 +26,7 @@ namespace NetIntelligentChat.UiPreview
         {
             var output = args.Length > 0 ? args[0] : "ui-preview";
             Directory.CreateDirectory(output);
-            Ui.Animations = false; // кадр не должен прийтись на середину появления или мигания
+            Ui.Animations = false; // a frame must not land in the middle of an appearance or a blink
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var failures = 0;
@@ -52,15 +53,24 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("light-settings-general", () => Scenarios.Settings(work, ThemeModes.Light, output, "general"));
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
             {
-                failures += Run(theme + "-modes", () => Scenarios.Modes(work, theme, output, "ru"));
-                failures += Run(theme + "-effort", () => Scenarios.Effort(work, theme, output, "ru"));
+                failures += Run(theme + "-modes", () => Scenarios.Modes(work, theme, output, "en"));
+                failures += Run(theme + "-effort", () => Scenarios.Effort(work, theme, output, "en"));
             }
-            // Английский интерфейс: снимки и проверка, что в нём не осталось русского текста (кроме данных образца).
-            failures += Run("en-light-welcome", () => Scenarios.EnglishWelcome(work, ThemeModes.Light, output));
-            failures += Run("en-dark-modes", () => Scenarios.Modes(work, ThemeModes.Dark, output, "en"));
-            failures += Run("en-light-effort", () => Scenarios.Effort(work, ThemeModes.Light, output, "en"));
-            failures += Run("en-light-settings", () => Scenarios.EnglishSettings(work, ThemeModes.Light, output));
-            failures += Run("en-dark-chat", () => Scenarios.EnglishChat(work, ThemeModes.Dark, output));
+            // Russian interface: snapshots and a check that no phrase stayed in English (except the sample data).
+            failures += Run("ru-light-welcome", () => Scenarios.LocalizedWelcome(work, ThemeModes.Light, output, "ru"));
+            failures += Run("ru-dark-modes", () => Scenarios.Modes(work, ThemeModes.Dark, output, "ru"));
+            failures += Run("ru-light-effort", () => Scenarios.Effort(work, ThemeModes.Light, output, "ru"));
+            failures += Run("ru-light-settings", () => Scenarios.LocalizedSettings(work, ThemeModes.Light, output, "ru"));
+            failures += Run("ru-dark-chat", () => Scenarios.LocalizedChat(work, ThemeModes.Dark, output, "ru"));
+            // The other languages: snapshots only, to see that the text fits and the glyphs exist
+            // (the completeness of every table is checked by the unit tests).
+            foreach (var language in LanguageCodes.Languages.Where(l => l.Code != LanguageCodes.English && l.Code != LanguageCodes.Russian))
+            {
+                var code = language.Code;
+                failures += Run(code + "-light-welcome", () => Scenarios.LocalizedWelcome(work, ThemeModes.Light, output, code, check: false));
+            }
+            failures += Run("de-light-settings", () => Scenarios.LocalizedSettings(work, ThemeModes.Light, output, "de", check: false));
+            failures += Run("ja-light-settings", () => Scenarios.LocalizedSettings(work, ThemeModes.Light, output, "ja", check: false));
             failures += Run("language-switch", () => Scenarios.LanguageSwitch(work, output));
 
             app.Shutdown();
@@ -68,7 +78,7 @@ namespace NetIntelligentChat.UiPreview
             return failures == 0 ? 0 : 1;
         }
 
-        /// <summary>Режим «авто» повторяет тему хозяина, а при отсутствии или сбое ответа берёт тему Windows.</summary>
+        /// <summary>"Auto" mode follows the host theme and, when the host gives no answer or fails, takes the Windows theme.</summary>
         private static void ThemeAutoFollowsHost()
         {
             var previous = ChatTheme.HostPrefersDark;
@@ -76,16 +86,16 @@ namespace NetIntelligentChat.UiPreview
             {
                 ChatTheme.HostPrefersDark = () => true;
                 ChatTheme.Apply(ThemeModes.Auto);
-                if (!ChatTheme.IsDark) throw new InvalidOperationException("Хозяин сообщил тёмную тему, а чат светлый.");
+                if (!ChatTheme.IsDark) throw new InvalidOperationException("The host reported a dark theme, but the chat is light.");
                 ChatTheme.HostPrefersDark = () => false;
                 ChatTheme.Apply(ThemeModes.Auto);
-                if (ChatTheme.IsDark) throw new InvalidOperationException("Хозяин сообщил светлую тему, а чат тёмный.");
-                ChatTheme.HostPrefersDark = () => throw new InvalidOperationException("хозяин не ответил");
+                if (ChatTheme.IsDark) throw new InvalidOperationException("The host reported a light theme, but the chat is dark.");
+                ChatTheme.HostPrefersDark = () => throw new InvalidOperationException("the host did not answer");
                 ChatTheme.Apply(ThemeModes.Auto);
-                if (ChatTheme.IsDark != ChatTheme.WindowsPrefersDark()) throw new InvalidOperationException("При сбое хозяина чат должен взять тему Windows.");
+                if (ChatTheme.IsDark != ChatTheme.WindowsPrefersDark()) throw new InvalidOperationException("When the host fails, the chat must take the Windows theme.");
                 ChatTheme.HostPrefersDark = () => null;
                 ChatTheme.Apply(ThemeModes.Auto);
-                if (ChatTheme.IsDark != ChatTheme.WindowsPrefersDark()) throw new InvalidOperationException("Без ответа хозяина чат должен взять тему Windows.");
+                if (ChatTheme.IsDark != ChatTheme.WindowsPrefersDark()) throw new InvalidOperationException("Without an answer from the host, the chat must take the Windows theme.");
             }
             finally
             {
@@ -94,8 +104,8 @@ namespace NetIntelligentChat.UiPreview
         }
 
         /// <summary>
-        /// Цвет текста и цвет акцента читаются на любой подложке палитры: отношение яркостей по WCAG не ниже 4.5:1 (обычный текст, уровень AA).
-        /// Раньше «Faint» давал 2.6:1 на светлой и 3.4:1 на тёмной теме; теперь шаг падает, если такое вернётся.
+        /// The text colour and the accent colour are readable on every palette surface: a WCAG contrast ratio of at least 4.5:1 (normal text, level AA).
+        /// "Faint" used to give 2.6:1 on the light and 3.4:1 on the dark theme; the step now fails if that comes back.
         /// </summary>
         private static void PaletteContrast()
         {
@@ -111,23 +121,23 @@ namespace NetIntelligentChat.UiPreview
                     {
                         var ratio = Contrast(palette[text], palette[surface]);
                         if (ratio < 4.5)
-                            problems.Add(entry.Key + ": " + text + " на " + surface + " " + ratio.ToString("0.00"));
+                            problems.Add(entry.Key + ": " + text + " on " + surface + " " + ratio.ToString("0.00"));
                     }
                 }
-                // Текст на заливке: надпись на кнопке акцента; предупреждение и ошибка на своих полупрозрачных подложках поверх фона.
+                // Text on a fill: the caption of the accent button; warning and error on their translucent backings over the background.
                 var onAccent = Contrast(palette["AccentText"], palette["Accent"]);
                 if (onAccent < 4.5)
-                    problems.Add(entry.Key + ": AccentText на Accent " + onAccent.ToString("0.00"));
+                    problems.Add(entry.Key + ": AccentText on Accent " + onAccent.ToString("0.00"));
                 foreach (var pair in new[] { new[] { "Warn", "WarnSoft" }, new[] { "Danger", "DangerSoft" }, new[] { "Text", "WarnSoft" } })
                 {
                     var soft = Blend(palette[pair[1]], palette["Bg"]);
                     var ratio = Contrast(palette[pair[0]], soft);
                     if (ratio < 4.5)
-                        problems.Add(entry.Key + ": " + pair[0] + " на " + pair[1] + " " + ratio.ToString("0.00"));
+                        problems.Add(entry.Key + ": " + pair[0] + " on " + pair[1] + " " + ratio.ToString("0.00"));
                 }
             }
             if (problems.Count > 0)
-                throw new InvalidOperationException("Контраст ниже 4.5:1: " + string.Join("; ", problems));
+                throw new InvalidOperationException("Contrast below 4.5:1: " + string.Join("; ", problems));
         }
 
         private static Color ParseColor(string text) => (Color)ColorConverter.ConvertFromString(text);
@@ -183,7 +193,7 @@ namespace NetIntelligentChat.UiPreview
             Capture(view, 1280, 820, Path.Combine(output, theme + "-welcome.png"));
         }
 
-        /// <summary>Первый запуск: провайдер не настроен, на пустом экране предложение открыть настройки.</summary>
+        /// <summary>First start: no provider is set up, the empty screen offers to open the settings.</summary>
         public static void Setup(string work, string theme, string output)
         {
             var host = CreateHost(work, theme, configured: false);
@@ -191,7 +201,7 @@ namespace NetIntelligentChat.UiPreview
             Capture(view, 1280, 820, Path.Combine(output, theme + "-setup.png"));
         }
 
-        /// <summary>Длинный ответ с заголовком, списками, кодом и таблицей, прокрученный к началу: как выглядит сам текст, а не хвост беседы.</summary>
+        /// <summary>A long answer with a heading, lists, code and a table, scrolled to the top: how the text itself looks, not the tail of the conversation.</summary>
         public static void Answer(string work, string theme, string output)
         {
             var host = CreateHost(work, theme, configured: true, answer: true);
@@ -210,11 +220,11 @@ namespace NetIntelligentChat.UiPreview
             Capture(view, 860, 760, Path.Combine(output, theme + "-narrow.png"), before: () =>
             {
                 if (view.PreviewSidebarMode() != "docked")
-                    throw new InvalidOperationException("В окне 860 px список чатов должен стоять слева, а он: " + view.PreviewSidebarMode());
+                    throw new InvalidOperationException("In an 860 px window the chat list must stand on the left, but it is: " + view.PreviewSidebarMode());
             });
         }
 
-        /// <summary>Узкое окно (вкладка Pilot в обычном, не развёрнутом окне): список чатов скрыт, пустой экран не обрезан.</summary>
+        /// <summary>A narrow window (the Pilot tab in an ordinary, not maximised window): the chat list is hidden, the empty screen is not cropped.</summary>
         public static void NarrowWelcome(string work, string theme, string output)
         {
             var host = CreateHost(work, theme, configured: true);
@@ -222,13 +232,13 @@ namespace NetIntelligentChat.UiPreview
             Capture(view, 520, 640, Path.Combine(output, theme + "-narrow-welcome.png"), before: () =>
             {
                 if (view.PreviewSidebarMode() != "hidden")
-                    throw new InvalidOperationException("В окне 520 px список чатов должен быть скрыт, а он: " + view.PreviewSidebarMode());
+                    throw new InvalidOperationException("In a 520 px window the chat list must be hidden, but it is: " + view.PreviewSidebarMode());
                 if (!view.PreviewWelcomeFits())
-                    throw new InvalidOperationException("Пустой экран шире видимой области беседы: его края обрезаются.");
+                    throw new InvalidOperationException("The empty screen is wider than the visible area of the conversation: its edges are cropped.");
             });
         }
 
-        /// <summary>Узкое окно, список чатов открыт кнопкой: он лежит поверх беседы и не сжимает её.</summary>
+        /// <summary>A narrow window with the chat list opened by the button: it lies over the conversation and does not squeeze it.</summary>
         public static void NarrowOverlay(string work, string theme, string output)
         {
             var host = CreateHost(work, theme, configured: true);
@@ -239,17 +249,17 @@ namespace NetIntelligentChat.UiPreview
             {
                 view.PreviewToggleSidebar();
                 if (view.PreviewSidebarMode() != "overlay")
-                    throw new InvalidOperationException("Список чатов в узком окне должен открываться поверх беседы, а он: " + view.PreviewSidebarMode());
+                    throw new InvalidOperationException("In a narrow window the chat list must open over the conversation, but it is: " + view.PreviewSidebarMode());
             });
         }
 
-        /// <summary>Кнопка режима с клавиатурным фокусом (заливка). Кольцо вокруг неё WPF рисует только при вводе с клавиатуры, на снимке его может не быть: настоящая проверка Tab идёт в клиенте.</summary>
+        /// <summary>The mode button with keyboard focus (a fill). WPF draws the ring around it only for keyboard input, so it may be missing in the snapshot: the real Tab check runs in the client.</summary>
         public static void FocusRing(string work, string theme, string output)
         {
             var host = CreateHost(work, theme, configured: true);
             var view = new ChatView(host);
             Capture(view, 1000, 700, Path.Combine(output, theme + "-focus-ring.png"), before: () =>
-                Console.WriteLine("focus-ring: фокус на кнопке режима получен = " + view.PreviewFocusModeChip()));
+                Console.WriteLine("focus-ring: focus on the mode button received = " + view.PreviewFocusModeChip()));
         }
 
         public static void Conversation(string work, string theme, string output)
@@ -285,92 +295,126 @@ namespace NetIntelligentChat.UiPreview
             window.Close();
         }
 
-        /// <summary>Список «Режим» под полем ввода: три режима с описаниями, галочка у выбранного.</summary>
+        /// <summary>The "Mode" list under the input box: three modes with descriptions, a tick at the chosen one.</summary>
         public static void Modes(string work, string theme, string output, string language)
+        {
+            var holder = ModesPanel(work, theme, language);
+            Capture(holder, 520, 470, Path.Combine(output, Prefix(language) + theme + "-modes.png"));
+            if (language != "en")
+                AssertTranslated("modes", language, Untranslated.Texts(holder), () => TextsOf(ModesPanel(work, theme, "en"), 520, 470));
+        }
+
+        private static FrameworkElement ModesPanel(string work, string theme, string language)
         {
             var host = CreateHost(work, theme, configured: true, language: language, unattended: true);
             var view = new ChatView(host);
             host.Mode.Set(AccessLevel.Ask);
-            var panel = view.PreviewModeMenu();
-            var holder = Holder(panel, 520);
-            Capture(holder, 520, 470, Path.Combine(output, Prefix(language) + theme + "-modes.png"));
-            if (language == "en")
-                AssertNoRussian("modes", holder);
+            return Holder(view.PreviewModeMenu(), 520);
         }
 
-        /// <summary>Список усилия рассуждения (effort) для модели, у которой такой параметр есть.</summary>
+        /// <summary>The reasoning effort list for a model that has such a parameter.</summary>
         public static void Effort(string work, string theme, string output, string language)
+        {
+            var holder = EffortPanel(work, theme, language);
+            Capture(holder, 480, 500, Path.Combine(output, Prefix(language) + theme + "-effort.png"));
+            if (language != "en")
+                AssertTranslated("effort", language, Untranslated.Texts(holder), () => TextsOf(EffortPanel(work, theme, "en"), 480, 500));
+        }
+
+        private static FrameworkElement EffortPanel(string work, string theme, string language)
         {
             var host = CreateHost(work, theme, configured: true, language: language, effortModel: true);
             var view = new ChatView(host);
-            var panel = view.PreviewEffortMenu();
-            var holder = Holder(panel, 480);
-            Capture(holder, 480, 500, Path.Combine(output, Prefix(language) + theme + "-effort.png"));
-            if (language == "en")
-                AssertNoRussian("effort", holder);
+            return Holder(view.PreviewEffortMenu(), 480);
         }
 
-        /// <summary>Вся оболочка чата с рядом кнопок под полем ввода (модель, рассуждение, режим, доступ) на русском: для сравнения с английским.</summary>
-        public static void EnglishWelcome(string work, string theme, string output)
+        /// <summary>The whole chat shell with the row of buttons under the input box (model, reasoning, mode, access) in another language.</summary>
+        public static void LocalizedWelcome(string work, string theme, string output, string language, bool check = true)
         {
-            var host = CreateHost(work, theme, configured: true, language: "en", unattended: true, effortModel: true);
-            var view = new ChatView(host);
-            Capture(view, 1280, 820, Path.Combine(output, "en-" + theme + "-welcome.png"));
-            AssertNoRussian("welcome", view);
+            var view = WelcomeView(work, theme, language);
+            Capture(view, 1280, 820, Path.Combine(output, language + "-" + theme + "-welcome.png"));
+            if (check)
+                AssertTranslated("welcome", language, Untranslated.Texts(view), () => TextsOf(WelcomeView(work, theme, "en"), 1280, 820));
         }
 
-        public static void EnglishChat(string work, string theme, string output)
+        private static ChatView WelcomeView(string work, string theme, string language) =>
+            new ChatView(CreateHost(work, theme, configured: true, language: language, unattended: true, effortModel: true));
+
+        public static void LocalizedChat(string work, string theme, string output, string language)
         {
-            var host = CreateHost(work, theme, configured: true, language: "en");
+            var host = CreateHost(work, theme, configured: true, language: language);
             var view = new ChatView(host);
             FillConversation(view);
             view.PreviewRefreshList();
-            Capture(view, 1280, 900, Path.Combine(output, "en-" + theme + "-chat.png"));
+            Capture(view, 1280, 900, Path.Combine(output, language + "-" + theme + "-chat.png"));
         }
 
-        public static void EnglishSettings(string work, string theme, string output)
+        public static void LocalizedSettings(string work, string theme, string output, string language, bool check = true)
         {
-            var host = CreateHost(work, theme, configured: true, language: "en", unattended: true);
-            var window = new SettingsWindow(host) { Width = 780, Height = 760, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
-            window.ShowTab("general");
-            window.Show();
-            Pump();
+            var texts = new List<KeyValuePair<string, string>>();
+            var window = OpenSettings(work, theme, language, "general");
             var content = (FrameworkElement)window.Content;
-            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, "en-" + theme + "-settings-general.png"), existingWindow: window);
-            AssertNoRussian("settings", content);
+            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-" + theme + "-settings-general.png"), existingWindow: window);
+            texts.AddRange(Untranslated.Texts(content));
             window.ShowTab("model");
             Pump();
-            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, "en-" + theme + "-settings-model.png"), existingWindow: window);
+            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-" + theme + "-settings-model.png"), existingWindow: window);
+            texts.AddRange(Untranslated.Texts(content));
             window.Close();
+            if (check)
+                AssertTranslated("settings", language, texts, () =>
+                {
+                    var english = new List<KeyValuePair<string, string>>();
+                    var twin = OpenSettings(work, theme, "en", "general");
+                    english.AddRange(Untranslated.Texts((FrameworkElement)twin.Content));
+                    twin.ShowTab("model");
+                    Pump();
+                    english.AddRange(Untranslated.Texts((FrameworkElement)twin.Content));
+                    twin.Close();
+                    return english;
+                });
         }
 
-        /// <summary>Смена языка в работающем чате: оболочка пересобирается, набранный текст и беседа остаются, русский возвращается так же.</summary>
+        private static SettingsWindow OpenSettings(string work, string theme, string language, string tab)
+        {
+            var host = CreateHost(work, theme, configured: true, language: language, unattended: true);
+            var window = new SettingsWindow(host) { Width = 780, Height = 760, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+            window.ShowTab(tab);
+            window.Show();
+            Pump();
+            return window;
+        }
+
+        /// <summary>Switching the language in a running chat: the shell is rebuilt, the typed text and the conversation stay, and the way back works the same.</summary>
         public static void LanguageSwitch(string work, string output)
         {
-            var host = CreateHost(work, ThemeModes.Light, configured: true, language: "ru");
+            var host = CreateHost(work, ThemeModes.Light, configured: true, language: "en");
             var view = new ChatView(host);
             view.OpenChat("sample-open");
-            view.PreviewSetInput("черновик сообщения");
+            view.PreviewSetInput("message draft");
             var items = view.PreviewTranscriptCount;
             Pump();
-            Require(!Untranslated.Find(view, new HashSet<string>()).All(line => !line.Contains("Настройки")), "до смены язык должен быть русским");
-
-            var english = host.Settings.Clone();
-            english.Language = "en";
-            host.ApplySettings(english);
-            Pump();
-            Require(view.PreviewInput == "черновик сообщения", "набранный текст потерян при смене языка: «" + view.PreviewInput + "»");
-            Require(view.PreviewTranscriptCount >= items, "беседа потеряла сообщения при смене языка");
-            var chrome = Untranslated.Find(view, SampleData.Concat(new[] { "черновик сообщения" }).ToHashSet());
-            var remaining = chrome.Where(line => !IsConversationData(line)).ToList();
-            Require(remaining.Count == 0, "после смены языка остался русский текст:\n" + string.Join("\n", remaining));
+            var english = Untranslated.Texts(view);
 
             var russian = host.Settings.Clone();
             russian.Language = "ru";
             host.ApplySettings(russian);
             Pump();
-            Require(view.PreviewInput == "черновик сообщения", "набранный текст потерян при возврате на русский");
-            Require(Untranslated.Find(view, new HashSet<string>()).Any(line => line.Contains("Настройки")), "после возврата интерфейс остался английским");
+            Require(view.PreviewInput == "message draft", "the typed text was lost when the language changed: \"" + view.PreviewInput + "\"");
+            Require(view.PreviewTranscriptCount >= items, "the conversation lost messages when the language changed");
+            var changed = Untranslated.Texts(view);
+            var remaining = Untranslated.Unchanged(english, changed, SampleData).Where(line => !IsConversationData(line)).ToList();
+            Require(remaining.Count == 0, "English text is left after the language changed:\n" + string.Join("\n", remaining));
+            Require(changed.Select(pair => pair.Value).Except(english.Select(pair => pair.Value)).Count() > 10, "the interface did not change to the new language");
+
+            var back = host.Settings.Clone();
+            back.Language = "en";
+            host.ApplySettings(back);
+            Pump();
+            Require(view.PreviewInput == "message draft", "the typed text was lost when the language changed back");
+            var again = Untranslated.Texts(view).Select(pair => pair.Value).ToList();
+            var missing = english.Where(pair => !IsConversationData(pair.Key)).Select(pair => pair.Value).Distinct().Where(text => !again.Contains(text)).ToList();
+            Require(missing.Count <= 3, "the interface did not return to English:\n" + string.Join("\n", missing));
         }
 
         private static void Require(bool condition, string message)
@@ -379,7 +423,7 @@ namespace NetIntelligentChat.UiPreview
                 throw new InvalidOperationException(message);
         }
 
-        private static string Prefix(string language) => language == "en" ? "en-" : "";
+        private static string Prefix(string language) => language == "en" ? "" : language + "-";
 
         private static Border Holder(FrameworkElement panel, double width)
         {
@@ -390,27 +434,45 @@ namespace NetIntelligentChat.UiPreview
             return holder;
         }
 
-        /// <summary>Данные образца (названия чатов, проект, имя провайдера): они русские в любом языке интерфейса.</summary>
-        private static readonly HashSet<string> SampleData = new HashSet<string>
+        /// <summary>Sample data (chat titles, project, provider name) and brand names: they are the same in every interface language.</summary>
+        private static readonly HashSet<string> SampleData = new HashSet<string>(new[]
         {
-            "Склад-2025", "Локальная модель", "Чат с ИИ" /* название вкладки: по нему вкладку находят, не переводится */, "Русский" /* название языка пишется на нём самом */, "Покажи мои заметки и добавь напоминание", "Который сейчас час?",
-            "Сравни две заметки и предложи, какую сделать первой", "Подготовь список задач на неделю по моим заметкам",
-            "Что нужно проверить перед отправкой чертежей", "Очень длинное название чата", "Что у меня на этой неделе",
-        };
+            "Warehouse-2025", "Local model", "AI chat", "Show my notes and add a reminder", "What time is it now?",
+            "Compare two notes and suggest which to do first", "Prepare the task list for the week from my notes",
+            "What to check before sending the drawings", "A very long chat title", "What do I have this week", "message draft",
+        }.Concat(ProviderPreset.All.Select(preset => preset.Name)));
 
-        /// <summary>Строки беседы образца (сообщения пользователя и ответы): это содержимое чата, а не оболочка.</summary>
+        /// <summary>The conversation rows of the sample (user messages and answers): this is chat content, not the shell.</summary>
         private static bool IsConversationData(string line) => line.StartsWith("ChatView/AdornerDecorator/Grid/Grid/ScrollViewer/");
 
-        private static void AssertNoRussian(string name, DependencyObject root)
+        /// <summary>The texts of a view built in English: the shell is shown in an off-screen window so that the templates are realised.</summary>
+        private static List<KeyValuePair<string, string>> TextsOf(FrameworkElement content, double width, double height)
         {
-            var found = Untranslated.Find(root, SampleData);
-            if (found.Count > 0)
-                throw new InvalidOperationException("Русский текст в английском интерфейсе (" + name + "):\n" + string.Join("\n", found));
+            var window = new Window
+            {
+                Width = width, Height = height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, Content = content,
+            };
+            window.Show();
+            Pump();
+            content.UpdateLayout();
+            Pump();
+            var texts = Untranslated.Texts(content);
+            window.Content = null;
+            window.Close();
+            return texts;
         }
 
-        // ---- данные ----
+        private static void AssertTranslated(string name, string language, IEnumerable<KeyValuePair<string, string>> translated, Func<List<KeyValuePair<string, string>>> english)
+        {
+            var same = Untranslated.Unchanged(english(), translated, SampleData).Where(line => !IsConversationData(line)).ToList();
+            if (same.Count > 0)
+                throw new InvalidOperationException("Phrases left in English in the " + language + " interface (" + name + "):\n" + string.Join("\n", same));
+        }
 
-        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false, string language = "ru", bool unattended = false, bool effortModel = false)
+        // ---- data ----
+
+        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false, string language = "en", bool unattended = false, bool effortModel = false)
         {
             var root = Path.Combine(work, Guid.NewGuid().ToString("N"));
             var profile = DemoChat.Profile();
@@ -430,7 +492,7 @@ namespace NetIntelligentChat.UiPreview
                     Id = "router", Name = "OpenRouter", BaseUrl = "https://openrouter.ai/api/v1",
                     Models = new List<string> { "anthropic/claude-sonnet-4.5", "openai/gpt-5", "google/gemini-2.5-pro" },
                 });
-                settings.Providers.Add(new BuiltInAgentSettings { Id = "local", Name = "Локальная модель", BaseUrl = "http://127.0.0.1:11434/v1" });
+                settings.Providers.Add(new BuiltInAgentSettings { Id = "local", Name = "Local model", BaseUrl = "http://127.0.0.1:11434/v1" });
                 settings.ActiveProviderId = "go";
                 settings.ModelId = "glm-4.6";
                 if (effortModel)
@@ -446,7 +508,7 @@ namespace NetIntelligentChat.UiPreview
             var protector = new PlainSecretProtector();
             new ChatSettingsStore(paths.SettingsFile, protector).Save(settings);
 
-            var host = DemoChat.Create(Dispatcher.CurrentDispatcher, new PreviewSurface(), root, "Склад-2025", protector);
+            var host = DemoChat.Create(Dispatcher.CurrentDispatcher, new PreviewSurface(), root, "Warehouse-2025", protector);
             host.UsePreviewHistory(new SampleHistory(answer));
             return host;
         }
@@ -455,23 +517,23 @@ namespace NetIntelligentChat.UiPreview
         {
             view.OpenChat("sample-open");
             view.PreviewAdd(new ToolRow("list_notes", "in_progress"));
-            view.PreviewAdd(MessageFactory.Notice("Режим «Только чтение»: инструменты записи недоступны агенту."));
-            // Уже решённая карточка (свёрнутая строка) и новая, ждущая решения.
-            var decided = new DecisionCard("Агент просит: добавить заметку", new[] { "Текст: Позвонить поставщику" },
-                new[] { new CardButton("Подтвердить", "x"), new CardButton("Отклонить", "y") }, "Warn", approveIndex: 0, subject: "добавить заметку");
+            view.PreviewAdd(MessageFactory.Notice("“Read only” mode: the agent has no write tools."));
+            // An already decided card (a collapsed row) and a new one waiting for a decision.
+            var decided = new DecisionCard("The agent asks: add a note", new[] { "Text: Call the supplier" },
+                new[] { new CardButton("Confirm", "x"), new CardButton("Decline", "y") }, "Warn", approveIndex: 0, subject: "add a note");
             view.PreviewAdd(decided);
-            decided.Resolve(0, "Подтвердить");
+            decided.Resolve(0, "Confirm");
             var request = new ConfirmationRequest
             {
-                Title = "добавить заметку",
-                Lines = new[] { "Текст: Проверить чертежи листа 12", "Список: Рабочие" },
+                Title = "add a note",
+                Lines = new[] { "Text: Check the drawings of sheet 12", "List: Work" },
             };
             _ = view.RequestConfirmationAsync(request, TimeSpan.FromMinutes(5), CancellationToken.None);
             view.PreviewBusy();
             view.PreviewSetInput("");
         }
 
-        // ---- снимок ----
+        // ---- snapshot ----
 
         private static void Pump()
         {
@@ -509,11 +571,11 @@ namespace NetIntelligentChat.UiPreview
             var w = (int)Math.Ceiling(content.ActualWidth);
             var h = (int)Math.Ceiling(content.ActualHeight);
             if (w == 0 || h == 0)
-                throw new InvalidOperationException("Пустой размер окна: " + file);
+                throw new InvalidOperationException("Empty window size: " + file);
             var bitmap = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
             if (existingWindow != null && existingWindow.Background != null)
             {
-                // Содержимое окна прозрачно: фон задан самому окну, без него тёмная тема на снимке выглядела бы на белом.
+                // The window content is transparent: the background is set on the window itself, without it the dark theme would look white in the snapshot.
                 var backdrop = new DrawingVisual();
                 using (var context = backdrop.RenderOpen())
                     context.DrawRectangle(existingWindow.Background, null, new Rect(0, 0, w, h));
@@ -525,7 +587,7 @@ namespace NetIntelligentChat.UiPreview
             using (var stream = File.Create(file))
                 encoder.Save(stream);
 
-            // Тот же снимок в журнал шага: артефакты из облака недоступны, а журнал читается программно.
+            // The same snapshot into the step log: artifacts from the cloud are not available, and the log can be read programmatically.
             var bytes = File.ReadAllBytes(file);
             var text = Convert.ToBase64String(bytes);
             Console.WriteLine("##PNG-BEGIN " + Path.GetFileName(file) + " " + bytes.Length);
@@ -541,7 +603,7 @@ namespace NetIntelligentChat.UiPreview
         }
     }
 
-    /// <summary>История из памяти для снимков: чаты с заданным временем изменения (настоящее хранилище ставит время сохранения).</summary>
+    /// <summary>In-memory history for snapshots: chats with a given modification time (the real store sets the time of saving).</summary>
     internal sealed class SampleHistory : IChatHistory
     {
         private readonly List<ChatSummary> _items;
@@ -552,17 +614,17 @@ namespace NetIntelligentChat.UiPreview
             var now = DateTime.UtcNow;
             _items = new List<ChatSummary>
             {
-                Summary("sample-open", "Покажи мои заметки и добавь напоминание", now.AddMinutes(-4), "glm-4.6"),
-                Summary("c2", "Который сейчас час?", now.AddHours(-2), "glm-4.6"),
-                Summary("c3", "Сравни две заметки и предложи, какую сделать первой", now.AddDays(-1).AddHours(-1), "kimi-k2"),
-                Summary("c4", "Подготовь список задач на неделю по моим заметкам", now.AddDays(-3), "glm-4.6"),
-                Summary("c5", "Что нужно проверить перед отправкой чертежей", now.AddDays(-12), "qwen3-coder"),
-                Summary("c6", "Очень длинное название чата, которое не помещается в левую колонку и должно обрезаться многоточием", now.AddDays(-30), "deepseek-v3.2"),
+                Summary("sample-open", "Show my notes and add a reminder", now.AddMinutes(-4), "glm-4.6"),
+                Summary("c2", "What time is it now?", now.AddHours(-2), "glm-4.6"),
+                Summary("c3", "Compare two notes and suggest which to do first", now.AddDays(-1).AddHours(-1), "kimi-k2"),
+                Summary("c4", "Prepare the task list for the week from my notes", now.AddDays(-3), "glm-4.6"),
+                Summary("c5", "What to check before sending the drawings", now.AddDays(-12), "qwen3-coder"),
+                Summary("c6", "A very long chat title that does not fit into the left column and must be cut off with an ellipsis", now.AddDays(-30), "deepseek-v3.2"),
             };
             _records["sample-open"] = OpenChat();
             _records["sample-answer"] = AnswerChat();
             if (includeAnswer)
-                _items.Insert(0, Summary("sample-answer", "Что у меня на этой неделе и в каком порядке делать", now.AddMinutes(-1), "glm-4.6"));
+                _items.Insert(0, Summary("sample-answer", "What do I have this week and in what order to do it", now.AddMinutes(-1), "glm-4.6"));
         }
 
         private static ChatSummary Summary(string id, string title, DateTime updated, string model) =>
@@ -570,32 +632,32 @@ namespace NetIntelligentChat.UiPreview
 
         private static ChatRecord OpenChat()
         {
-            var record = new ChatRecord { Id = "sample-open", Title = "Покажи мои заметки и добавь напоминание", EngineId = EngineIds.BuiltIn, Model = "glm-4.6" };
-            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.User, Text = "Покажи мои заметки и скажи, что из них сделать сегодня." });
-            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Thought, Text = "Сначала прочитаю список заметок, затем узнаю текущую дату и время, чтобы выбрать срочные дела." });
+            var record = new ChatRecord { Id = "sample-open", Title = "Show my notes and add a reminder", EngineId = EngineIds.BuiltIn, Model = "glm-4.6" };
+            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.User, Text = "Show my notes and tell me which of them to do today." });
+            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Thought, Text = "First I will read the list of notes, then find out the current date and time to pick the urgent ones." });
             record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Tool, Text = "demo: list_notes", ToolId = "t1", Status = "completed" });
             record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Tool, Text = "demo: get_time", ToolId = "t2", Status = "completed" });
             record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Tool, Text = "demo: add_note", ToolId = "t3", Status = "failed" });
             record.Items.Add(new TranscriptItem
             {
                 Kind = TranscriptKind.Assistant,
-                Text = "Нашёл **2 заметки**. Вот что стоит сделать сегодня:\n\n## Список\n- «Позвонить поставщику» — срочно\n- «Проверить чертежи листа 12» — до конца дня\n\nЧтобы добавить напоминание, агент вызывает инструмент:\n```json\n{ \"tool\": \"add_note\", \"text\": \"Проверить чертежи листа 12\" }\n```\nИмя инструмента `add_note` видно в карточке подтверждения. Дальше можно:\n\n1. Добавить напоминание с временем.\n2. Выгрузить список вместе с датами.\n\nОдну заметку добавить не удалось: запись выключена.",
+                Text = "Found **2 notes**. This is what is worth doing today:\n\n## List\n- \"Call the supplier\" - urgent\n- \"Check the drawings of sheet 12\" - by the end of the day\n\nTo add a reminder, the agent calls a tool:\n```json\n{ \"tool\": \"add_note\", \"text\": \"Check the drawings of sheet 12\" }\n```\nThe tool name `add_note` is visible in the confirmation card. Next you can:\n\n1. Add a reminder with a time.\n2. Export the list together with the dates.\n\nOne note could not be added: writing is off.",
             });
-            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.User, Text = "Добавь заметку про звонок поставщику." });
-            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Error, Text = "Модель не ответила за 120 с. Проверьте подключение и попробуйте ещё раз." });
+            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.User, Text = "Add a note about the call to the supplier." });
+            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Error, Text = "The model did not answer in 120 s. Check the connection and try again." });
             return record;
         }
 
         private static ChatRecord AnswerChat()
         {
-            var record = new ChatRecord { Id = "sample-answer", Title = "Что у меня на этой неделе и в каком порядке делать", EngineId = EngineIds.BuiltIn, Model = "glm-4.6" };
-            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.User, Text = "Что у меня на этой неделе и в каком порядке делать? Дай таблицей и коротко объясни." });
+            var record = new ChatRecord { Id = "sample-answer", Title = "What do I have this week and in what order to do it", EngineId = EngineIds.BuiltIn, Model = "glm-4.6" };
+            record.Items.Add(new TranscriptItem { Kind = TranscriptKind.User, Text = "What do I have this week and in what order to do it? Give a table and explain briefly." });
             record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Tool, Text = "demo: list_notes", ToolId = "a1", Status = "completed" });
             record.Items.Add(new TranscriptItem { Kind = TranscriptKind.Tool, Text = "demo: get_time", ToolId = "a2", Status = "completed" });
             record.Items.Add(new TranscriptItem
             {
                 Kind = TranscriptKind.Assistant,
-                Text = "## План на неделю\n\nВ заметках **четыре** дела. Порядок по срокам, срочное сверху:\n\n| Дело | Срок | Часов | Статус |\n|:---|:---:|---:|:---|\n| Позвонить поставщику | сегодня | 0.5 | `срочно` |\n| Проверить чертежи листа 12 | пятница | 3 | в работе |\n| Согласовать смету по разделу «Отопление и вентиляция» с главным инженером проекта | следующая неделя | 6 | ждёт ответа |\n| Обновить реестр замечаний | пятница | 1.5 | не начато |\n\nНачните со звонка: от него зависит поставка, а остальное можно двигать.\n\n### Как отметить сделанное\n- Скажите агенту «отметь сделанным» и название дела.\n- Или добавьте новую заметку:\n\n```json\n{ \"tool\": \"add_note\", \"text\": \"Позвонить поставщику\", \"due\": \"2026-12-12\" }\n```\n\n1. Сначала срочное.\n2. Потом то, что блокирует других.\n3. Остальное по сроку; имя инструмента `list_notes` покажет всё ещё раз.",
+                Text = "## Plan for the week\n\nThe notes hold **four** tasks. In order of due date, the urgent one on top:\n\n| Task | Due | Hours | Status |\n|:---|:---:|---:|:---|\n| Call the supplier | today | 0.5 | `urgent` |\n| Check the drawings of sheet 12 | Friday | 3 | in progress |\n| Agree the estimate for the section \"Heating and ventilation\" with the chief project engineer | next week | 6 | waiting for an answer |\n| Update the register of remarks | Friday | 1.5 | not started |\n\nStart with the call: the delivery depends on it, and the rest can be moved.\n\n### How to mark a task as done\n- Tell the agent \"mark as done\" and the name of the task.\n- Or add a new note:\n\n```json\n{ \"tool\": \"add_note\", \"text\": \"Call the supplier\", \"due\": \"2026-12-12\" }\n```\n\n1. The urgent first.\n2. Then what blocks others.\n3. The rest by due date; the tool name `list_notes` will show everything again.",
             });
             return record;
         }
@@ -608,7 +670,7 @@ namespace NetIntelligentChat.UiPreview
         public void Clear() { }
     }
 
-    /// <summary>Место показа для снимков: окно создаёт сам сценарий, хозяину открывать нечего.</summary>
+    /// <summary>The place to show for snapshots: the window is created by the scenario itself, the host has nothing to open.</summary>
     internal sealed class PreviewSurface : IChatSurface
     {
         public bool IsOpen(string title) => false;

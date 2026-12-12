@@ -9,7 +9,7 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void Plain_text_is_one_paragraph_and_lines_become_breaks()
         {
-            var blocks = MarkdownLite.Parse("первая\nвторая\n\nтретья");
+            var blocks = MarkdownLite.Parse("first\nsecond\n\nthird");
 
             Assert.Equal(2, blocks.Count);
             Assert.Equal(MdBlockKind.Paragraph, blocks[0].Kind);
@@ -19,7 +19,7 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void Headings_lists_and_code_are_recognised()
         {
-            var blocks = MarkdownLite.Parse("## Итог\n- один\n* два\n3. три\n```\nvar x = 1;\n```\nконец");
+            var blocks = MarkdownLite.Parse("## Result\n- one\n* two\n3. three\n```\nvar x = 1;\n```\nend");
 
             Assert.Equal(new[] { MdBlockKind.Heading, MdBlockKind.Bullet, MdBlockKind.Bullet, MdBlockKind.Numbered, MdBlockKind.Preformatted, MdBlockKind.Paragraph },
                 blocks.Select(b => b.Kind).ToArray());
@@ -31,7 +31,7 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void Code_fence_keeps_its_language_for_the_block_header()
         {
-            var blocks = MarkdownLite.Parse("```json extra\n{ \"a\": 1 }\n```\n```\nбез языка\n```");
+            var blocks = MarkdownLite.Parse("```json extra\n{ \"a\": 1 }\n```\n```\nno language\n```");
 
             Assert.Equal("json", blocks[0].Language);
             Assert.Equal("{ \"a\": 1 }", blocks[0].Text);
@@ -50,7 +50,7 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void Table_with_header_separator_becomes_a_table_with_alignment()
         {
-            var blocks = MarkdownLite.Parse("| Имя | Кол-во | Итог |\n|:---|---:|:---:|\n| `a` | 1 | **да** |\n| b \\| c | 22 |");
+            var blocks = MarkdownLite.Parse("| Name | Count | Total |\n|:---|---:|:---:|\n| `a` | 1 | **yes** |\n| b \\| c | 22 |");
 
             Assert.Single(blocks);
             var table = blocks[0];
@@ -58,9 +58,9 @@ namespace NetIntelligentChat.Core.Tests
             Assert.True(table.HasHeader);
             Assert.Equal(new[] { "left", "right", "center" }, table.Alignments);
             Assert.Equal(3, table.Rows.Count);
-            Assert.Equal(new[] { "Имя", "Кол-во", "Итог" }, table.Rows[0]);
-            Assert.Equal(new[] { "`a`", "1", "**да**" }, table.Rows[1]);
-            // Недописанная строка добивается пустой ячейкой, «\|» остаётся символом внутри ячейки.
+            Assert.Equal(new[] { "Name", "Count", "Total" }, table.Rows[0]);
+            Assert.Equal(new[] { "`a`", "1", "**yes**" }, table.Rows[1]);
+            // An unfinished row is padded with an empty cell, "\|" stays a character inside the cell.
             Assert.Equal(new[] { "b | c", "22", "" }, table.Rows[2]);
             Assert.Contains("|:---|---:|:---:|", table.Text);
         }
@@ -91,12 +91,12 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void Bold_and_inline_code_are_split_out_and_unclosed_marks_stay_text()
         {
-            var inlines = MarkdownLite.ParseInlines("a **жирный** и `код` и **незакрыто и `тоже");
+            var inlines = MarkdownLite.ParseInlines("a **bold** and `code` and **unclosed and `also");
 
             Assert.Equal(new[] { MdInlineKind.Text, MdInlineKind.Bold, MdInlineKind.Text, MdInlineKind.Code, MdInlineKind.Text }, inlines.Select(i => i.Kind).ToArray());
-            Assert.Equal("жирный", inlines[1].Text);
-            Assert.Equal("код", inlines[3].Text);
-            Assert.Contains("**незакрыто", inlines[4].Text);
+            Assert.Equal("bold", inlines[1].Text);
+            Assert.Equal("code", inlines[3].Text);
+            Assert.Contains("**unclosed", inlines[4].Text);
         }
 
         [Fact]

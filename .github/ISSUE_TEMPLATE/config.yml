@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/mahach666/NetIntelligentChat/security/advisories/new
+    about: Do not open a public issue; use the private report.

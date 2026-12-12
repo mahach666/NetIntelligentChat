@@ -12,7 +12,7 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
-    /// <summary>Пункт списка выбора: значок, название, пояснение в одну-две строки.</summary>
+    /// <summary>An item of the choice list: an icon, a name, an explanation in one or two lines.</summary>
     internal sealed class ChoiceOption
     {
         public ChoiceOption(string id, string icon, string iconBrush, string title, string description, string automationId = null)
@@ -28,7 +28,7 @@ namespace NetIntelligentChat.Wpf
         public string Id { get; }
         public string Icon { get; }
 
-        /// <summary>Ключ кисти палитры для значка (Muted, Warn, Danger…).</summary>
+        /// <summary>The palette brush key for the icon (Muted, Warn, Danger…).</summary>
         public string IconBrush { get; }
 
         public string Title { get; }
@@ -37,8 +37,8 @@ namespace NetIntelligentChat.Wpf
     }
 
     /// <summary>
-    /// Кнопка под полем ввода, которая открывает список вариантов с пояснениями: значок, название, описание, галочка у выбранного.
-    /// Так сделаны выбор режима доступа и усилия рассуждения. Список закрывается по Esc и щелчку снаружи, листается стрелками.
+    /// A button under the input box that opens a list of options with explanations: an icon, a name, a description, a check mark at the selected one.
+    /// The access mode and the reasoning effort pickers are built with it. The list closes on Esc and on a click outside, and is navigated with the arrow keys.
     /// </summary>
     internal sealed class ChoiceMenu
     {
@@ -54,8 +54,9 @@ namespace NetIntelligentChat.Wpf
         private bool _compact;
         private string _chipLabel = "";
 
-        /// <param name="header">Заголовок списка («Режим»).</param>
-        /// <param name="keysHint">Подсказка клавиш справа от заголовка (необязательно): клавиши через «+», затем слова, например «Shift|Tab» и «переключить».</param>
+        /// <param name="header">The header of the list ("Mode").</param>
+        /// <param name="keys">The keys of the hint to the right of the header (optional), for example "Shift" and "Tab".</param>
+        /// <param name="keysCaption">The words after the keys, for example "switch".</param>
         public ChoiceMenu(string header, string[] keys, string keysCaption, Action<string> pick, double width = 380)
         {
             _pick = pick;
@@ -100,7 +101,7 @@ namespace NetIntelligentChat.Wpf
                 Width = width,
                 CornerRadius = new CornerRadius(Ui.RadiusComposer),
                 BorderThickness = new Thickness(1),
-                Margin = new Thickness(14, 14, 14, 10), // поля нужны для тени: окно списка прозрачное и без полей её обрежет
+                Margin = new Thickness(14, 14, 14, 10), // margins are needed for the shadow: the list window is transparent, and without margins it would be clipped
                 Child = stack,
                 Effect = new DropShadowEffect { BlurRadius = 20, ShadowDepth = 4, Direction = 270, Opacity = 0.3, Color = Colors.Black },
             }.Themed(Border.BackgroundProperty, "Raised").Themed(Border.BorderBrushProperty, "BorderStrong");
@@ -133,10 +134,10 @@ namespace NetIntelligentChat.Wpf
             _popup.Opened += (s, e) => FocusSelected();
         }
 
-        /// <summary>Кнопка в панели под полем ввода.</summary>
+        /// <summary>A button in the panel under the input box.</summary>
         public Button Chip { get; }
 
-        /// <summary>Окно списка. Его нужно положить в то же дерево, что и кнопка, чтобы оно получило оформление.</summary>
+        /// <summary>The list window. It has to be put into the same tree as the button so that it gets the styling.</summary>
         public Popup Popup => _popup;
 
         public bool IsOpen => _popup.IsOpen;
@@ -145,7 +146,7 @@ namespace NetIntelligentChat.Wpf
 
         public IReadOnlyList<ChoiceOption> Options => _options;
 
-        /// <summary>Задаёт варианты и выбранный. Подпись кнопки берётся у выбранного.</summary>
+        /// <summary>Sets the options and the selected one. The button caption is taken from the selected one.</summary>
         public void SetOptions(IReadOnlyList<ChoiceOption> options, string selectedId)
         {
             _options = options ?? new ChoiceOption[0];
@@ -154,14 +155,14 @@ namespace NetIntelligentChat.Wpf
             UpdateChip();
         }
 
-        /// <summary>Подпись кнопки: название выбранного варианта, а в узком окне только значок.</summary>
+        /// <summary>The button caption: the name of the selected option, and in a narrow window only the icon.</summary>
         public void Compact(bool compact)
         {
             _compact = compact;
             UpdateChip();
         }
 
-        /// <summary>Подпись для чтения с экрана и подсказка кнопки.</summary>
+        /// <summary>The caption for screen readers and the button's tooltip.</summary>
         public void Describe(string automationName, string tooltip, string chipLabel = null)
         {
             AutomationProperties.SetName(Chip, automationName);
@@ -177,7 +178,7 @@ namespace NetIntelligentChat.Wpf
 
         public void Close() => _popup.IsOpen = false;
 
-        /// <summary>Следующий вариант по кругу (для горячей клавиши).</summary>
+        /// <summary>The next option in a cycle (for the hotkey).</summary>
         public string Next()
         {
             if (_options.Count == 0)
@@ -194,7 +195,7 @@ namespace NetIntelligentChat.Wpf
             return _options[index].Id;
         }
 
-        /// <summary>Содержимое списка для снимков интерфейса: окно без вложенного дерева не рисуется.</summary>
+        /// <summary>The content of the list for interface snapshots: a window without a nested tree is not drawn.</summary>
         public FrameworkElement TakePanelForPreview()
         {
             _popup.Child = null;
@@ -260,11 +261,11 @@ namespace NetIntelligentChat.Wpf
                 button.SetResourceReference(Control.BackgroundProperty, "Hover");
             if (!string.IsNullOrEmpty(option.AutomationId))
                 AutomationProperties.SetAutomationId(button, option.AutomationId);
-            AutomationProperties.SetName(button, option.Title + (selected ? " (" + Loc.T("выбрано") + ")" : "") + ". " + option.Description);
+            AutomationProperties.SetName(button, option.Title + (selected ? " (" + Loc.T("selected") + ")" : "") + ". " + option.Description);
             button.Click += (s, e) =>
             {
                 Close();
-                // Фокус был внутри закрывшегося окна и пропал бы: следующий Tab начинался бы «в никуда». Возвращаем его на кнопку.
+                // The focus was inside the window that closed and would be lost: the next Tab would start "nowhere". Return it to the button.
                 Chip.Focus();
                 _pick(option.Id);
             };

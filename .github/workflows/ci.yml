@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Сборка и тесты (Windows)
+    name: Build and test (Windows)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,21 +30,48 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      - name: Сборка
+      - name: Build
         run: dotnet build NetIntelligentChat.sln -c Release -nologo -warnaserror
 
-      - name: Сборка без внешних движков
+      - name: Build without external engines
         run: dotnet build src/NetIntelligentChat.Demo/NetIntelligentChat.Demo.csproj -c Release -nologo -warnaserror -p:NicWithExternalEngines=false -p:OutDir=bin/NoEngines/
 
-      - name: Тесты
+      - name: Test
         run: dotnet test tests/NetIntelligentChat.Core.Tests -c Release --no-build -nologo --logger "trx;LogFileName=tests.trx"
 
-      - name: Снимки интерфейса
+      - name: UI snapshots
         shell: pwsh
         run: |
-          # Окна чата и настроек рисуются в картинки без приложения-хозяина: ошибка разбора стилей или построения окна роняет шаг.
+          # The chat and settings windows are rendered to images without a host application: a style parse or window build error fails the step.
           & "tests/NetIntelligentChat.UiPreview/bin/Release/net48/NetIntelligentChat.UiPreview.exe" ui-preview
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The packages are built and used the way a stranger would: restored from a folder and compiled into a fresh project.
+      - name: Pack
+        shell: pwsh
+        run: |
+          foreach ($project in 'Core', 'Wpf', 'Sources') {
+            dotnet pack "src/NetIntelligentChat.$project" -c Release -nologo -warnaserror -o artifacts
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Build the package consumers
+        shell: pwsh
+        run: |
+          foreach ($consumer in 'BinaryConsumer', 'SourcesConsumer') {
+            dotnet build "tests/PackageConsumer/$consumer" -c Release -nologo -warnaserror "-p:PackageFeed=$PWD/artifacts"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          # A host that compiles the sources keeps one assembly: no chat library lies next to it.
+          $output = Get-ChildItem tests/PackageConsumer/SourcesConsumer/bin/Release/net48 -Name
+          if ($output -match '^NetIntelligentChat\.(Core|Wpf)\.dll$') { throw "SourcesConsumer output holds a chat library: $output" }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: packages
+          path: artifacts/*
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v7
         if: always()

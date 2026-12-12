@@ -9,97 +9,97 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Settings
 {
-    /// <summary>Идентификаторы встроенных профилей движка.</summary>
+    /// <summary>Identifiers of the built-in engine profiles.</summary>
     public static class EngineIds
     {
-        /// <summary>Встроенный агент: работает внутри процесса клиента, внешних программ не запускает. Движок по умолчанию.</summary>
+        /// <summary>The built-in agent: works inside the host process and starts no external programs. The default engine.</summary>
         public const string BuiltIn = "builtin";
 
         public const string OpenCode = "opencode";
         public const string Goose = "goose";
 
-        /// <summary>Любой ACP-движок: пользователь сам указывает команду запуска.</summary>
+        /// <summary>Any ACP engine: the user gives the start command.</summary>
         public const string Custom = "custom";
 
         public static string DisplayName(string engineId)
         {
             switch (engineId)
             {
-                case BuiltIn: return Loc.T("Встроенный агент");
+                case BuiltIn: return Loc.T("Built-in agent");
                 case OpenCode: return "OpenCode";
                 case Goose: return "Goose";
-                default: return Loc.T("Свой движок");
+                default: return Loc.T("Custom engine");
             }
         }
     }
 
-    /// <summary>Именованное значение: переменная окружения внешнего движка (DEEPSEEK_API_KEY и т.п.) или HTTP-заголовок встроенного агента.</summary>
+    /// <summary>A named value: an environment variable of an external engine (DEEPSEEK_API_KEY and so on) or an HTTP header of the built-in agent.</summary>
     public sealed class EnvVarSetting
     {
         public string Name { get; set; }
         public string Value { get; set; }
 
-        /// <summary>Секрет хранится на диске в защищённом виде (DPAPI) и не показывается в окне настроек.</summary>
+        /// <summary>The secret is stored on disk in protected form (DPAPI) and is not shown in the settings window.</summary>
         public bool Secret { get; set; }
     }
 
     /// <summary>
-    /// Провайдер модели для встроенного агента: адрес OpenAI-совместимого API (chat/completions), ключ, заголовки и кэш списка моделей.
-    /// В настройках их может быть несколько; активный выбирается в окне выбора модели.
+    /// A model provider for the built-in agent: the address of an OpenAI-compatible API (chat/completions), the key, headers and the model list cache.
+    /// There can be several in the settings; the active one is chosen in the model picker.
     /// </summary>
     public sealed class BuiltInAgentSettings
     {
         public const string DefaultId = "default";
 
-        /// <summary>Стабильный идентификатор: по нему настройки и шапка чата находят провайдера.</summary>
+        /// <summary>A stable identifier: the settings and the chat header find the provider by it.</summary>
         public string Id { get; set; } = DefaultId;
 
-        public string Name { get; set; } = "Провайдер";
+        public string Name { get; set; } = "Provider";
 
-        /// <summary>Адрес API без /chat/completions, например https://api.openai.com/v1 или http://localhost:11434/v1.</summary>
+        /// <summary>The API address without /chat/completions, for example https://api.openai.com/v1 or http://localhost:11434/v1.</summary>
         public string BaseUrl { get; set; }
 
-        /// <summary>Ключ API. На диске хранится в защищённом виде (DPAPI), в журнал не попадает.</summary>
+        /// <summary>The API key. Stored on disk in protected form (DPAPI), never written to the log.</summary>
         public string ApiKey { get; set; }
 
-        /// <summary>Дополнительные заголовки запроса (api-key для Azure OpenAI, заголовки шлюза компании).</summary>
+        /// <summary>Extra request headers (api-key for Azure OpenAI, headers of a company gateway).</summary>
         public List<EnvVarSetting> Headers { get; set; } = new List<EnvVarSetting>();
 
-        /// <summary>Модель, выбранная у этого провайдера в последний раз.</summary>
+        /// <summary>The model last selected for this provider.</summary>
         public string LastModel { get; set; }
 
-        /// <summary>Список моделей, полученный у провайдера (GET /models). Кэш для выпадающего списка: пустой список допустим, имя модели можно ввести вручную.</summary>
+        /// <summary>The model list received from the provider (GET /models). A cache for the drop-down list: an empty list is fine, the model name can be typed by hand.</summary>
         public List<string> Models { get; set; } = new List<string>();
 
-        /// <summary>Ожидание ответа: до заголовков ответа и между фрагментами потока.</summary>
+        /// <summary>Wait for the answer: until the response headers and between the chunks of the stream.</summary>
         public int TimeoutSeconds { get; set; } = 120;
 
-        /// <summary>Сколько раундов «модель → инструменты» допустимо в одном ответе.</summary>
+        /// <summary>How many "model → tools" rounds are allowed in one answer.</summary>
         public int MaxToolRounds { get; set; } = 15;
 
-        /// <summary>Предел истории беседы в символах (около трети — токены). При превышении старые ходы вычищаются.</summary>
+        /// <summary>Limit of the conversation history in characters (about a third of it is tokens). When exceeded, old turns are trimmed.</summary>
         public int ContextLimitChars { get; set; } = 240000;
 
         public double? Temperature { get; set; }
     }
 
-    /// <summary>Папка, к которой агент получает доступ по файловым инструментам.</summary>
+    /// <summary>A folder the agent can reach with the file tools.</summary>
     public sealed class FolderGrant
     {
         public string Path { get; set; }
 
-        /// <summary>Разрешено ли менять файлы. Каждая запись всё равно подтверждается карточкой и требует режима записи.</summary>
+        /// <summary>Whether files may be changed. Every write is still confirmed with a card and requires the write mode.</summary>
         public bool Write { get; set; }
     }
 
-    /// <summary>Оформление окна чата.</summary>
+    /// <summary>The look of the chat window.</summary>
     public static class ThemeModes
     {
         public const string Auto = "auto";
         public const string Light = "light";
         public const string Dark = "dark";
 
-        /// <summary>Приводит значение из файла настроек к одному из трёх допустимых.</summary>
+        /// <summary>Brings a value from the settings file to one of the three valid ones.</summary>
         public static string Normalize(string value)
         {
             var text = (value ?? "").Trim().ToLowerInvariant();
@@ -107,58 +107,58 @@ namespace NetIntelligentChat.Core.Settings
         }
     }
 
-    /// <summary>Доступ агента к файлам компьютера. По умолчанию выключен: агент видит только Pilot.</summary>
+    /// <summary>The agent's access to the computer's files. Off by default: the agent sees only the application.</summary>
     public sealed class FileAccessSettings
     {
         public bool Enabled { get; set; }
 
         public List<FolderGrant> Folders { get; set; } = new List<FolderGrant>();
 
-        /// <summary>Сколько килобайт файла агент получает за одно чтение.</summary>
+        /// <summary>How many kilobytes of a file the agent gets in one read.</summary>
         public int MaxReadKb { get; set; } = 256;
     }
 
-    /// <summary>Доступ агента к сети (инструмент web_fetch). По умолчанию выключен.</summary>
+    /// <summary>The agent's access to the network (the web_fetch tool). Off by default.</summary>
     public sealed class WebAccessSettings
     {
         public bool Enabled { get; set; }
 
-        /// <summary>Узлы, к которым агент ходит без вопроса: имена через запятую или перевод строки. Остальные подтверждаются карточкой.</summary>
+        /// <summary>Hosts the agent visits without asking: names separated by commas or line breaks. The rest are confirmed with a card.</summary>
         public string AllowedHosts { get; set; }
     }
 
-    /// <summary>Режимы подтверждения вызовов инструментов внешнего сервера MCP.</summary>
+    /// <summary>Confirmation modes for calls to the tools of an external MCP server.</summary>
     public static class McpConfirm
     {
-        /// <summary>Спрашивать перед каждым вызовом.</summary>
+        /// <summary>Ask before every call.</summary>
         public const string Ask = "ask";
 
-        /// <summary>Без вопроса только инструменты, которые сервер сам пометил как «только чтение».</summary>
+        /// <summary>Without asking only for the tools the server itself marked as read only.</summary>
         public const string ReadOnlyAuto = "readonly";
 
-        /// <summary>Не спрашивать никогда (для доверенных серверов).</summary>
+        /// <summary>Never ask (for trusted servers).</summary>
         public const string Never = "never";
     }
 
     /// <summary>
-    /// Внешний сервер MCP: расширение набора инструментов агента. Сервер по сети (Url) или локальная программа (Command, только если
-    /// пользователь отдельно разрешил запуск локальных серверов).
+    /// An external MCP server: an extension of the agent's tool set. A server over the network (Url) or a local program (Command, only if
+    /// the user separately allowed starting local servers).
     /// </summary>
     public sealed class McpServerSetting
     {
         public string Id { get; set; } = Guid.NewGuid().ToString("N").Substring(0, 8);
 
-        /// <summary>Короткое имя: префикс имён инструментов (имя_инструмент), только латиница, цифры, «_» и «-».</summary>
+        /// <summary>A short name: the prefix of the tool names (name_tool), Latin letters, digits, "_" and "-" only.</summary>
         public string Name { get; set; }
 
         public bool Enabled { get; set; } = true;
 
-        /// <summary>Адрес MCP по HTTP (Streamable HTTP). Если пуст, используется <see cref="Command"/>.</summary>
+        /// <summary>The MCP address over HTTP (Streamable HTTP). If empty, <see cref="Command"/> is used.</summary>
         public string Url { get; set; }
 
         public List<EnvVarSetting> Headers { get; set; } = new List<EnvVarSetting>();
 
-        /// <summary>Локальная программа сервера MCP (stdio). Запускается только при включённой настройке <see cref="ChatSettings.AllowLocalMcpServers"/>.</summary>
+        /// <summary>A local MCP server program (stdio). Started only when <see cref="ChatSettings.AllowLocalMcpServers"/> is on.</summary>
         public string Command { get; set; }
 
         public string Arguments { get; set; }
@@ -168,17 +168,17 @@ namespace NetIntelligentChat.Core.Settings
         public string Confirm { get; set; } = McpConfirm.Ask;
     }
 
-    /// <summary>Настройки чата пользователя Windows. Хранятся вне базы Pilot, в %LocalAppData%\PilotIntelligentChat.</summary>
+    /// <summary>The chat settings of a Windows user. Stored outside the host's database, in %LocalAppData%\&lt;productId&gt;.</summary>
     public sealed class ChatSettings
     {
         public string EngineId { get; set; } = EngineIds.BuiltIn;
 
-        /// <summary>Провайдеры моделей встроенного агента. Список заполняется при первом обращении к <see cref="BuiltIn"/>.</summary>
+        /// <summary>Model providers of the built-in agent. The list is filled on the first access to <see cref="BuiltIn"/>.</summary>
         public List<BuiltInAgentSettings> Providers { get; set; } = new List<BuiltInAgentSettings>();
 
         public string ActiveProviderId { get; set; } = BuiltInAgentSettings.DefaultId;
 
-        /// <summary>Активный провайдер. Если список пуст, создаётся пустой провайдер по умолчанию.</summary>
+        /// <summary>The active provider. If the list is empty, an empty default provider is created.</summary>
         [JsonIgnore]
         public BuiltInAgentSettings BuiltIn
         {
@@ -192,45 +192,45 @@ namespace NetIntelligentChat.Core.Settings
             }
         }
 
-        /// <summary>Доступ агента к файлам компьютера.</summary>
+        /// <summary>The agent's access to the computer's files.</summary>
         public FileAccessSettings Files { get; set; } = new FileAccessSettings();
 
-        /// <summary>Доступ агента к сети.</summary>
+        /// <summary>The agent's access to the network.</summary>
         public WebAccessSettings Web { get; set; } = new WebAccessSettings();
 
-        /// <summary>Внешние серверы MCP: расширения набора инструментов.</summary>
+        /// <summary>External MCP servers: extensions of the tool set.</summary>
         public List<McpServerSetting> McpServers { get; set; } = new List<McpServerSetting>();
 
         /// <summary>
-        /// Разрешить запуск локальных серверов MCP (дочерние процессы клиента). Выключено по умолчанию: во многих компаниях
-        /// запуск неутверждённых программ запрещён. Серверы по сети (Url) от этой настройки не зависят.
+        /// Allow starting local MCP servers (child processes of the host). Off by default: many companies
+        /// forbid running unapproved programs. Servers over the network (Url) do not depend on this setting.
         /// </summary>
         public bool AllowLocalMcpServers { get; set; }
 
-        /// <summary>Оформление окна чата: <see cref="ThemeModes"/>. «auto» следует за темой приложений Windows.</summary>
+        /// <summary>The look of the chat window: <see cref="ThemeModes"/>. "auto" follows the Windows app theme.</summary>
         public string Theme { get; set; } = ThemeModes.Auto;
 
-        /// <summary>Язык интерфейса: «auto» (язык приложения-хозяина, а без него Windows), «ru» или «en» (<see cref="LanguageCodes"/>).</summary>
+        /// <summary>Interface language: "auto" (the host application's language, without it Windows), or a code from <see cref="LanguageCodes"/> ("en", "ru", …).</summary>
         public string Language { get; set; } = LanguageCodes.Auto;
 
         /// <summary>
-        /// Разрешить в списке режимов пункт «Без подтверждений» (запись без карточек). Выключено: пункта нет. Сам режим между запусками
-        /// не сохраняется: чат всегда открывается в <see cref="DefaultWriteMode"/>.
+        /// Allow the "No confirmations" item in the mode list (writes without cards). Off: no such item. The mode itself is not saved
+        /// between runs: the chat always opens in <see cref="DefaultWriteMode"/>.
         /// </summary>
         public bool AllowUnattendedWrites { get; set; }
 
         /// <summary>
-        /// Усилие рассуждения по моделям: ключ «провайдер/модель» (<see cref="EffortKey"/>), значение из <see cref="ReasoningEffort"/>.
-        /// Нет записи или пусто: параметр не отправляется, модель рассуждает как задумал провайдер.
+        /// Reasoning effort per model: the key is "provider/model" (<see cref="EffortKey"/>), the value is from <see cref="ReasoningEffort"/>.
+        /// No entry or empty: the parameter is not sent and the model reasons as the provider intended.
         /// </summary>
         public Dictionary<string, string> ModelEfforts { get; set; } = new Dictionary<string, string>();
 
-        /// <summary>Показывать выбор усилия рассуждения для любой модели, а не только для тех, что похожи на рассуждающие.</summary>
+        /// <summary>Show the reasoning effort picker for any model, not only for those that look like reasoning models.</summary>
         public bool AlwaysShowEffort { get; set; }
 
         public static string EffortKey(string providerId, string model) => (providerId ?? "") + "/" + (model ?? "").Trim();
 
-        /// <summary>Усилие рассуждения, выбранное для модели; пусто, если не выбрано.</summary>
+        /// <summary>The reasoning effort chosen for the model; empty if none.</summary>
         public string GetEffort(string providerId, string model)
         {
             if (ModelEfforts != null && ModelEfforts.TryGetValue(EffortKey(providerId, model), out var value))
@@ -238,7 +238,7 @@ namespace NetIntelligentChat.Core.Settings
             return "";
         }
 
-        /// <summary>Запоминает усилие для модели. Пустое значение убирает запись.</summary>
+        /// <summary>Remembers the effort for a model. An empty value removes the entry.</summary>
         public void SetEffort(string providerId, string model, string effort)
         {
             ModelEfforts = ModelEfforts ?? new Dictionary<string, string>();
@@ -250,51 +250,51 @@ namespace NetIntelligentChat.Core.Settings
                 ModelEfforts[key] = value;
         }
 
-        /// <summary>Хранить историю чатов на диске (зашифрованно, в профиле пользователя).</summary>
+        /// <summary>Keep the chat history on disk (encrypted, in the user's profile).</summary>
         public bool SaveHistory { get; set; } = true;
 
-        /// <summary>Сколько чатов хранить. Старые удаляются.</summary>
+        /// <summary>How many chats to keep. Old ones are deleted.</summary>
         public int HistoryMaxChats { get; set; } = 200;
 
-        /// <summary>Путь к исполняемому файлу движка. Пусто: искать в PATH и привычных местах.</summary>
+        /// <summary>Path to the engine's executable. Empty: search PATH and the usual places.</summary>
         public string ExecutablePath { get; set; }
 
-        /// <summary>Дополнительные аргументы запуска. Для «Свой движок» это вся команда после пути, например «acp --stdio».</summary>
+        /// <summary>Extra start arguments. For "Custom engine" this is the whole command after the path, for example "acp --stdio".</summary>
         public string ExtraArguments { get; set; }
 
-        /// <summary>Модель, если движок поддерживает выбор по ACP. Пусто: модель по умолчанию из настроек движка.</summary>
+        /// <summary>The model, if the engine supports choosing it over ACP. Empty: the default model from the engine's settings.</summary>
         public string ModelId { get; set; }
 
-        /// <summary>Режим записи при открытии чата. По умолчанию «Только чтение».</summary>
+        /// <summary>The write mode when a chat is opened. Read only by default.</summary>
         public WriteMode DefaultWriteMode { get; set; } = WriteMode.ReadOnly;
 
         /// <summary>
-        /// Двойное подтверждение: перед каждым вызовом инструмента спрашивать разрешение ещё и у движка (в окне чата).
-        /// Выключено: разрешения движка подтверждаются автоматически, а запись подтверждает только карточка в клиенте Pilot.
+        /// Double confirmation: before every tool call also ask the engine's permission (in the chat window).
+        /// Off: the engine's permissions are confirmed automatically and writing is confirmed only by the card in the host.
         /// </summary>
         public bool AskAgentPermissions { get; set; }
 
-        /// <summary>Дополнительные инструкции для агента, добавляются к системному промпту (терминология компании и т.п.).</summary>
+        /// <summary>Extra instructions for the agent, added to the system prompt (company terminology and so on).</summary>
         public string ExtraInstructions { get; set; }
 
         /// <summary>
-        /// JSON, который накладывается поверх конфигурации OpenCode, сгенерированной модулем (слияние объектов, массивы заменяются).
-        /// Нужен для своих провайдеров и адресов шлюза: {"providers":{"my":{"settings":{"baseURL":"https://..."}}}}.
+        /// JSON laid over the OpenCode configuration generated by the module (objects are merged, arrays are replaced).
+        /// Needed for your own providers and gateway addresses: {"providers":{"my":{"settings":{"baseURL":"https://..."}}}}.
         /// </summary>
         public string OpenCodeConfigOverride { get; set; }
 
         public List<EnvVarSetting> Environment { get; set; } = new List<EnvVarSetting>();
 
         /// <summary>
-        /// Базы Pilot, в которых чат разрешён: имена через запятую или точку с запятой. Пусто: любая база.
-        /// Нужно, чтобы чат нельзя было случайно открыть в рабочей базе, пока он проверяется на демо-данных.
+        /// Databases (or other contexts) where the chat is allowed: names separated by commas or semicolons. Empty: any.
+        /// Needed so that the chat cannot be opened in a production database by accident while it is being tried on demo data.
         /// </summary>
         public string AllowedDatabases { get; set; }
 
-        /// <summary>Выбор пользователя по группам инструментов приложения: идентификатор группы и включена ли она. Нет записи: значение по умолчанию группы.</summary>
+        /// <summary>The user's choice per group of the application's tools: the group id and whether it is on. No entry: the group's default.</summary>
         public Dictionary<string, bool> ToolGroups { get; set; } = new Dictionary<string, bool>();
 
-        /// <summary>Включена ли группа инструментов приложения. Группа, которой нет в профиле хозяина, считается включённой.</summary>
+        /// <summary>Whether a group of the application's tools is on. A group that is not in the host's profile counts as on.</summary>
         public bool IsToolGroupEnabled(ChatProfile profile, string id)
         {
             if (ToolGroups != null && ToolGroups.TryGetValue(id, out var chosen))
@@ -303,10 +303,10 @@ namespace NetIntelligentChat.Core.Settings
             return group?.EnabledByDefault ?? true;
         }
 
-        /// <summary>Ключ в <see cref="ToolGroups"/> для источника инструментов (модуль приложения, <see cref="Extensibility.IChatToolSource"/>).</summary>
+        /// <summary>The key in <see cref="ToolGroups"/> for a tool source (an application module, <see cref="Extensibility.IChatToolSource"/>).</summary>
         public static string ToolSourceKey(string id) => "source:" + id;
 
-        /// <summary>Включил ли пользователь источник инструментов. Нет записи: выключен, подключённый модуль сам ничего не получает.</summary>
+        /// <summary>Whether the user switched the tool source on. No entry: off, a plugged-in module gets nothing by itself.</summary>
         public bool IsToolSourceEnabled(string id) =>
             ToolGroups != null && ToolGroups.TryGetValue(ToolSourceKey(id), out var chosen) && chosen;
 
@@ -319,8 +319,8 @@ namespace NetIntelligentChat.Core.Settings
         }
 
         /// <summary>
-        /// Поля из файла настроек, которых нет в этой версии. Нужны для переноса настроек версии, где был один блок «BuiltIn»
-        /// (см. <see cref="ChatSettingsStore"/>): сохранённый адрес и ключ не должны пропадать при обновлении.
+        /// Fields from the settings file that this version does not know. Needed to carry over the settings of a version that had a single "BuiltIn" block
+        /// (see <see cref="ChatSettingsStore"/>): the saved address and key must not be lost on update.
         /// </summary>
         [JsonExtensionData]
         public IDictionary<string, JToken> ExtensionData { get; set; }
@@ -328,21 +328,21 @@ namespace NetIntelligentChat.Core.Settings
         public ChatSettings Clone() => JsonConvert.DeserializeObject<ChatSettings>(JsonConvert.SerializeObject(this));
     }
 
-    /// <summary>Защита секретов на диске. В модуле клиента — DPAPI текущего пользователя Windows.</summary>
+    /// <summary>Protection of secrets on disk. In the host module it is the DPAPI of the current Windows user.</summary>
     public interface ISecretProtector
     {
         string Protect(string plain);
         string Unprotect(string protectedValue);
     }
 
-    /// <summary>Для тестов и систем без DPAPI: хранит значение как есть. В боевом коде не используется.</summary>
+    /// <summary>For tests and systems without DPAPI: stores the value as is. Not used in production code.</summary>
     public sealed class PlainSecretProtector : ISecretProtector
     {
         public string Protect(string plain) => plain;
         public string Unprotect(string protectedValue) => protectedValue;
     }
 
-    /// <summary>Чтение и запись settings.json. Запись атомарная, битый файл откладывается в сторону и заменяется настройками по умолчанию.</summary>
+    /// <summary>Reads and writes settings.json. Writes are atomic; a damaged file is moved aside and replaced with the defaults.</summary>
     public sealed class ChatSettingsStore
     {
         private const string SecretPrefix = "protected:";
@@ -351,7 +351,7 @@ namespace NetIntelligentChat.Core.Settings
         private readonly ISecretProtector _protector;
         private readonly Func<ChatSettings> _defaults;
 
-        /// <param name="defaults">Настройки первого запуска (когда файла нет или он повреждён): хозяин задаёт свои провайдеры, тему, режим. Пусто: общие значения.</param>
+        /// <param name="defaults">Settings of the first run (when there is no file or it is damaged): the host sets its own providers, theme, mode. Empty: the common values.</param>
         public ChatSettingsStore(string path, ISecretProtector protector, Func<ChatSettings> defaults = null)
         {
             _path = path;
@@ -387,7 +387,7 @@ namespace NetIntelligentChat.Core.Settings
                 }
                 catch (IOException)
                 {
-                    // Не получилось отложить файл: перезапишем при следующем сохранении.
+                    // Could not move the file aside: it will be overwritten on the next save.
                 }
                 return Defaults();
             }
@@ -408,7 +408,7 @@ namespace NetIntelligentChat.Core.Settings
                 File.Move(temp, _path);
         }
 
-        /// <summary>Приводит списки к рабочему виду после чтения: отсутствующие в файле поля не должны оставаться null.</summary>
+        /// <summary>Brings the lists to a working state after reading: fields missing from the file must not stay null.</summary>
         private static void Normalize(ChatSettings settings)
         {
             settings.Theme = ThemeModes.Normalize(settings.Theme);
@@ -431,10 +431,10 @@ namespace NetIntelligentChat.Core.Settings
                 server.Headers = server.Headers ?? new List<EnvVarSetting>();
                 server.Environment = server.Environment ?? new List<EnvVarSetting>();
             }
-            _ = settings.BuiltIn; // гарантирует хотя бы одного провайдера
+            _ = settings.BuiltIn; // guarantees at least one provider
         }
 
-        /// <summary>Перенос настроек первой версии: один блок «BuiltIn» (адрес, ключ, заголовки) становится первым провайдером.</summary>
+        /// <summary>Migration of the first version's settings: the single "BuiltIn" block (address, key, headers) becomes the first provider.</summary>
         private static void MigrateSingleProvider(ChatSettings settings)
         {
             if (settings.ExtensionData == null || !settings.ExtensionData.TryGetValue("BuiltIn", out var legacyToken))
@@ -456,14 +456,14 @@ namespace NetIntelligentChat.Core.Settings
                 return;
             legacy.Id = BuiltInAgentSettings.DefaultId;
             var preset = ProviderPreset.All.FirstOrDefault(p => string.Equals(p.BaseUrl, (legacy.BaseUrl ?? "").TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
-            legacy.Name = preset?.Name ?? "Провайдер";
+            legacy.Name = preset?.Name ?? "Provider";
             if (string.IsNullOrWhiteSpace(legacy.LastModel))
                 legacy.LastModel = settings.ModelId;
             settings.Providers.Add(legacy);
             settings.ActiveProviderId = legacy.Id;
         }
 
-        /// <summary>Применяет преобразование ко всем секретам: ключам провайдеров и значениям, помеченным секретными.</summary>
+        /// <summary>Applies a transformation to all secrets: provider keys and values marked secret.</summary>
         private static void TransformSecrets(ChatSettings settings, Func<string, string> transform)
         {
             foreach (var item in AllSecretItems(settings).Where(e => e.Secret && e.Value != null))
@@ -490,7 +490,7 @@ namespace NetIntelligentChat.Core.Settings
             }
             catch (Exception)
             {
-                // Файл настроек скопирован на другой компьютер или в другую учётную запись: секрет не расшифровать, пользователь введёт заново.
+                // The settings file was copied to another computer or another account: the secret cannot be decrypted, the user will enter it again.
                 return null;
             }
         }

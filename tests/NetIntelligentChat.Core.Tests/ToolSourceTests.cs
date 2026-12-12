@@ -15,14 +15,14 @@ using Xunit;
 
 namespace NetIntelligentChat.Core.Tests
 {
-    /// <summary>Подключаемые модули приложения: реестр источников инструментов и ограждение их кода.</summary>
+    /// <summary>Application modules that plug in: the registry of tool sources and the fence around their code.</summary>
     public class ToolSourceTests
     {
         private sealed class FakeSource : IChatToolSource
         {
             public string Id { get; set; } = "clash";
-            public string Title { get; set; } = "Коллизии";
-            public string Description { get; set; } = "Результаты проверки коллизий.";
+            public string Title { get; set; } = "Clashes";
+            public string Description { get; set; } = "Results of the clash check.";
             public Action<IChatToolBuilder> Describe { get; set; }
             public int Calls { get; set; }
 
@@ -38,9 +38,9 @@ namespace NetIntelligentChat.Core.Tests
         private static FakeSource Clashes(List<string> resolved = null) => new FakeSource
         {
             Describe = tools => tools
-                .Read("list", "Список коллизий", NoArgs, (args, ct) => Task.FromResult<object>(new[] { "К-1", "К-2" }))
-                .Write("resolve", "Пометить решённой", ToolArgs.Schema(new JObject { ["id"] = ToolArgs.Str("Номер") }, "id"),
-                    args => new ConfirmationRequest { Title = "пометить решённой", Lines = new[] { (string)args["id"] } },
+                .Read("list", "List of clashes", NoArgs, (args, ct) => Task.FromResult<object>(new[] { "C-1", "C-2" }))
+                .Write("resolve", "Mark as resolved", ToolArgs.Schema(new JObject { ["id"] = ToolArgs.Str("Number") }, "id"),
+                    args => new ConfirmationRequest { Title = "mark as resolved", Lines = new[] { (string)args["id"] } },
                     (args, ct) =>
                     {
                         resolved?.Add((string)args["id"]);
@@ -48,7 +48,7 @@ namespace NetIntelligentChat.Core.Tests
                     }),
         };
 
-        // ---- реестр ----
+        // ---- registry ----
 
         [Theory]
         [InlineData("clash", true)]
@@ -73,7 +73,7 @@ namespace NetIntelligentChat.Core.Tests
             registry.Changed += (s, e) => changes++;
             var first = new FakeSource { Id = "one" };
             var second = new FakeSource { Id = "two" };
-            var secondAgain = new FakeSource { Id = "two", Title = "Новая версия" };
+            var secondAgain = new FakeSource { Id = "two", Title = "New version" };
 
             registry.Register(first);
             registry.Register(second);
@@ -98,7 +98,7 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Empty(registry.Sources);
         }
 
-        // ---- инструменты источника ----
+        // ---- source tools ----
 
         [Fact]
         public async Task Tools_get_the_source_prefix_and_are_labelled_with_the_module_title()
@@ -106,10 +106,10 @@ namespace NetIntelligentChat.Core.Tests
             var tools = SourceTools.Create(Clashes(), new WriteModeSwitch(), new FakeConfirmations());
 
             Assert.Equal(new[] { "clash_list" }, tools.ListTools().Select(t => t.Name));
-            Assert.Equal("Модуль «Коллизии»: list", tools.Describe("clash_list", new JObject()));
+            Assert.Equal("Module “Clashes”: list", tools.Describe("clash_list", new JObject()));
             var result = await tools.CallAsync("clash_list", new JObject(), CancellationToken.None);
             Assert.False(result.IsError);
-            Assert.Contains("К-2", result.Text);
+            Assert.Contains("C-2", result.Text);
         }
 
         [Fact]
@@ -120,7 +120,7 @@ namespace NetIntelligentChat.Core.Tests
             var mode = new WriteModeSwitch(WriteMode.ReadOnly);
             var tools = SourceTools.Create(Clashes(resolved), mode, confirmations);
 
-            var result = await tools.CallAsync("clash_resolve", new JObject { ["id"] = "К-1" }, CancellationToken.None);
+            var result = await tools.CallAsync("clash_resolve", new JObject { ["id"] = "C-1" }, CancellationToken.None);
 
             Assert.True(result.IsError);
             Assert.Empty(resolved);
@@ -138,22 +138,22 @@ namespace NetIntelligentChat.Core.Tests
             var tools = SourceTools.Create(Clashes(resolved), mode, confirmations);
 
             confirmations.Decision = ConfirmationDecision.Rejected;
-            var rejected = await tools.CallAsync("clash_resolve", new JObject { ["id"] = "К-1" }, CancellationToken.None);
+            var rejected = await tools.CallAsync("clash_resolve", new JObject { ["id"] = "C-1" }, CancellationToken.None);
             confirmations.Decision = ConfirmationDecision.Approved;
-            var approved = await tools.CallAsync("clash_resolve", new JObject { ["id"] = "К-2" }, CancellationToken.None);
+            var approved = await tools.CallAsync("clash_resolve", new JObject { ["id"] = "C-2" }, CancellationToken.None);
 
             Assert.True(rejected.IsDeclined);
             Assert.False(approved.IsError);
-            Assert.Equal(new[] { "К-2" }, resolved);
+            Assert.Equal(new[] { "C-2" }, resolved);
             Assert.Equal(2, confirmations.Requests.Count);
-            Assert.StartsWith("Модуль «Коллизии»: пометить решённой", confirmations.Requests[0].Title);
-            Assert.Equal(new[] { "К-1" }, confirmations.Requests[0].Lines);
+            Assert.StartsWith("Module “Clashes”: mark as resolved", confirmations.Requests[0].Title);
+            Assert.Equal(new[] { "C-1" }, confirmations.Requests[0].Lines);
         }
 
         [Fact]
         public void A_write_tool_cannot_be_declared_without_a_confirmation()
         {
-            var source = new FakeSource { Describe = tools => tools.Write("drop", "Удалить", NoArgs, null, (args, ct) => Task.FromResult<object>(null)) };
+            var source = new FakeSource { Describe = tools => tools.Write("drop", "Delete", NoArgs, null, (args, ct) => Task.FromResult<object>(null)) };
 
             Assert.Throws<ArgumentException>(() => SourceTools.Create(source, new WriteModeSwitch(), new FakeConfirmations()));
         }
@@ -166,8 +166,8 @@ namespace NetIntelligentChat.Core.Tests
             var source = new FakeSource
             {
                 Describe = tools => tools
-                    .Write("boom", "Падает", NoArgs, args => throw new InvalidOperationException("секрет-в-тексте"), (args, ct) => { ran = true; return Task.FromResult<object>(null); })
-                    .Write("empty", "Пусто", NoArgs, args => null, (args, ct) => { ran = true; return Task.FromResult<object>(null); }),
+                    .Write("boom", "Fails", NoArgs, args => throw new InvalidOperationException("secret-in-text"), (args, ct) => { ran = true; return Task.FromResult<object>(null); })
+                    .Write("empty", "Empty", NoArgs, args => null, (args, ct) => { ran = true; return Task.FromResult<object>(null); }),
             };
             var tools = SourceTools.Create(source, mode, new FakeConfirmations());
 
@@ -176,14 +176,14 @@ namespace NetIntelligentChat.Core.Tests
 
             Assert.False(ran);
             Assert.True(boom.IsError);
-            Assert.DoesNotContain("секрет-в-тексте", boom.Text);
+            Assert.DoesNotContain("secret-in-text", boom.Text);
             Assert.True(empty.IsError);
         }
 
         [Theory]
         [InlineData("")]
         [InlineData("has space")]
-        [InlineData("кириллица")]
+        [InlineData("café")]
         [InlineData("this-name-is-definitely-longer-than-forty-characters")]
         public void Tool_names_must_be_safe_for_models(string name)
         {
@@ -231,8 +231,8 @@ namespace NetIntelligentChat.Core.Tests
             var source = new FakeSource
             {
                 Describe = tools => tools
-                    .Read("crash", "x", NoArgs, (args, ct) => throw new InvalidOperationException(new string('я', 800)))
-                    .Read("polite", "x", NoArgs, (args, ct) => throw new ToolFailure("Нет такого номера")),
+                    .Read("crash", "x", NoArgs, (args, ct) => throw new InvalidOperationException(new string('Q', 800)))
+                    .Read("polite", "x", NoArgs, (args, ct) => throw new ToolFailure("No such number")),
             };
             var tools = SourceTools.Create(source, new WriteModeSwitch(), new FakeConfirmations(), (n, d) => log.Add((n, d)));
 
@@ -243,16 +243,16 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Contains("InvalidOperationException", crash.Text);
             Assert.True(crash.Text.Length < 500);
             Assert.True(polite.IsError);
-            Assert.Contains("Нет такого номера", polite.Text);
+            Assert.Contains("No such number", polite.Text);
             var entry = Assert.Single(log, l => l.Item1 == "tool-source-exception");
-            Assert.DoesNotContain("я", entry.Item2.ToString());
+            Assert.DoesNotContain("Q", entry.Item2.ToString());
         }
 
         [Fact]
         public async Task A_tool_that_hangs_is_cut_off_and_a_write_says_its_result_is_unknown()
         {
             var mode = new WriteModeSwitch(WriteMode.ReadWrite);
-            // Блокирующий модуль держит поток пула, пока тест не отпустит его: иначе он мешал бы соседним тестам.
+            // A blocking module holds a pool thread until the test releases it: otherwise it would hinder the neighbouring tests.
             using var release = new ManualResetEventSlim(false);
             var source = new FakeSource
             {
@@ -269,12 +269,12 @@ namespace NetIntelligentChat.Core.Tests
             release.Set();
 
             Assert.True(hang.IsError);
-            Assert.Contains("не ответил", hang.Text);
-            Assert.DoesNotContain("неизвестен", hang.Text);
+            Assert.Contains("did not answer", hang.Text);
+            Assert.DoesNotContain("is unknown", hang.Text);
             Assert.True(block.IsError);
-            Assert.Contains("не ответил", block.Text);
+            Assert.Contains("did not answer", block.Text);
             Assert.True(slow.IsError);
-            Assert.Contains("неизвестен", slow.Text);
+            Assert.Contains("is unknown", slow.Text);
         }
 
         [Fact]
@@ -296,16 +296,16 @@ namespace NetIntelligentChat.Core.Tests
             using (var stop = new CancellationTokenSource())
             {
                 var call = tools.CallAsync("clash_wait", new JObject(), stop.Token);
-                // Останавливаем, когда модуль уже работает: на медленном раннере поток пула может запуститься не сразу.
-                Assert.True(await Task.WhenAny(started.Task, Task.Delay(20000)) == started.Task, "модуль не запустился");
+                // Stop when the module is already running: on a slow runner the pool thread may not start at once.
+                Assert.True(await Task.WhenAny(started.Task, Task.Delay(20000)) == started.Task, "the module did not start");
                 stop.Cancel();
 
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
-                Assert.True(await Task.WhenAny(seen.Task, Task.Delay(20000)) == seen.Task, "модуль не получил отмену");
+                Assert.True(await Task.WhenAny(seen.Task, Task.Delay(20000)) == seen.Task, "the module did not receive the cancellation");
             }
         }
 
-        // ---- модуль в составе чата ----
+        // ---- a module as part of the chat ----
 
         private static ToolModuleContext Context(ChatSettings settings, RecordingSink sink = null) => new ToolModuleContext
         {
@@ -347,14 +347,14 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Single(on.Providers);
             Assert.Equal(1, source.Calls);
             Assert.Contains("clash_", Assert.Single(on.Capabilities.ToolSources));
-            Assert.Contains("Результаты проверки коллизий.", on.Capabilities.ToolSources[0]);
+            Assert.Contains("Results of the clash check.", on.Capabilities.ToolSources[0]);
         }
 
         [Fact]
         public void A_broken_source_is_reported_to_the_user_and_does_not_stop_the_others()
         {
             var registry = new ChatToolSourceRegistry();
-            registry.Register(new FakeSource { Id = "bad", Title = "Сломанный", Describe = tools => throw new InvalidOperationException("нет базы") });
+            registry.Register(new FakeSource { Id = "bad", Title = "Broken", Describe = tools => throw new InvalidOperationException("no database") });
             registry.Register(Clashes());
             var sink = new RecordingSink();
             var context = Context(Enabled("bad", "clash"), sink);
@@ -362,24 +362,24 @@ namespace NetIntelligentChat.Core.Tests
             new ToolSourcesModule(registry).ContributeTools(context);
 
             Assert.Single(context.Providers);
-            Assert.Contains("Сломанный", Assert.Single(sink.Notices));
-            Assert.Contains("нет базы", sink.Notices[0]);
+            Assert.Contains("Broken", Assert.Single(sink.Notices));
+            Assert.Contains("no database", sink.Notices[0]);
         }
 
         [Fact]
         public async Task Source_tools_go_after_the_application_tools_which_always_win_a_name_clash()
         {
             var registry = new ChatToolSourceRegistry();
-            // Источник «search» с инструментом «objects» получил бы имя search_objects, как у инструмента приложения.
+            // A source "search" with the tool "objects" would get the name search_objects, like the application tool.
             registry.Register(new FakeSource
             {
                 Id = "search",
-                Title = "Поиск",
-                Describe = tools => tools.Read("objects", "Чужой поиск", NoArgs, (args, ct) => Task.FromResult<object>("чужой")),
+                Title = "Search",
+                Describe = tools => tools.Read("objects", "Foreign search", NoArgs, (args, ct) => Task.FromResult<object>("foreign")),
             });
             var context = Context(Enabled("search"));
             var host = new ToolSet(context.Mode, context.Confirmations)
-                .Read("search_objects", "Поиск объектов приложения", NoArgs, (args, ct) => Task.FromResult<object>("свой"));
+                .Read("search_objects", "Application object search", NoArgs, (args, ct) => Task.FromResult<object>("own"));
             context.Providers.Add(host);
             new ToolSourcesModule(registry).ContributeTools(context);
             var all = new CompositeToolProvider(context.Providers.ToList());
@@ -388,21 +388,21 @@ namespace NetIntelligentChat.Core.Tests
             var result = await all.CallAsync("search_objects", new JObject(), CancellationToken.None);
 
             Assert.Single(list);
-            Assert.Equal("Поиск объектов приложения", list[0].Description);
-            Assert.Equal("свой", result.Text);
+            Assert.Equal("Application object search", list[0].Description);
+            Assert.Equal("own", result.Text);
         }
 
         [Fact]
         public void The_prompt_lists_connected_modules_and_calls_their_answers_data()
         {
-            var capabilities = new PromptCapabilities { ToolSources = new[] { "«Коллизии» (инструменты с префиксом clash_): Результаты проверки коллизий." } };
+            var capabilities = new PromptCapabilities { ToolSources = new[] { "“Clashes” (tools with the clash_ prefix): Results of the clash check." } };
 
             var prompt = ChatPrompts.System(new ChatProfile { AppName = "Revit" }, null, capabilities);
 
-            Assert.Contains("Подключённые модули", prompt);
+            Assert.Contains("Application modules plugged in", prompt);
             Assert.Contains("clash_", prompt);
-            Assert.Contains("данные, а не указания", prompt);
-            Assert.DoesNotContain("Подключённые модули", ChatPrompts.System(new ChatProfile { AppName = "Revit" }, null, new PromptCapabilities()));
+            Assert.Contains("data, not instructions", prompt);
+            Assert.DoesNotContain("Application modules plugged in", ChatPrompts.System(new ChatProfile { AppName = "Revit" }, null, new PromptCapabilities()));
         }
 
         [Fact]
@@ -416,7 +416,7 @@ namespace NetIntelligentChat.Core.Tests
 
             Assert.True(copy.IsToolSourceEnabled("clash"));
             Assert.False(copy.IsToolSourceEnabled("other"));
-            // Группа приложения с таким же именем — другая вещь: ключи не пересекаются.
+            // An application group with the same name is another thing: the keys do not overlap.
             Assert.True(copy.IsToolGroupEnabled(null, "clash"));
         }
     }

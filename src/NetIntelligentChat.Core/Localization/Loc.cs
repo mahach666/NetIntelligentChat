@@ -5,147 +5,117 @@ using System.Threading;
 
 namespace NetIntelligentChat.Core.Localization
 {
-    /// <summary>Коды языков интерфейса. «auto» не язык, а выбор: взять язык хозяина (Pilot) или Windows.</summary>
-    public static class LanguageCodes
-    {
-        public const string Auto = "auto";
-        public const string Russian = "ru";
-        public const string English = "en";
-
-        /// <summary>Языки, на которых есть тексты. Русский основной: тексты в исходниках написаны по-русски, перевод ищется по ним.</summary>
-        public static readonly IReadOnlyList<string> Supported = new[] { Russian, English };
-
-        /// <summary>Приводит значение из файла настроек к «auto», «ru» или «en».</summary>
-        public static string Normalize(string value)
-        {
-            var text = (value ?? "").Trim().ToLowerInvariant();
-            return text == Russian || text == English ? text : Auto;
-        }
-
-        /// <summary>
-        /// Язык интерфейса по названию языка или культуры («ru», «ru-RU», «en-US», «uk»). Русский и соседние языки, на которых
-        /// привычно читают по-русски (украинский, белорусский, казахский), дают русский, остальные английский. null: язык неизвестен.
-        /// </summary>
-        public static string FromCulture(string name)
-        {
-            var text = (name ?? "").Trim();
-            if (text.Length == 0)
-                return null;
-            var dash = text.IndexOfAny(new[] { '-', '_' });
-            var language = (dash > 0 ? text.Substring(0, dash) : text).ToLowerInvariant();
-            if (language == "iv" || language == "ivl")
-                return null; // инвариантная культура: языка нет
-            switch (language)
-            {
-                case "ru":
-                case "uk":
-                case "be":
-                case "kk":
-                    return Russian;
-                default:
-                    return English;
-            }
-        }
-
-        /// <summary>
-        /// Какой язык показать: явный выбор пользователя («ru», «en») важнее всего, затем язык хозяина (клиент Pilot), затем язык Windows.
-        /// Неизвестный язык хозяина пропускается, а неизвестный язык Windows даёт русский (основной язык текстов).
-        /// </summary>
-        public static string Resolve(string setting, string hostLanguage, string systemLanguage)
-        {
-            var chosen = Normalize(setting);
-            if (chosen != Auto)
-                return chosen;
-            return FromCulture(hostLanguage) ?? FromCulture(systemLanguage) ?? Russian;
-        }
-    }
-
     /// <summary>
-    /// Тексты интерфейса на выбранном языке. Ключом служит русский текст, как он написан в коде: <c>Loc.T("Новый чат")</c>. Для русского
-    /// интерфейса возвращается он же, для английского его перевод; текст без перевода показывается по-русски, а не пустым.
-    /// Хозяин добавляет переводы своих текстов (<see cref="Register"/>), в том числе тех, что передаёт профилю (<c>ChatBranding</c>).
-    /// Язык один на процесс: чат живёт в одном приложении, а окна и вкладка берут язык отсюда.
+    /// Interface texts in the selected language. The key is the English text exactly as written in the code: <c>Loc.T("New chat")</c>.
+    /// For English the text is returned as is; for another language its translation from the built-in table (see <c>Translations</c>) is returned.
+    /// A text without a translation is shown in English, never empty. A host adds translations of its own texts with <see cref="Register"/>,
+    /// including the texts it passes into the profile (<c>ChatBranding</c>, tool groups, suggestions).
+    /// There is one language per process: the chat lives inside one application, and every window and tab reads the language from here.
     /// </summary>
     public static class Loc
     {
         private static readonly object Gate = new object();
-        private static readonly Dictionary<string, Dictionary<string, string>> Tables = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, Dictionary<string, string>> Builtin = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, Dictionary<string, string>> Host = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         private static Dictionary<string, string> _current;
-        private static string _language = LanguageCodes.Russian;
+        private static string _language = LanguageCodes.English;
 
-        static Loc()
-        {
-            Tables[LanguageCodes.English] = new Dictionary<string, string>(English.Entries, StringComparer.Ordinal);
-        }
-
-        /// <summary>Код текущего языка: «ru» или «en».</summary>
+        /// <summary>Code of the current language, for example <c>en</c> or <c>ru</c>.</summary>
         public static string Language => Volatile.Read(ref _language);
 
-        public static bool IsRussian => Language == LanguageCodes.Russian;
-
-        /// <summary>Язык сменился (после <see cref="Use"/> с другим языком). Окна перестраивают свои подписи.</summary>
+        /// <summary>The language changed (after <see cref="Use"/> with another language). Windows rebuild their captions.</summary>
         public static event EventHandler Changed;
 
-        /// <summary>Выбирает язык интерфейса. Неизвестный код даёт русский.</summary>
+        /// <summary>Selects the interface language. An unknown code or <c>auto</c> gives English.</summary>
         public static void Use(string language)
         {
             var code = LanguageCodes.Normalize(language);
             if (code == LanguageCodes.Auto)
-                code = LanguageCodes.Russian;
+                code = LanguageCodes.English;
             bool changed;
             lock (Gate)
             {
                 changed = code != _language;
                 _language = code;
-                _current = Tables.TryGetValue(code, out var table) ? table : null;
+                _current = Merged(code);
             }
             if (changed)
                 Changed?.Invoke(null, EventArgs.Empty);
         }
 
-        /// <summary>Добавляет переводы хозяина. Ключ — русский текст, значение — перевод; одинаковые ключи перезаписываются.</summary>
+        /// <summary>
+        /// Adds the host's translations. The key is the English text as written in the host's code, the value is its translation; equal keys
+        /// overwrite the built-in ones. May be called before or after <see cref="Use"/>.
+        /// </summary>
         public static void Register(string language, IEnumerable<KeyValuePair<string, string>> translations)
         {
             var code = LanguageCodes.Normalize(language);
-            if (code == LanguageCodes.Auto || code == LanguageCodes.Russian || translations == null)
+            if (code == LanguageCodes.Auto || translations == null)
                 return;
             lock (Gate)
             {
-                if (!Tables.TryGetValue(code, out var table))
-                    Tables[code] = table = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (!Host.TryGetValue(code, out var table))
+                    Host[code] = table = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var pair in translations)
                 {
                     if (!string.IsNullOrEmpty(pair.Key) && !string.IsNullOrEmpty(pair.Value))
                         table[pair.Key] = pair.Value;
                 }
                 if (code == _language)
-                    _current = table;
+                    _current = Merged(code);
             }
         }
 
         /// <summary>
-        /// Помечает русский текст, который переводится позже, в момент показа (значения по умолчанию в свойствах, где вызвать <see cref="T"/> нельзя:
-        /// язык ещё не выбран). Возвращает текст как есть; проверка таблицы английских текстов учитывает такие пометки наравне с <see cref="T"/>.
+        /// Marks an English text that is translated later, when it is shown (default values of properties, where <see cref="T"/> cannot be called
+        /// because the language is not chosen yet). Returns the text as is; the translation-table check counts such marks like <see cref="T"/>.
         /// </summary>
-        public static string K(string russian) => russian;
+        public static string K(string english) => english;
 
-        /// <summary>Текст на текущем языке по русскому оригиналу.</summary>
-        public static string T(string russian)
+        /// <summary>The text in the current language, looked up by its English original.</summary>
+        public static string T(string english)
         {
-            if (string.IsNullOrEmpty(russian))
-                return russian;
+            if (string.IsNullOrEmpty(english))
+                return english;
             var table = Volatile.Read(ref _current);
-            return table != null && table.TryGetValue(russian, out var translated) ? translated : russian;
+            return table != null && table.TryGetValue(english, out var translated) ? translated : english;
         }
 
-        /// <summary>Текст со вставками: <c>Loc.F("Удалить чат «{0}»?", title)</c>. Переводится шаблон, а не готовая строка.</summary>
-        public static string F(string russianFormat, params object[] args) =>
-            string.Format(CultureInfo.CurrentCulture, T(russianFormat), args);
+        /// <summary>Text with placeholders: <c>Loc.F("Delete chat “{0}”?", title)</c>. The template is translated, not the finished string.</summary>
+        public static string F(string englishFormat, params object[] args) =>
+            string.Format(CultureInfo.CurrentCulture, T(englishFormat), args);
 
-        /// <summary>Есть ли у текста перевод на английский (для проверки полноты таблицы).</summary>
-        internal static bool HasEnglish(string russian) => English.Entries.ContainsKey(russian);
+        /// <summary>Whether the built-in table of the language holds a translation of the text (for the completeness tests).</summary>
+        internal static bool HasBuiltinTranslation(string language, string english)
+        {
+            lock (Gate)
+                return BuiltinTable(language).ContainsKey(english);
+        }
 
-        /// <summary>Язык Windows (язык интерфейса текущего пользователя) для режима «авто».</summary>
+        /// <summary>The Windows UI language of the current user, for the "auto" choice.</summary>
         public static string SystemLanguage() => CultureInfo.CurrentUICulture.Name;
+
+        private static Dictionary<string, string> BuiltinTable(string code)
+        {
+            if (!Builtin.TryGetValue(code, out var table))
+                Builtin[code] = table = Translations.Load(code);
+            return table;
+        }
+
+        /// <summary>Built-in translations plus the host's; null for English without host entries (the text is returned as written).</summary>
+        private static Dictionary<string, string> Merged(string code)
+        {
+            var builtin = BuiltinTable(code);
+            Host.TryGetValue(code, out var host);
+            if (builtin.Count == 0 && (host == null || host.Count == 0))
+                return null;
+            var merged = new Dictionary<string, string>(builtin, StringComparer.Ordinal);
+            if (host != null)
+            {
+                foreach (var pair in host)
+                    merged[pair.Key] = pair.Value;
+            }
+            return merged;
+        }
     }
 }

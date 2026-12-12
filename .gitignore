@@ -7,3 +7,5 @@ obj/
 packages/
 *.nupkg
 TestResults/
+artifacts/
+_site/

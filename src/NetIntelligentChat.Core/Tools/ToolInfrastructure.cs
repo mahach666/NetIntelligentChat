@@ -8,22 +8,22 @@ using NetIntelligentChat.Core.Mcp;
 
 namespace NetIntelligentChat.Core.Tools
 {
-    /// <summary>Набор инструментов, у которого есть подготовка (подключение к внешним серверам) и ресурсы, которые нужно освободить.</summary>
+    /// <summary>A tool set that has a preparation step (connecting to external servers) and resources that must be released.</summary>
     public interface IToolSession : IMcpToolProvider, IDisposable
     {
         Task InitializeAsync(CancellationToken cancellation);
     }
 
-    /// <summary>Поставщик, умеющий назвать вызов для пользователя («Файл: чтение C:\work\a.txt»).</summary>
+    /// <summary>A provider that can name a call for the user ("File: read C:\work\a.txt").</summary>
     public interface IToolDescriber
     {
-        /// <summary>Подпись вызова для окна чата или null, если поставщик не знает инструмента.</summary>
+        /// <summary>The label of a call for the chat window, or null if the provider does not know the tool.</summary>
         string Describe(string toolName, JObject arguments);
     }
 
     /// <summary>
-    /// Склеивает несколько поставщиков в один набор. Инструмент находится по имени; при совпадении имён побеждает тот, кто раньше в списке
-    /// (Pilot всегда первым). Освобождает и подготавливает поставщиков, которые этого требуют.
+    /// Combines several providers into one set. A tool is found by name; when names collide, the one earlier in the list wins
+    /// (the host's tools always come first). Prepares and releases the providers that need it.
     /// </summary>
     public sealed class CompositeToolProvider : IToolSession, IToolDescriber
     {
@@ -31,8 +31,8 @@ namespace NetIntelligentChat.Core.Tools
         private readonly IReadOnlyCollection<IMcpToolProvider> _owned;
         private readonly Data.DataSetStore _dataSets;
 
-        /// <param name="providers">Поставщики в порядке приоритета.</param>
-        /// <param name="owned">Те из них, которыми владеет набор: они готовятся и освобождаются вместе с ним. Pilot-инструменты общие и сюда не входят.</param>
+        /// <param name="providers">Providers in priority order.</param>
+        /// <param name="owned">The ones the set owns: they are prepared and released together with it. The host's tools are shared and are not included.</param>
         public CompositeToolProvider(IReadOnlyList<IMcpToolProvider> providers, IReadOnlyCollection<IMcpToolProvider> owned = null, Data.DataSetStore dataSets = null)
         {
             _dataSets = dataSets;
@@ -65,13 +65,13 @@ namespace NetIntelligentChat.Core.Tools
             {
                 if (provider.ListTools().Any(t => t.Name == name))
                 {
-                    // Инструменты хозяина кладут большие выборки в наборы этой беседы через DataSetScope.
+                    // The host's tools put large selections into the sets of this conversation through DataSetScope.
                     using (_dataSets != null ? Data.DataSetScope.Enter(_dataSets) : null)
                         return await provider.CallAsync(name, arguments, cancellation).ConfigureAwait(false);
                 }
             }
-            // Инструменты записи в режиме «Только чтение» из списка убираются, поэтому вызов такого инструмента выглядит как вызов неизвестного.
-            return McpToolResult.Error("Неизвестный инструмент: " + name + ". Если это инструмент записи, он скрыт в режиме «Только чтение»: скажи пользователю, что запись включается в списке «Режим» под полем ввода.");
+            // In Read only mode the write tools are removed from the list, so a call to such a tool looks like a call to an unknown one.
+            return McpToolResult.Error("Unknown tool: " + name + ". If it is a write tool, it is hidden in Read only mode: tell the user that writing is turned on in the Mode list under the input box.");
         }
 
         public string Describe(string toolName, JObject arguments)
@@ -100,7 +100,7 @@ namespace NetIntelligentChat.Core.Tools
                 }
                 catch (Exception)
                 {
-                    // Освобождение не должно мешать закрытию чата.
+                    // Releasing must not get in the way of closing the chat.
                 }
             }
         }

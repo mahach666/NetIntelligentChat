@@ -7,33 +7,33 @@ using System.Windows.Media.Animation;
 namespace NetIntelligentChat.Wpf
 {
     /// <summary>
-    /// Шкалы оформления. Размеры шрифта идут ступенями, между которыми видна разница (раньше было шесть почти одинаковых от 11.5 до 14,
-    /// и иерархию делал только вес). Скругления тоже три, а не десять. Менять размеры в разметке «на глаз» не нужно: берём ступень отсюда.
+    /// Styling scales. Font sizes go in steps with a visible difference between them (there used to be six nearly equal ones from 11.5 to 14,
+    /// and the hierarchy was made by weight alone). There are also three corner radii, not ten. Do not change sizes in the markup "by eye": take a step from here.
     /// </summary>
     internal static class Ui
     {
-        /// <summary>Подписи, время, названия групп.</summary>
+        /// <summary>Captions, time, group names.</summary>
         public const double Caption = 11;
 
-        /// <summary>Второстепенное: подсказки, значки под полем ввода, статус.</summary>
+        /// <summary>Secondary: hints, icons under the input box, the status.</summary>
         public const double Small = 12;
 
-        /// <summary>Элементы интерфейса: кнопки, списки, подписи полей.</summary>
+        /// <summary>Interface elements: buttons, lists, field captions.</summary>
         public const double Body = 13;
 
-        /// <summary>Текст сообщений и поле ввода.</summary>
+        /// <summary>Message text and the input box.</summary>
         public const double Message = 14;
 
-        /// <summary>Моноширинный текст (код, имена инструментов): у Cascadia Mono глифы крупнее, поэтому на полступени ниже текста.</summary>
+        /// <summary>Monospaced text (code, tool names): the glyphs of Cascadia Mono are larger, so it is half a step below the text.</summary>
         public const double Code = 12.5;
 
-        /// <summary>Заголовок раздела.</summary>
+        /// <summary>A section header.</summary>
         public const double Heading = 16;
 
-        /// <summary>Заголовок первого уровня в ответе.</summary>
+        /// <summary>A first-level heading in an answer.</summary>
         public const double Title = 20;
 
-        /// <summary>Заголовок пустого экрана.</summary>
+        /// <summary>The heading of the empty screen.</summary>
         public const double Display = 24;
 
         public const double RadiusControl = 8;
@@ -41,12 +41,12 @@ namespace NetIntelligentChat.Wpf
         public const double RadiusComposer = 14;
 
         /// <summary>
-        /// Движение включено. Берётся из настройки Windows «Анимация в окнах» (в удалённом сеансе она выключена): выключена значит
-        /// никаких появлений и мигания, элементы просто стоят. Снимки интерфейса тоже выключают движение, чтобы кадр не пришёлся на середину.
+        /// Motion is on. Taken from the Windows setting "Animation in windows" (it is off in a remote session): off means
+        /// no appearing and no blinking, the elements just stand. Interface snapshots also turn motion off so that the frame does not fall in the middle of it.
         /// </summary>
         public static bool Animations { get; set; } = SystemParameters.ClientAreaAnimation;
 
-        /// <summary>Новый элемент беседы появляется плавно: за 180 мс проявляется и поднимается на 6 px. Без нужды не мельтешит: только ease-out, без отскоков.</summary>
+        /// <summary>A new conversation item appears smoothly: over 180 ms it fades in and rises by 6 px. It does not fuss without need: ease-out only, no bounces.</summary>
         public static void Appear(UIElement element)
         {
             if (!Animations || element == null)
@@ -66,15 +66,15 @@ namespace NetIntelligentChat.Wpf
         }
     }
 
-    /// <summary>Общие мелочи оформления: шрифты, подсказки, цвет по ключу палитры.</summary>
+    /// <summary>Common styling details: fonts, tooltips, a color by palette key.</summary>
     internal static class UiKit
     {
-        /// <summary>Шрифт интерфейса. Segoe UI Variable есть только в Windows 11, в Windows 10 берётся Segoe UI.</summary>
+        /// <summary>The interface font. Segoe UI Variable exists only in Windows 11; Windows 10 uses Segoe UI.</summary>
         public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
         public static readonly FontFamily Mono = new FontFamily("Cascadia Mono, Consolas");
 
-        /// <summary>Привязывает свойство к кисти палитры по ключу: при смене темы цвет обновится сам.</summary>
+        /// <summary>Binds a property to a palette brush by key: when the theme changes the color updates itself.</summary>
         public static T Themed<T>(this T element, DependencyProperty property, string key) where T : FrameworkElement
         {
             element.SetResourceReference(property, key);
@@ -87,7 +87,7 @@ namespace NetIntelligentChat.Wpf
             return element;
         }
 
-        /// <summary>Подсказка в общем оформлении. Строку, заданную свойством ToolTip, клиент оформил бы по-своему, поэтому создаём её сами.</summary>
+        /// <summary>A tooltip in the common styling. A string set through the ToolTip property would be styled by the host in its own way, so we create it ourselves.</summary>
         public static ToolTip Tip(string text)
         {
             var tip = new ToolTip
@@ -109,7 +109,7 @@ namespace NetIntelligentChat.Wpf
             return block;
         }
 
-        /// <summary>Контекстное меню в общем оформлении.</summary>
+        /// <summary>A context menu in the common styling.</summary>
         public static ContextMenu Menu()
         {
             var menu = new ContextMenu { FontFamily = Font, FontSize = Ui.Body };
@@ -124,7 +124,7 @@ namespace NetIntelligentChat.Wpf
             return item;
         }
 
-        /// <summary>Кнопка со значком и подписью в ряд.</summary>
+        /// <summary>A button with an icon and a caption in a row.</summary>
         public static object IconWithText(string icon, string text, double iconSize = 14, double textSize = Ui.Small, string brush = null)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };

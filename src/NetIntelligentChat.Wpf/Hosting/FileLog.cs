@@ -9,11 +9,11 @@ using NetIntelligentChat.Core.Chat;
 namespace NetIntelligentChat.Wpf.Hosting
 {
     /// <summary>
-    /// Журнал модуля: одна JSON-строка на событие в %LocalAppData%\PilotIntelligentChat\logs. Текстов бесед и ответов модели
-    /// в нём нет, только события (запуск движка, вызов инструмента, решение по карточке, ошибки). Значения ключей вычищаются.
-    /// Файлы старше 14 дней удаляются при старте, размер файла за день ограничен.
+    /// The module's log: one JSON line per event in %LocalAppData%\{ProductId}\logs. There are no texts of conversations or model answers
+    /// in it, only events (an engine start, a tool call, a decision on a card, errors). Key values are scrubbed.
+    /// Files older than 14 days are deleted at start, the size of a day's file is limited.
     /// </summary>
-    internal sealed class FileLog
+    public sealed class FileLog
     {
         private const long DailyLimitBytes = 8 * 1024 * 1024;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
@@ -34,7 +34,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                // Журнал не критичен: работаем без него.
+                // The log is not critical: work without it.
             }
         }
 
@@ -60,7 +60,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException)
             {
-                // Журнал не должен ронять клиент, но и пропадать молча ему нельзя: оставляем след о сбое рядом.
+                // The log must not crash the host, but it must not disappear silently either: leave a trace of the failure next to it.
                 NoteFailure(ex);
             }
         }
@@ -74,7 +74,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             }
             catch (Exception inner) when (inner is IOException || inner is UnauthorizedAccessException)
             {
-                // Если не пишется и это, больше сделать нечего.
+                // If even that cannot be written, there is nothing more to do.
             }
         }
     }

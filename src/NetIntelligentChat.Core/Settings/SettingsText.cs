@@ -7,8 +7,8 @@ using System.Text.RegularExpressions;
 namespace NetIntelligentChat.Core.Settings
 {
     /// <summary>
-    /// Текстовое представление списков из окна настроек: «ИМЯ=значение» для переменных окружения и «Заголовок: значение» для заголовков HTTP.
-    /// Значения секретов в окне показываются маской; если пользователь маску не трогал, сохраняется прежнее значение.
+    /// Text form of the lists in the settings window: "NAME=value" for environment variables and "Header: value" for HTTP headers.
+    /// Secret values are shown masked in the window; if the user did not touch the mask, the previous value is kept.
     /// </summary>
     public static class SettingsText
     {
@@ -27,13 +27,13 @@ namespace NetIntelligentChat.Core.Settings
         public static string FormatHeaders(IEnumerable<EnvVarSetting> items) =>
             string.Join("\n", (items ?? Enumerable.Empty<EnvVarSetting>()).Select(i => i.Name + ": " + (i.Secret ? Mask : i.Value)));
 
-        /// <summary>Значения заголовков всегда считаются секретами: там бывают ключи (api-key) и токены шлюзов.</summary>
+        /// <summary>Header values always count as secrets: they may hold keys (api-key) and gateway tokens.</summary>
         public static List<EnvVarSetting> ParseHeaders(string text, IEnumerable<EnvVarSetting> existing) =>
             Parse(text, existing, ':', autoSecret: false, forceSecret: true);
 
-        /// <summary>Папки доступа в виде строк: «путь» (только чтение) или «путь ; запись».</summary>
+        /// <summary>Access folders as lines: "path" (read only) or "path ; write".</summary>
         public static string FormatFolders(IEnumerable<FolderGrant> folders) =>
-            string.Join("\n", (folders ?? Enumerable.Empty<FolderGrant>()).Select(f => f.Path + (f.Write ? " ; запись" : "")));
+            string.Join("\n", (folders ?? Enumerable.Empty<FolderGrant>()).Select(f => f.Path + (f.Write ? " ; write" : "")));
 
         public static List<FolderGrant> ParseFolders(string text)
         {
@@ -48,12 +48,12 @@ namespace NetIntelligentChat.Core.Settings
                 if (at > 0)
                 {
                     var flag = line.Substring(at + 1).Trim().ToLowerInvariant();
-                    if (flag.StartsWith("запис", StringComparison.Ordinal) || flag == "write" || flag == "rw")
+                    if (flag == "write" || flag == "rw")
                     {
                         write = true;
                         line = line.Substring(0, at).Trim();
                     }
-                    else if (flag.StartsWith("чтен", StringComparison.Ordinal) || flag == "read" || flag == "ro")
+                    else if (flag == "read" || flag == "ro")
                     {
                         line = line.Substring(0, at).Trim();
                     }
@@ -90,7 +90,7 @@ namespace NetIntelligentChat.Core.Settings
                 }
                 else if (value == Mask)
                 {
-                    continue; // маска без прежнего значения: вводить нечего
+                    continue; // a mask without a previous value: nothing to enter
                 }
                 result.Add(new EnvVarSetting { Name = name, Value = value, Secret = secret });
             }

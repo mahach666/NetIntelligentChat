@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="NetIntelligentChat">
+  <rect width="128" height="128" rx="28" fill="#101114"/>
+  <path d="M30 34h68a10 10 0 0 1 10 10v34a10 10 0 0 1-10 10H66L46 106V88h-16a10 10 0 0 1-10-10V44a10 10 0 0 1 10-10z" fill="#6BA5FF"/>
+  <circle cx="46" cy="61" r="6" fill="#07101F"/>
+  <circle cx="64" cy="61" r="6" fill="#07101F"/>
+  <circle cx="82" cy="61" r="6" fill="#07101F"/>
+</svg>

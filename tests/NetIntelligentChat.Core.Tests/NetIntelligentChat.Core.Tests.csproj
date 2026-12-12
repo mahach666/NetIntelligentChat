@@ -19,7 +19,7 @@
     <ProjectReference Include="..\NetIntelligentChat.FakeEngine\NetIntelligentChat.FakeEngine.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
-  <!-- Поддельный ACP-движок кладём рядом с тестами: ChatSession запускает его как «dotnet NetIntelligentChat.FakeEngine.dll». -->
+  <!-- The fake ACP engine is placed next to the tests: ChatSession launches it as "dotnet NetIntelligentChat.FakeEngine.dll". -->
   <Target Name="CopyFakeEngine" AfterTargets="Build">
     <ItemGroup>
       <FakeEngineFile Include="..\NetIntelligentChat.FakeEngine\bin\$(Configuration)\net8.0\**\*" />

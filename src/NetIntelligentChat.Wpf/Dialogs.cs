@@ -5,7 +5,7 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
-    /// <summary>Небольшие диалоги в общем оформлении вместо системных окон сообщений: вопрос «Да / Нет» и ввод одной строки.</summary>
+    /// <summary>Small dialogs in the common styling instead of system message boxes: a Yes / No question and a single-line input.</summary>
     internal abstract class ThemedDialog : Window
     {
         protected ThemedDialog(Window owner, string title)
@@ -53,10 +53,10 @@ namespace NetIntelligentChat.Wpf
         }
 
         public static bool Ask(Window owner, string title, string message, string yes = null, string no = null, bool danger = false) =>
-            new ConfirmDialog(owner, title, message, yes ?? Loc.T("Да"), no ?? Loc.T("Отмена"), danger).ShowDialog() == true;
+            new ConfirmDialog(owner, title, message, yes ?? Loc.T("Yes"), no ?? Loc.T("Cancel"), danger).ShowDialog() == true;
     }
 
-    /// <summary>Окно с одной строкой ввода: переименование чата.</summary>
+    /// <summary>A window with a single input line: renaming a chat.</summary>
     internal sealed class TextPrompt : ThemedDialog
     {
         private readonly TextBox _box = new TextBox { Margin = new Thickness(0, 10, 0, 0), MinWidth = 380 };
@@ -64,9 +64,9 @@ namespace NetIntelligentChat.Wpf
         private TextPrompt(Window owner, string title, string label, string initial) : base(owner, title)
         {
             _box.Text = initial ?? "";
-            var ok = DialogButton(Loc.T("Сохранить"), true, isDefault: true);
+            var ok = DialogButton(Loc.T("Save"), true, isDefault: true);
             ok.Click += (s, e) => DialogResult = true;
-            var cancel = DialogButton(Loc.T("Отмена"), false, isCancel: true);
+            var cancel = DialogButton(Loc.T("Cancel"), false, isCancel: true);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
             buttons.Children.Add(cancel);
             buttons.Children.Add(ok);
@@ -83,7 +83,7 @@ namespace NetIntelligentChat.Wpf
             };
         }
 
-        /// <summary>Возвращает введённый текст или null, если пользователь отказался.</summary>
+        /// <summary>Returns the typed text, or null if the user declined.</summary>
         public static string Ask(Window owner, string title, string label, string initial)
         {
             var window = new TextPrompt(owner, title, label, initial);

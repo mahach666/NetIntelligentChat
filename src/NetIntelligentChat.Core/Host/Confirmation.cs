@@ -18,7 +18,7 @@ namespace NetIntelligentChat.Core.Host
         public string[] Lines { get; set; }
     }
 
-    /// <summary>Карточка подтверждения в окне чата. Не зависит от того, что показывает движок агента.</summary>
+    /// <summary>A confirmation card in the chat window. It does not depend on what the agent engine shows.</summary>
     public interface IConfirmationService
     {
         Task<ConfirmationDecision> RequestAsync(ConfirmationRequest request, TimeSpan timeout, CancellationToken cancellation);

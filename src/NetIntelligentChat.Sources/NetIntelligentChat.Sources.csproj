@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The chat as C# sources, for hosts that must ship a single assembly (a plug-in loaded into an application with its own Newtonsoft.Json,
+       for example Pilot or Revit). The package holds the sources of Core and Wpf and the MSBuild files that compile them into the host project;
+       there is nothing to compile here. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageId>NetIntelligentChat.Sources</PackageId>
+    <Description>NetIntelligentChat as C# sources that are compiled into your project, so the host keeps a single assembly. Add the package and Newtonsoft.Json; on .NET Framework the WPF references are added for you. Use NetIntelligentChat.Core and NetIntelligentChat.Wpf instead if a separate assembly is fine.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- The host brings its own Newtonsoft.Json: the package declares no dependencies. -->
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <!-- CS2008: nothing to compile here. NU5128: no lib folder, as intended. NU5129: the build files are shared with the repository, so the .props are not named after the package. -->
+    <NoWarn>$(NoWarn);CS2008;NU5128;NU5129;NU5131</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="build\NetIntelligentChat.Sources.targets" Pack="true" PackagePath="build" />
+    <None Include="..\..\build\NetIntelligentChat.props" Pack="true" PackagePath="build" />
+    <None Include="..\..\build\NetIntelligentChat.Core.props" Pack="true" PackagePath="build" />
+    <None Include="..\NetIntelligentChat.Core\**\*.cs" Exclude="..\NetIntelligentChat.Core\obj\**;..\NetIntelligentChat.Core\bin\**"
+          Pack="true" PackagePath="src\NetIntelligentChat.Core" Visible="false" />
+    <None Include="..\NetIntelligentChat.Wpf\**\*.cs" Exclude="..\NetIntelligentChat.Wpf\obj\**;..\NetIntelligentChat.Wpf\bin\**"
+          Pack="true" PackagePath="src\NetIntelligentChat.Wpf" Visible="false" />
+    <None Include="..\NetIntelligentChat.Wpf\Theme\Theme.xaml" Pack="true" PackagePath="src\NetIntelligentChat.Wpf\Theme" Visible="false" />
+  </ItemGroup>
+
+</Project>

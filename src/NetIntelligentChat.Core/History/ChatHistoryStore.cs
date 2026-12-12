@@ -9,7 +9,7 @@ using NetIntelligentChat.Core.Settings;
 
 namespace NetIntelligentChat.Core.History
 {
-    /// <summary>Хранилище истории чатов. Бывает пустым (<see cref="NullChatHistory"/>), когда история отключена.</summary>
+    /// <summary>The chat history store. It can be empty (<see cref="NullChatHistory"/>) when history is switched off.</summary>
     public interface IChatHistory
     {
         IReadOnlyList<ChatSummary> List();
@@ -20,7 +20,7 @@ namespace NetIntelligentChat.Core.History
         void Clear();
     }
 
-    /// <summary>История выключена в настройках: ничего не сохраняется.</summary>
+    /// <summary>History is switched off in the settings: nothing is saved.</summary>
     public sealed class NullChatHistory : IChatHistory
     {
         public IReadOnlyList<ChatSummary> List() => new ChatSummary[0];
@@ -32,8 +32,8 @@ namespace NetIntelligentChat.Core.History
     }
 
     /// <summary>
-    /// История чатов в профиле пользователя: по файлу на чат плюс индекс для списка. Содержимое шифруется тем же защитником, что и ключи (DPAPI):
-    /// в чатах лежат данные Pilot, которые агент прочитал. Запись атомарная. Битый файл пропускается, а не роняет список.
+    /// Chat history in the user's profile: one file per chat plus an index for the list. The content is encrypted by the same protector as the keys (DPAPI):
+    /// the chats hold application data the agent has read. Writes are atomic. A damaged file is skipped instead of breaking the list.
     /// </summary>
     public sealed class ChatHistoryStore : IChatHistory
     {
@@ -133,7 +133,7 @@ namespace NetIntelligentChat.Core.History
             Save(record);
             lock (_gate)
             {
-                // Переименование не должно поднимать чат вверх списка.
+                // Renaming must not move the chat to the top of the list.
                 var summary = Index().FirstOrDefault(s => s.Id == id);
                 if (summary != null)
                 {
@@ -157,7 +157,7 @@ namespace NetIntelligentChat.Core.History
             }
         }
 
-        // ---- индекс ----
+        // ---- index ----
 
         private List<ChatSummary> Index()
         {
@@ -169,7 +169,7 @@ namespace NetIntelligentChat.Core.History
                 if (File.Exists(path))
                 {
                     _index = JsonConvert.DeserializeObject<List<ChatSummary>>(Read(path)) ?? new List<ChatSummary>();
-                    // Индекс мог отстать от файлов (сбой между записью чата и индекса): ловим пропавшие и лишние.
+                    // The index may lag behind the files (a failure between writing the chat and the index): catch the missing and the extra entries.
                     if (IndexMatchesFiles(_index))
                         return _index;
                 }
@@ -235,7 +235,7 @@ namespace NetIntelligentChat.Core.History
             Messages = record.Items.Count(i => i.Kind == TranscriptKind.User),
         };
 
-        // ---- файлы ----
+        // ---- files ----
 
         private string PathOf(string id) => System.IO.Path.Combine(_directory, "chat-" + id + ".chat");
 
@@ -245,13 +245,13 @@ namespace NetIntelligentChat.Core.History
         {
             var text = File.ReadAllText(path, Utf8);
             if (!text.StartsWith(Prefix, StringComparison.Ordinal))
-                throw new FormatException("Неизвестный формат файла истории.");
+                throw new FormatException("Unknown history file format.");
             return _protector.Unprotect(text.Substring(Prefix.Length));
         }
 
         /// <summary>
-        /// Атомарная запись: во временный файл, затем замена. Замена файла в профиле иногда не удаётся из-за антивируса или индексатора
-        /// («Не удаётся удалить заменяемый файл»): пробуем несколько раз, в крайнем случае перезаписываем файл напрямую.
+        /// Atomic write: into a temporary file, then a replacement. Replacing a file in the profile sometimes fails because of an antivirus or an indexer
+        /// ("cannot remove the file being replaced"): try several times, as a last resort overwrite the file directly.
         /// </summary>
         private void Write(string path, string json)
         {
@@ -296,7 +296,7 @@ namespace NetIntelligentChat.Core.History
             }
             catch (IOException)
             {
-                // Файл занят: удалится при следующей очистке.
+                // The file is busy: it will be removed on the next cleanup.
             }
             catch (UnauthorizedAccessException)
             {

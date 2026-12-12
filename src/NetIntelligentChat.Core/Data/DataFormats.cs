@@ -11,7 +11,7 @@ using NetIntelligentChat.Core.Tools;
 
 namespace NetIntelligentChat.Core.Data
 {
-    /// <summary>Чтение и запись таблиц в CSV, JSON, JSON Lines и XLSX без внешних библиотек.</summary>
+    /// <summary>Reading and writing tables as CSV, JSON, JSON Lines and XLSX without external libraries.</summary>
     public static class DataFormats
     {
         public static readonly string[] WriteFormats = { "csv", "json", "jsonl", "xlsx" };
@@ -30,7 +30,7 @@ namespace NetIntelligentChat.Core.Data
             return format;
         }
 
-        // ---- запись ----
+        // ---- writing ----
 
         public static byte[] Write(string[] columns, IList<object[]> rows, string format, string delimiter)
         {
@@ -40,7 +40,7 @@ namespace NetIntelligentChat.Core.Data
                 case "json": return Utf8.GetBytes(new JArray(rows.Select(r => RowObject(columns, r))).ToString(Newtonsoft.Json.Formatting.Indented));
                 case "jsonl": return Utf8.GetBytes(string.Join("\n", rows.Select(r => RowObject(columns, r).ToString(Newtonsoft.Json.Formatting.None))) + "\n");
                 case "xlsx": return WriteXlsx(columns, rows);
-                default: throw new ToolFailure("Формат «" + format + "» не поддержан. Есть: " + string.Join(", ", WriteFormats) + ".");
+                default: throw new ToolFailure("Format “" + format + "” is not supported. Available: " + string.Join(", ", WriteFormats) + ".");
             }
         }
 
@@ -63,7 +63,7 @@ namespace NetIntelligentChat.Core.Data
 
         private static string Quote(string text, string delimiter)
         {
-            // Ячейка, которая в Excel читается как формула, получает апостроф: иначе данные из Pilot могут выполниться у того, кто откроет файл.
+            // A cell that Excel reads as a formula gets an apostrophe: otherwise data from the application could run for whoever opens the file.
             if (text.Length > 0 && (text[0] == '=' || text[0] == '+' || text[0] == '@' || (text[0] == '-' && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _))))
                 text = "'" + text;
             return text.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0 || text.Contains(delimiter) ? "\"" + text.Replace("\"", "\"\"") + "\"" : text;
@@ -85,7 +85,7 @@ namespace NetIntelligentChat.Core.Data
                 {
                     AddEntry(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>");
                     AddEntry(zip, "_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
-                    AddEntry(zip, "xl/workbook.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Данные\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+                    AddEntry(zip, "xl/workbook.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Data\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
                     AddEntry(zip, "xl/_rels/workbook.xml.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
                     AddEntry(zip, "xl/worksheets/sheet1.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" + sheet.Root.ToString(SaveOptions.DisableFormatting));
                 }
@@ -141,7 +141,7 @@ namespace NetIntelligentChat.Core.Data
             }
         }
 
-        // ---- чтение ----
+        // ---- reading ----
 
         public sealed class Loaded
         {
@@ -157,7 +157,7 @@ namespace NetIntelligentChat.Core.Data
                 case "json": return ReadJson(Decode(bytes), maxRows);
                 case "jsonl": return ReadJsonLines(Decode(bytes), maxRows);
                 case "xlsx": return ReadXlsx(bytes, maxRows);
-                default: throw new ToolFailure("Формат «" + format + "» не поддержан. Есть: " + string.Join(", ", ReadFormats) + ".");
+                default: throw new ToolFailure("Format “" + format + "” is not supported. Available: " + string.Join(", ", ReadFormats) + ".");
             }
         }
 
@@ -185,7 +185,7 @@ namespace NetIntelligentChat.Core.Data
             var separator = string.IsNullOrEmpty(delimiter) ? Detect(text) : delimiter == "\\t" ? '\t' : delimiter[0];
             var records = ParseCsv(text, separator, maxRows + 1);
             if (records.Count == 0)
-                throw new ToolFailure("Файл пуст.");
+                throw new ToolFailure("The file is empty.");
             var header = records[0].Select((h, i) => string.IsNullOrWhiteSpace(h) ? "col" + (i + 1) : h.Trim()).ToArray();
             header = Unique(header);
             var rows = new List<object[]>();
@@ -285,7 +285,7 @@ namespace NetIntelligentChat.Core.Data
             }
             catch (Newtonsoft.Json.JsonException ex)
             {
-                throw new ToolFailure("Некорректный JSON: " + ex.Message);
+                throw new ToolFailure("Invalid JSON: " + ex.Message);
             }
             if (token is JObject o && o["rows"] is JArray && o["columns"] is JArray columnsArray)
             {
@@ -295,7 +295,7 @@ namespace NetIntelligentChat.Core.Data
             }
             if (token is JArray array)
                 return FromObjects(array.OfType<JObject>().Take(maxRows).ToList());
-            throw new ToolFailure("Ожидается массив объектов [{...},{...}] или {\"columns\":[...],\"rows\":[[...]]}.");
+            throw new ToolFailure("Expected an array of objects [{...},{...}] or {\"columns\":[...],\"rows\":[[...]]}.");
         }
 
         private static Loaded ReadJsonLines(string text, int maxRows)
@@ -309,7 +309,7 @@ namespace NetIntelligentChat.Core.Data
                 }
                 catch (Newtonsoft.Json.JsonException ex)
                 {
-                    throw new ToolFailure("Некорректная строка JSON Lines: " + ex.Message);
+                    throw new ToolFailure("Invalid JSON Lines row: " + ex.Message);
                 }
             }
             return FromObjects(objects);
@@ -319,7 +319,7 @@ namespace NetIntelligentChat.Core.Data
         {
             var columns = objects.SelectMany(o => o.Properties().Select(p => p.Name)).Distinct(StringComparer.Ordinal).ToArray();
             if (columns.Length == 0)
-                throw new ToolFailure("В файле нет объектов с полями.");
+                throw new ToolFailure("The file has no objects with fields.");
             return new Loaded { Columns = columns, Rows = objects.Select(o => columns.Select(c => Cells.FromToken(o[c])).ToArray()).ToList() };
         }
 
@@ -341,7 +341,7 @@ namespace NetIntelligentChat.Core.Data
                     }
                     var sheetEntry = zip.GetEntry("xl/worksheets/sheet1.xml") ?? zip.Entries.FirstOrDefault(e => e.FullName.StartsWith("xl/worksheets/", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal));
                     if (sheetEntry == null)
-                        throw new ToolFailure("В файле XLSX нет листа.");
+                        throw new ToolFailure("The XLSX file has no sheet.");
                     var records = new List<List<string>>();
                     using (var stream = sheetEntry.Open())
                     {
@@ -373,7 +373,7 @@ namespace NetIntelligentChat.Core.Data
                         }
                     }
                     if (records.Count == 0)
-                        throw new ToolFailure("Лист пуст.");
+                        throw new ToolFailure("The sheet is empty.");
                     var header = Unique(records[0].Select((h, i) => string.IsNullOrWhiteSpace(h) ? "col" + (i + 1) : h.Trim()).ToArray());
                     var rows = records.Skip(1).Where(r => r.Any(c => c.Length > 0)).Select(r => header.Select((h, i) => i < r.Count ? (object)r[i] : null).ToArray()).ToList();
                     return new Loaded { Columns = header, Rows = rows };
@@ -381,7 +381,7 @@ namespace NetIntelligentChat.Core.Data
             }
             catch (InvalidDataException)
             {
-                throw new ToolFailure("Файл не похож на XLSX.");
+                throw new ToolFailure("The file does not look like an XLSX.");
             }
         }
     }

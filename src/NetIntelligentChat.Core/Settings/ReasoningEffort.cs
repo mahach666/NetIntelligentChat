@@ -6,9 +6,9 @@ using NetIntelligentChat.Core.Localization;
 namespace NetIntelligentChat.Core.Settings
 {
     /// <summary>
-    /// Усилие рассуждения модели: сколько «думать» перед ответом. Пустое значение — не отправлять, модель решает сама (так по умолчанию).
-    /// Значения те, что принимают провайдеры по OpenAI-совместимому API: low, medium, high и xhigh («максимальное»). Какие из них принимает
-    /// конкретная модель, зависит от модели; если провайдер отклонил значение, запрос уходит без него (см. <c>BuiltInAgentConnection</c>).
+    /// The model's reasoning effort: how much to "think" before answering. An empty value means do not send, the model decides itself (the default).
+    /// The values are those providers accept through an OpenAI-compatible API: low, medium, high and xhigh ("maximum"). Which of them a
+    /// particular model accepts depends on the model; if the provider rejects the value, the request goes without it (see <c>BuiltInAgentConnection</c>).
     /// </summary>
     public static class ReasoningEffort
     {
@@ -18,38 +18,38 @@ namespace NetIntelligentChat.Core.Settings
         public const string High = "high";
         public const string Max = "xhigh";
 
-        /// <summary>Порядок в списке выбора.</summary>
+        /// <summary>The order in the picker.</summary>
         public static readonly IReadOnlyList<string> All = new[] { Auto, Low, Medium, High, Max };
 
-        /// <summary>Название уровня для экрана («Высокое», а не «high»), на языке интерфейса.</summary>
+        /// <summary>The level's name for the screen ("High", not "high"), in the interface language.</summary>
         public static string Title(string value)
         {
             switch (Normalize(value))
             {
-                case Low: return Loc.T("Низкое");
-                case Medium: return Loc.T("Среднее");
-                case High: return Loc.T("Высокое");
-                case Max: return Loc.T("Максимальное");
-                default: return Loc.T("Авто");
+                case Low: return Loc.T("Low");
+                case Medium: return Loc.T("Medium");
+                case High: return Loc.T("High");
+                case Max: return Loc.T("Maximum");
+                default: return Loc.T("Auto");
             }
         }
 
-        /// <summary>Приводит значение из файла настроек к одному из допустимых; незнакомое даёт пустое.</summary>
+        /// <summary>Brings a value from the settings file to a valid one; an unknown value gives empty.</summary>
         public static string Normalize(string value)
         {
             var text = (value ?? "").Trim().ToLowerInvariant();
             return text == Low || text == Medium || text == High || text == Max ? text : Auto;
         }
 
-        // Семейства моделей, у которых документирован параметр reasoning_effort (OpenAI, gpt-oss в любом хостинге, Gemini через OpenAI-совместимый
-        // API, Grok). Имя берётся без префикса шлюза («openai/gpt-5»). У остальных моделей параметр провайдеры не описывают: выбор для них
-        // включается вручную («Всегда показывать выбор усилия»).
+        // Model families that document the reasoning_effort parameter (OpenAI, gpt-oss on any hosting, Gemini through an OpenAI-compatible
+        // API, Grok). The name is taken without the gateway prefix ("openai/gpt-5"). For other models providers do not describe the parameter: the picker
+        // is switched on by hand ("Always show the effort picker").
         private static readonly string[] Markers =
         {
             "o1", "o3", "o4", "gpt-5", "gpt-6", "gpt-oss", "codex", "grok-3-mini", "grok-4", "gemini-2.5", "gemini-3", "gemini-4",
         };
 
-        /// <summary>Похожа ли модель на рассуждающую: по имени. Эвристика только решает, показывать ли выбор усилия по умолчанию.</summary>
+        /// <summary>Whether the model looks like a reasoning one, by name. The heuristic only decides whether the effort picker is shown by default.</summary>
         public static bool Likely(string model)
         {
             var text = (model ?? "").Trim().ToLowerInvariant();
@@ -61,7 +61,7 @@ namespace NetIntelligentChat.Core.Settings
                 : name.Contains(marker));
         }
 
-        /// <summary>Каким полем и каким значением просить усилие у провайдера. null: этому провайдеру не отправлять.</summary>
+        /// <summary>Which field and value to use to ask the provider for the effort. null: do not send it to this provider.</summary>
         public static EffortRequest RequestFor(string baseUrl, string effort)
         {
             var value = Normalize(effort);
@@ -69,9 +69,9 @@ namespace NetIntelligentChat.Core.Settings
                 return null;
             var host = HostOf(baseUrl);
             if (host.EndsWith("openrouter.ai", StringComparison.Ordinal))
-                return new EffortRequest(true, value); // у OpenRouter поле вложенное: reasoning.effort
+                return new EffortRequest(true, value); // OpenRouter's field is nested: reasoning.effort
             if (host.EndsWith("googleapis.com", StringComparison.Ordinal) && value == Max)
-                return new EffortRequest(false, High); // Gemini через OpenAI-совместимый API знает low, medium, high
+                return new EffortRequest(false, High); // Gemini through an OpenAI-compatible API knows low, medium, high
             return new EffortRequest(false, value);
         }
 
@@ -79,7 +79,7 @@ namespace NetIntelligentChat.Core.Settings
             Uri.TryCreate((baseUrl ?? "").Trim(), UriKind.Absolute, out var uri) ? uri.Host.ToLowerInvariant() : "";
     }
 
-    /// <summary>Как отправить усилие в теле запроса chat/completions.</summary>
+    /// <summary>How to send the effort in the chat/completions request body.</summary>
     public sealed class EffortRequest
     {
         public EffortRequest(bool nested, string value)
@@ -88,7 +88,7 @@ namespace NetIntelligentChat.Core.Settings
             Value = value;
         }
 
-        /// <summary>true: поле <c>reasoning: { effort }</c> (OpenRouter); false: поле <c>reasoning_effort</c> (OpenAI и совместимые).</summary>
+        /// <summary>true: the field <c>reasoning: { effort }</c> (OpenRouter); false: the field <c>reasoning_effort</c> (OpenAI and compatible).</summary>
         public bool Nested { get; }
 
         public string Value { get; }

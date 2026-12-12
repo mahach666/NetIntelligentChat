@@ -6,7 +6,7 @@ using NetIntelligentChat.Wpf.Hosting;
 
 namespace NetIntelligentChat.Demo
 {
-    /// <summary>Место показа чата в пробном приложении: единственное окно.</summary>
+    /// <summary>The chat surface in the demo application: the only window.</summary>
     internal sealed class WindowSurface : IChatSurface
     {
         private readonly Window _window;
@@ -40,7 +40,7 @@ namespace NetIntelligentChat.Demo
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             var window = new Window { Width = 1100, Height = 760, MinWidth = 640, MinHeight = 480, WindowStartupLocation = WindowStartupLocation.CenterScreen };
             app.MainWindow = window;
-            // Подключаемый модуль приложения: одна строка при запуске. Пользователь включает его в настройках чата.
+            // A plugged-in application module: one line at startup. The user switches it on in the chat settings.
             ChatToolSources.Register(new DemoToolSource());
             var host = DemoChat.Create(app.Dispatcher, new WindowSurface(window));
             host.OpenChat();

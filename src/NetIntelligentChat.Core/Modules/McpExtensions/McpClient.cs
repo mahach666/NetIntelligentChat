@@ -15,16 +15,16 @@ using NetIntelligentChat.Core.Settings;
 
 namespace NetIntelligentChat.Core.Extensions
 {
-    /// <summary>Канал до внешнего сервера MCP: HTTP или процесс stdio.</summary>
+    /// <summary>The channel to an external MCP server: HTTP or a stdio process.</summary>
     public interface IMcpTransport : IDisposable
     {
         Task<JToken> RequestAsync(string method, JToken parameters, CancellationToken cancellation);
         Task NotifyAsync(string method, JToken parameters, CancellationToken cancellation);
 
-        /// <summary>Версия протокола, о которой договорились при initialize (нужна HTTP в заголовке).</summary>
+        /// <summary>The protocol version agreed on at initialize (HTTP needs it in a header).</summary>
         string ProtocolVersion { get; set; }
 
-        /// <summary>Что сервер сообщил об ошибках (stderr процесса). Пусто у HTTP.</summary>
+        /// <summary>What the server reported about errors (the process's stderr). Empty for HTTP.</summary>
         string Diagnostics();
     }
 
@@ -34,11 +34,11 @@ namespace NetIntelligentChat.Core.Extensions
         public string Description { get; set; }
         public JObject InputSchema { get; set; }
 
-        /// <summary>Сервер пометил инструмент как «только чтение» (annotations.readOnlyHint).</summary>
+        /// <summary>The server marked the tool as read only (annotations.readOnlyHint).</summary>
         public bool ReadOnlyHint { get; set; }
     }
 
-    /// <summary>Клиент MCP: initialize, tools/list, tools/call. Версия протокола 2025-06-18, при отличии сервера берётся его версия.</summary>
+    /// <summary>An MCP client: initialize, tools/list, tools/call. Protocol version 2025-06-18; if the server differs, its version is used.</summary>
     public sealed class McpClient : IDisposable
     {
         public const string ProtocolVersion = "2025-06-18";
@@ -111,11 +111,11 @@ namespace NetIntelligentChat.Core.Extensions
                         text.AppendLine((string)part["text"]);
                         break;
                     case "resource":
-                        text.AppendLine((string)part["resource"]?["text"] ?? "[ресурс " + (string)part["resource"]?["uri"] + "]");
+                        text.AppendLine((string)part["resource"]?["text"] ?? "[resource " + (string)part["resource"]?["uri"] + "]");
                         break;
                     case "image":
                     case "audio":
-                        text.AppendLine("[" + (string)part["type"] + ": бинарное содержимое не передаётся модели]");
+                        text.AppendLine("[" + (string)part["type"] + ": binary content is not passed to the model]");
                         break;
                     default:
                         text.AppendLine(part.ToString(Formatting.None));
@@ -125,13 +125,13 @@ namespace NetIntelligentChat.Core.Extensions
             var content = text.ToString().TrimEnd();
             if (content.Length == 0 && result?["structuredContent"] != null)
                 content = result["structuredContent"].ToString(Formatting.None);
-            return (bool?)result?["isError"] == true ? McpToolResult.Error(content.Length == 0 ? "Сервер вернул ошибку без текста." : content) : McpToolResult.Ok(content);
+            return (bool?)result?["isError"] == true ? McpToolResult.Error(content.Length == 0 ? "The server returned an error without text." : content) : McpToolResult.Ok(content);
         }
 
         public void Dispose() => _transport.Dispose();
     }
 
-    /// <summary>MCP по HTTP (Streamable HTTP): запрос POST, ответ JSON или поток событий SSE. Сессия сервера передаётся заголовком Mcp-Session-Id.</summary>
+    /// <summary>MCP over HTTP (Streamable HTTP): a POST request, a JSON answer or an SSE event stream. The server session is passed in the Mcp-Session-Id header.</summary>
     public sealed class HttpMcpTransport : IMcpTransport
     {
         private readonly HttpClient _http;
@@ -163,7 +163,7 @@ namespace NetIntelligentChat.Core.Extensions
                 if (!response.IsSuccessStatusCode)
                 {
                     var body = await SafeReadAsync(response).ConfigureAwait(false);
-                    throw new JsonRpcException(RpcCodes.InternalError, "Сервер MCP ответил " + (int)response.StatusCode + " " + response.ReasonPhrase + (body.Length == 0 ? "" : ": " + Truncate(body, 300)));
+                    throw new JsonRpcException(RpcCodes.InternalError, "The MCP server answered " + (int)response.StatusCode + " " + response.ReasonPhrase + (body.Length == 0 ? "" : ": " + Truncate(body, 300)));
                 }
 
                 var type = response.Content.Headers.ContentType?.MediaType ?? "";
@@ -179,7 +179,7 @@ namespace NetIntelligentChat.Core.Extensions
         {
             using (var response = await PostAsync(JsonRpc.Notification(method, parameters), cancellation).ConfigureAwait(false))
             {
-                // Ответ на уведомление (202) не нужен; ошибки здесь не критичны.
+                // An answer to a notification (202) is not needed; errors here are not critical.
             }
         }
 
@@ -207,7 +207,7 @@ namespace NetIntelligentChat.Core.Extensions
             }
             catch (HttpRequestException ex)
             {
-                throw new JsonRpcException(RpcCodes.InternalError, "Не удалось подключиться к серверу MCP " + _url.Host + ": " + ex.Message);
+                throw new JsonRpcException(RpcCodes.InternalError, "Could not connect to the MCP server " + _url.Host + ": " + ex.Message);
             }
         }
 
@@ -237,7 +237,7 @@ namespace NetIntelligentChat.Core.Extensions
                 if (last != null)
                     return ResultOf(last);
             }
-            throw new JsonRpcException(RpcCodes.InternalError, "Сервер MCP закрыл поток, не прислав ответа.");
+            throw new JsonRpcException(RpcCodes.InternalError, "The MCP server closed the stream without sending an answer.");
         }
 
         private static JObject TryMatch(string data, long id)
@@ -260,7 +260,7 @@ namespace NetIntelligentChat.Core.Extensions
             IEnumerable<JObject> messages = token is JArray array ? array.OfType<JObject>() : new[] { (JObject)token };
             var match = messages.FirstOrDefault(m => m["id"] != null && m["method"] == null && (long?)m["id"] == id);
             if (match == null && throwIfMissing)
-                throw new JsonRpcException(RpcCodes.InternalError, "Сервер MCP прислал ответ без нужного идентификатора.");
+                throw new JsonRpcException(RpcCodes.InternalError, "The MCP server sent an answer without the needed identifier.");
             return match;
         }
 
@@ -304,12 +304,12 @@ namespace NetIntelligentChat.Core.Extensions
             }
             catch (Exception ex) when (ex is HttpRequestException || ex is InvalidOperationException || ex is ObjectDisposedException)
             {
-                // Сессию закроет сервер по таймауту.
+                // The server will close the session by timeout.
             }
         }
     }
 
-    /// <summary>MCP через локальный процесс: JSON-RPC построчно по stdin и stdout.</summary>
+    /// <summary>MCP through a local process: JSON-RPC by lines over stdin and stdout.</summary>
     public sealed class StdioMcpTransport : IMcpTransport
     {
         private readonly EngineProcess _process;
@@ -321,7 +321,7 @@ namespace NetIntelligentChat.Core.Extensions
             _peer = new JsonRpcPeer(_process.Output, _process.Input);
             _peer.OnRequest = (method, parameters) => method == "ping"
                 ? Task.FromResult<JToken>(new JObject())
-                : throw new JsonRpcException(RpcCodes.MethodNotFound, "Метод не поддерживается клиентом: " + method);
+                : throw new JsonRpcException(RpcCodes.MethodNotFound, "The method is not supported by the client: " + method);
             _peer.Start();
         }
 

@@ -1,0 +1,49 @@
+name: Bug report
+description: Something does not work as expected
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: Describe the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Package and version
+      placeholder: for example NetIntelligentChat.Wpf 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host application and its version
+      placeholder: for example Pilot-ICE Enterprise 26.x, Revit 2025, the demo application
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: Windows, .NET Framework 4.8 or .NET 8, anything else that matters
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and error messages
+      description: Remove passwords, keys and customer data. The log is in %LocalAppData%\<ProductId>\logs.
+      render: text

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Пробное приложение: чат в обычном окне WPF с тремя учебными инструментами. Образец подключения для своего приложения
-       и стенд для снимков интерфейса (tests\NetIntelligentChat.UiPreview). Чат подключён исходниками через build\NetIntelligentChat.props. -->
+  <!-- Demo application: the chat in a plain WPF window with three teaching tools. A sample of how to connect it to your own application
+       and the bench for UI snapshots (tests\NetIntelligentChat.UiPreview). The chat is connected as sources through build\NetIntelligentChat.props. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
@@ -21,7 +21,7 @@
     <InternalsVisibleTo Include="NetIntelligentChat.UiPreview" />
   </ItemGroup>
 
-  <!-- Мост нужен только внешним движкам; кладём рядом в подпапку bridge. -->
+  <!-- The bridge is needed only by external engines; placed next to the app in the bridge subfolder. -->
   <ItemGroup Condition="'$(NicWithExternalEngines)' == 'true'">
     <ProjectReference Include="..\NetIntelligentChat.Bridge\NetIntelligentChat.Bridge.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>

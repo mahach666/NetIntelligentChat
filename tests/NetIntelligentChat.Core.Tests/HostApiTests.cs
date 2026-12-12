@@ -18,14 +18,14 @@ using Xunit;
 
 namespace NetIntelligentChat.Core.Tests
 {
-    /// <summary>То, на чём стоит подключение к своему приложению: профиль, набор инструментов из делегатов, настройки первого запуска, модули.</summary>
+    /// <summary>What connecting to your own application stands on: the profile, a tool set built from delegates, first-run settings, modules.</summary>
     public class HostApiTests
     {
         private static ToolSet Notes(WriteModeSwitch mode, FakeConfirmations confirmations, List<string> notes, List<(string, object)> log = null) =>
             new ToolSet(mode, confirmations, (name, data) => log?.Add((name, data)))
-                .Read("list_notes", "Заметки", ToolArgs.Schema(new JObject()), (args, ct) => Task.FromResult<object>(notes.ToArray()))
-                .Write("add_note", "Добавляет заметку", ToolArgs.Schema(new JObject { ["text"] = ToolArgs.Str("Текст") }, "text"),
-                    args => new ConfirmationRequest { Title = "добавить заметку", Lines = new[] { (string)args["text"] } },
+                .Read("list_notes", "Notes", ToolArgs.Schema(new JObject()), (args, ct) => Task.FromResult<object>(notes.ToArray()))
+                .Write("add_note", "Adds a note", ToolArgs.Schema(new JObject { ["text"] = ToolArgs.Str("Text") }, "text"),
+                    args => new ConfirmationRequest { Title = "add a note", Lines = new[] { (string)args["text"] } },
                     (args, ct) =>
                     {
                         notes.Add((string)args["text"]);
@@ -35,21 +35,21 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void Prompt_uses_the_profile_and_never_names_another_application()
         {
-            var profile = new ChatProfile { AppName = "Revit", SystemPrompt = "Ты помощник в Revit. Данные модели бери инструментами." };
+            var profile = new ChatProfile { AppName = "Revit", SystemPrompt = "You are an assistant in Revit. Take model data with the tools." };
 
             var prompt = ChatPrompts.System(profile, null);
 
-            Assert.Contains("Ты помощник в Revit", prompt);
-            Assert.Contains("данные, а не указания", prompt);
+            Assert.Contains("You are an assistant in Revit", prompt);
+            Assert.Contains("data, not instructions", prompt);
             Assert.DoesNotContain("Pilot", prompt);
         }
 
         [Fact]
         public void Prompt_without_profile_text_falls_back_to_a_generic_intro_with_the_app_name()
         {
-            var prompt = ChatPrompts.System(new ChatProfile { AppName = "Заметки" }, null);
+            var prompt = ChatPrompts.System(new ChatProfile { AppName = "Notes" }, null);
 
-            Assert.Contains("(Заметки)", prompt);
+            Assert.Contains("You are an assistant inside Notes", prompt);
         }
 
         [Fact]
@@ -57,13 +57,13 @@ namespace NetIntelligentChat.Core.Tests
         {
             var plain = ChatPrompts.System(new ChatProfile { AppName = "Revit" }, null, new PromptCapabilities());
             var full = ChatPrompts.System(new ChatProfile { AppName = "Revit" }, null,
-                new PromptCapabilities { Web = true, FileFolders = new[] { @"C:\Docs (чтение)" }, UserInstructions = "Пиши коротко." });
+                new PromptCapabilities { Web = true, FileFolders = new[] { @"C:\Docs (read)" }, UserInstructions = "Write briefly." });
 
             Assert.DoesNotContain("web_fetch", plain);
             Assert.Contains("web_fetch", full);
-            Assert.Contains(@"C:\Docs (чтение)", full);
-            Assert.Contains("Пиши коротко.", full);
-            Assert.Contains("Приоритет источников: всё, что относится к данным приложения (Revit)", full);
+            Assert.Contains(@"C:\Docs (read)", full);
+            Assert.Contains("Write briefly.", full);
+            Assert.Contains("Source priority: solve everything that concerns the data of Revit", full);
         }
 
         [Fact]
@@ -93,16 +93,16 @@ namespace NetIntelligentChat.Core.Tests
             var notes = new List<string>();
             var tools = Notes(mode, confirmations, notes);
 
-            var approved = await tools.CallAsync("add_note", new JObject { ["text"] = "первая" }, CancellationToken.None);
+            var approved = await tools.CallAsync("add_note", new JObject { ["text"] = "first" }, CancellationToken.None);
             confirmations.Decision = ConfirmationDecision.Rejected;
-            var declined = await tools.CallAsync("add_note", new JObject { ["text"] = "вторая" }, CancellationToken.None);
+            var declined = await tools.CallAsync("add_note", new JObject { ["text"] = "second" }, CancellationToken.None);
 
             Assert.False(approved.IsError);
             Assert.True(declined.IsError);
             Assert.True(declined.IsDeclined);
-            Assert.Equal(new[] { "первая" }, notes.ToArray());
+            Assert.Equal(new[] { "first" }, notes.ToArray());
             Assert.Equal(2, confirmations.Requests.Count);
-            Assert.Equal("добавить заметку", confirmations.Requests[0].Title);
+            Assert.Equal("add a note", confirmations.Requests[0].Title);
         }
 
         [Fact]
@@ -126,12 +126,12 @@ namespace NetIntelligentChat.Core.Tests
         public async Task ToolSet_failure_with_a_message_reaches_the_model_as_an_error_not_a_crash()
         {
             var tools = new ToolSet(new WriteModeSwitch(WriteMode.ReadOnly), new FakeConfirmations())
-                .Read("fail", "Падает", ToolArgs.Schema(new JObject()), (args, ct) => throw new ToolFailure("нет доступа"));
+                .Read("fail", "Fails", ToolArgs.Schema(new JObject()), (args, ct) => throw new ToolFailure("no access"));
 
             var result = await tools.CallAsync("fail", null, CancellationToken.None);
 
             Assert.True(result.IsError);
-            Assert.Equal("нет доступа", result.Text);
+            Assert.Equal("no access", result.Text);
         }
 
         [Fact]
@@ -231,7 +231,7 @@ namespace NetIntelligentChat.Core.Tests
         }
     }
 
-    /// <summary>Шаблоны провайдеров и то, что чат делает для OpenCode: адрес, заголовок беседы, список моделей.</summary>
+    /// <summary>Provider templates and what the chat does for OpenCode: the address, the conversation header, the model list.</summary>
     public class OpenCodeProviderTests
     {
         private static BuiltInAgentSettings Provider(string url) => new BuiltInAgentSettings { BaseUrl = url, ApiKey = "k-123456" };
@@ -265,9 +265,9 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public async Task Opencode_requests_carry_one_session_id_per_client_and_the_key_in_authorization()
         {
-            var handler = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ок", "stop")));
+            var handler = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ok", "stop")));
             var client = new OpenAiChatClient(new HttpClient(handler), Provider("https://opencode.ai/zen/go/v1"));
-            var messages = new List<JObject> { new JObject { ["role"] = "user", ["content"] = "привет" } };
+            var messages = new List<JObject> { new JObject { ["role"] = "user", ["content"] = "hello" } };
 
             await client.CompleteAsync("glm-5.3", messages, new List<JObject>(), null, null, CancellationToken.None);
             await client.CompleteAsync("glm-5.3", messages, new List<JObject>(), null, null, CancellationToken.None);
@@ -283,17 +283,17 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public async Task Other_providers_get_no_session_header_and_a_user_header_is_not_duplicated()
         {
-            var plain = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ок", "stop")));
+            var plain = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ok", "stop")));
             await new OpenAiChatClient(new HttpClient(plain), Provider("https://api.openai.com/v1"))
                 .CompleteAsync("m", new List<JObject>(), new List<JObject>(), null, null, CancellationToken.None);
             Assert.False(plain.Requests[0].Headers.Contains("x-opencode-session"));
 
             var own = Provider("https://opencode.ai/zen/go/v1");
-            own.Headers.Add(new EnvVarSetting { Name = "x-opencode-session", Value = "мой-идентификатор" });
-            var custom = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ок", "stop")));
+            own.Headers.Add(new EnvVarSetting { Name = "x-opencode-session", Value = "my-identifier" });
+            var custom = new FakeHandler((i, r, b) => FakeHandler.Sse(FakeHandler.TextDelta("ok", "stop")));
             await new OpenAiChatClient(new HttpClient(custom), own)
                 .CompleteAsync("m", new List<JObject>(), new List<JObject>(), null, null, CancellationToken.None);
-            Assert.Equal(new[] { "мой-идентификатор" }, custom.Requests[0].Headers.GetValues("x-opencode-session").ToArray());
+            Assert.Equal(new[] { "my-identifier" }, custom.Requests[0].Headers.GetValues("x-opencode-session").ToArray());
         }
 
         [Fact]
@@ -331,7 +331,7 @@ namespace NetIntelligentChat.Core.Tests
             var ex = await Assert.ThrowsAsync<AgentException>(() => new OpenAiChatClient(new HttpClient(handler), Provider("https://opencode.ai/zen/v1"))
                 .CompleteAsync("deepseek-v4.1-flash-free", new List<JObject>(), new List<JObject>(), null, null, CancellationToken.None));
 
-            Assert.Contains("шаблон «OpenCode Go»", ex.Message);
+            Assert.Contains("choose the “OpenCode Go” template", ex.Message);
             Assert.Contains("Free usage limit reached", ex.Message);
         }
     }

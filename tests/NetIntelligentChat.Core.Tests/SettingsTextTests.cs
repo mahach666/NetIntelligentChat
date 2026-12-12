@@ -31,7 +31,7 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Equal("old-secret", kept.Single().Value);
             Assert.True(kept.Single().Secret);
             Assert.Equal("new-secret", replaced.Single().Value);
-            Assert.True(replaced.Single().Secret); // по имени видно, что это ключ
+            Assert.True(replaced.Single().Secret); // the name shows that this is a key
         }
 
         [Fact]
@@ -43,7 +43,7 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void Comments_blank_and_malformed_lines_are_ignored_and_values_may_contain_equals()
         {
-            var parsed = SettingsText.ParseEnvironment("# комментарий\n\nbroken line\nURL=https://x/?a=b\n=novalue", null);
+            var parsed = SettingsText.ParseEnvironment("# comment\n\nbroken line\nURL=https://x/?a=b\n=novalue", null);
 
             Assert.Single(parsed);
             Assert.Equal("URL", parsed[0].Name);
@@ -74,7 +74,7 @@ namespace NetIntelligentChat.Core.Tests
             var text = SettingsText.FormatFolders(folders);
             var parsed = SettingsText.ParseFolders(text);
 
-            Assert.Equal("C:\\Docs\nD:\\Work Space\\Reports ; запись", text);
+            Assert.Equal("C:\\Docs\nD:\\Work Space\\Reports ; write", text);
             Assert.Equal(2, parsed.Count);
             Assert.Equal(@"C:\Docs", parsed[0].Path);
             Assert.False(parsed[0].Write);
@@ -85,7 +85,7 @@ namespace NetIntelligentChat.Core.Tests
         [Theory]
         [InlineData("C:\\a ; write", true)]
         [InlineData("C:\\a ; RW", true)]
-        [InlineData("C:\\a ; чтение", false)]
+        [InlineData("C:\\a ; read", false)]
         [InlineData("\"C:\\a b\"", false)]
         public void Folder_lines_accept_flags_and_quotes(string line, bool write)
         {
@@ -100,7 +100,7 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void Blank_and_comment_folder_lines_are_skipped()
         {
-            Assert.Empty(SettingsText.ParseFolders("\n  \n# заметка\n"));
+            Assert.Empty(SettingsText.ParseFolders("\n  \n# note\n"));
         }
 
         [Theory]

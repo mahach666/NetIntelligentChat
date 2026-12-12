@@ -1,84 +1,129 @@
+<p align="center"><img src="docs/images/banner.png" alt="NetIntelligentChat" width="720"></p>
+
 # NetIntelligentChat
 
-Готовый чат с ИИ-агентом, который встраивается в настольные приложения на .NET: Pilot, Revit и другие. Окно, агент, провайдеры и модели, история, файлы, сеть и расширения MCP общие, а всё, что относится к приложению (инструменты, тексты, имя), хозяин задаёт сам. Лицензия Apache-2.0.
+[![CI](https://github.com/mahach666/NetIntelligentChat/actions/workflows/ci.yml/badge.svg)](https://github.com/mahach666/NetIntelligentChat/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mahach666/NetIntelligentChat)](https://github.com/mahach666/NetIntelligentChat/releases/latest)
+[![NuGet](https://img.shields.io/nuget/v/NetIntelligentChat.Wpf)](https://www.nuget.org/packages/NetIntelligentChat.Wpf)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Что внутри:
+A ready-made AI chat with an agent for desktop applications on .NET: Pilot, Revit and others. The window, the agent, the providers and models, the history, files, the network and MCP extensions are shared. Everything that belongs to your application (the tools, the texts, the name) you describe yourself, and the chat does the rest.
 
-- **Современное окно WPF** без XAML-файлов: светлая и тёмная тема, список чатов, выбор провайдера и модели под полем ввода, разметка ответов, карточки подтверждения записи.
-- **Встроенный агент внутри процесса приложения**: запросы к любому провайдеру с OpenAI-совместимым API (OpenCode Go и Zen, OpenRouter, свой шлюз, локальная модель; в настройках есть готовые шаблоны, для OpenCode чат сам шлёт заголовок `x-opencode-session`, который нужен подписке Go), потоковый ответ, цепочки инструментов. Внешние программы не запускаются.
-- **История чатов**, зашифрованная средствами Windows (DPAPI), секреты в настройках тоже.
-- **Модули**, которые хозяин включает по одному: файлы, сеть, расширения MCP, правила и команды, внешние движки (OpenCode, Goose по ACP).
-- **Режимы доступа списком** (кнопка «Режим» под полем ввода, Shift+Tab переключает по кругу): «Только чтение» (по умолчанию), «С подтверждением» (каждое изменение идёт через карточку в окне чата) и «Без подтверждений». Третий режим выключен: его должен предложить хозяин (`ChatProfile.OfferUnattendedWrites`) и разрешить пользователь в настройках, а сам режим между запусками не запоминается.
-- **Уровень рассуждения (effort)** модели: кнопка «Effort» под полем ввода у моделей, которые его поддерживают (Auto, Low, Medium, High, Max); в настройках можно показывать её для всех моделей.
-- **Язык интерфейса**: русский и английский. По умолчанию берётся язык хозяина (для Pilot это язык клиента), иначе язык Windows; вручную выбирается в «Настройки → Общее» и применяется сразу, без потери беседы и текста в поле ввода.
+[Getting started](docs/getting-started.md) · [Hosting guide](docs/hosting.md) · [Languages](docs/localization.md) · [Changelog](CHANGELOG.md)
 
-## Подключение к своему приложению
+## What it does
 
-Репозиторий подключается подмодулем git, исходники собираются в сборку хозяина одним файлом (нет второй сборки с чужой версией Newtonsoft.Json в общем AppDomain, нет лишних файлов рядом).
+- **A modern WPF window without XAML files.** Light and dark themes, a chat list, the provider and model picker under the input box, formatted answers with tables and code, confirmation cards for every write.
+- **A built-in agent inside your process.** It talks to any provider with an OpenAI-compatible API (OpenRouter, OpenCode Go and Zen, your own gateway, a local model; the settings have ready templates), streams the answer and runs chains of tool calls. No external program is started unless you add the optional engines module.
+- **Your tools.** You describe the tools of your application once (`ToolSet`, or your own `IMcpToolProvider`). Reads are always available, every write goes through a confirmation card, and a model can never write when the user chose read-only mode.
+- **Three access modes**, a list under the input box (Shift+Tab cycles): **Read only** (default), **Ask first** (every change is confirmed with a card) and **No confirmations** (no cards). The last one is off until the host offers it and the user allows it in the settings, and it is never remembered between sessions.
+- **Reasoning effort** (Auto, Low, Medium, High, Max) for the models that support it.
+- **Ten interface languages**: English, Russian, Spanish, Portuguese, French, German, Italian, Chinese (Simplified), Japanese and Korean. The language follows the host application, then Windows, and the user can change it in the settings; the switch is instant and keeps the conversation and the typed text. See [docs/localization.md](docs/localization.md) for how to add one.
+- **Chat history**, encrypted with the Windows data protection API (DPAPI), as are the secrets in the settings.
+- **Modules** that the host switches on one by one: files, web, MCP extensions, rules and commands, result sets, tools from other modules of the application, and external engines (OpenCode, Goose over ACP).
 
+## Install
+
+Pick one of three ways.
+
+| Package | Use it when |
+|---|---|
+| [`NetIntelligentChat.Wpf`](https://www.nuget.org/packages/NetIntelligentChat.Wpf) (brings `NetIntelligentChat.Core`) | Your application can load extra assemblies. `net48` and `net8.0-windows`. |
+| [`NetIntelligentChat.Sources`](https://www.nuget.org/packages/NetIntelligentChat.Sources) | Your plug-in must ship **one** assembly, for example a module loaded into Pilot or Revit next to other modules with their own Newtonsoft.Json. The chat is compiled into your project. |
+| [`NetIntelligentChat.Core`](https://www.nuget.org/packages/NetIntelligentChat.Core) | You want the agent, the providers and the tools without any UI (`netstandard2.0`). |
+
+```powershell
+dotnet add package NetIntelligentChat.Wpf
 ```
-git submodule add https://github.com/mahach666/NetIntelligentChat external/NetIntelligentChat
+
+or, for a single assembly:
+
+```powershell
+dotnet add package NetIntelligentChat.Sources
+dotnet add package Newtonsoft.Json
 ```
 
-В csproj хозяина (net48 или net8.0-windows с `UseWPF`):
+The same packages are attached to every [GitHub release](https://github.com/mahach666/NetIntelligentChat/releases/latest) together with `nic-bridge-<version>.zip` (the bridge that external engines need) and `SHA256SUMS.txt`. A git submodule plus `build/NetIntelligentChat.props` also works; [Getting started](docs/getting-started.md) shows all three.
 
-```xml
-<Import Project="..\external\NetIntelligentChat\build\NetIntelligentChat.props" />
-<ItemGroup>
-  <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
-</ItemGroup>
-```
-
-В коде хозяина:
+## Quick start
 
 ```csharp
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Tools;
+using NetIntelligentChat.Wpf.Hosting;
+
 var host = new ChatHostBuilder(new ChatProfile
     {
-        ProductId = "RevitIntelligentChat",          // папка данных в %LocalAppData%
+        ProductId = "RevitIntelligentChat",          // the data folder in %LocalAppData%
         AppName = "Revit",
         ToolServerName = "revit",
-        SystemPrompt = "Ты ассистент внутри Revit. Данные модели бери инструментами…",
-        Branding = new ChatBranding { WelcomeTitle = "Чем помочь в Revit?" /* … */ },
+        SystemPrompt = "You are an assistant inside Revit. Get model data with the tools.",
+        Branding = new ChatBranding { WelcomeTitle = "How can I help in Revit?" /* … */ },
     }, dispatcher)
-    .Context(new ChatContext("Проект.rvt", "локально"))
-    .Surface(new MySurface())                        // где показать чат: вкладка, окно, панель
+    .Context(new ChatContext("Project.rvt", "local"))
+    .Surface(new MySurface())                        // where to show the chat: a tab, a window, a pane
     .Tools(services => new ToolSet(services.Mode, services.Confirmations, services.Log)
-        .Read("get_selection", "Выбранные элементы", schema, (args, ct) => …)
-        .Write("set_parameter", "Меняет параметр", schema, args => new ConfirmationRequest { … }, (args, ct) => …))
-    .StandardModules()                               // файлы, сеть, расширения MCP, правила и команды, наборы результатов
+        .Read("get_selection", "The selected elements", schema, (args, ct) => …)
+        .Write("set_parameter", "Changes a parameter", schema, args => new ConfirmationRequest { … }, (args, ct) => …))
+    .StandardModules()                               // files, web, MCP extensions, rules and commands, result sets, module tools
     .Build();
 host.OpenChat();
 ```
 
-Подробно: [docs/hosting.md](docs/hosting.md). Принципы оформления и порядок проверки окна: [docs/design.md](docs/design.md). Рабочий пример: [src/NetIntelligentChat.Demo](src/NetIntelligentChat.Demo) (три учебных инструмента, обычное окно).
+The [hosting guide](docs/hosting.md) explains every part. A working sample with three teaching tools and a plain window is in [`src/NetIntelligentChat.Demo`](src/NetIntelligentChat.Demo).
 
-## Модули
+## Modules
 
-| Модуль | Что даёт | Как выключить |
+| Module | What it gives | How to leave it out |
 |---|---|---|
-| `files` | Инструменты `fs_*` в разрешённых папках, запись по карточке | Не вызывать `Module(new FilesModule())`: раздела нет в настройках, инструментов нет |
-| `web` | Инструмент `web_fetch`, новые узлы подтверждает пользователь | Так же |
-| `mcp` | Расширения: серверы MCP по HTTP и (по разрешению) локальные | Так же |
-| `content` | Правила и команды (`/имя`) из папок пользователя | Так же |
-| `datasets` | Наборы результатов (таблицы s1, s2, …) и инструменты `set_view`, `set_transform`, `set_drop`; с папками из `files` ещё `set_load` и `set_export` (CSV, XLSX, JSON) | Так же |
-| `toolsources` | Подключённые модули приложения: другие плагины отдают чату инструменты через `IChatToolSource` и `ChatToolSources.Register(...)`; по умолчанию выключены, включает пользователь ([docs/extensibility.md](docs/extensibility.md)) | Так же |
-| `engines` | Внешние движки OpenCode и Goose по ACP, мост `nic-bridge.exe` | Не подключать, а чтобы код не попал в сборку совсем: `<NicWithExternalEngines>false</NicWithExternalEngines>` до `Import` |
+| `files` | The `fs_*` tools inside the folders the user allowed; writes go through a card | Do not call `Module(new FilesModule())`: no settings page, no tools |
+| `web` | The `web_fetch` tool; the user approves every new host | The same |
+| `mcp` | Extensions: MCP servers over HTTP and, if allowed, local ones | The same |
+| `content` | Rules and commands (`/name`) from the user's folders | The same |
+| `datasets` | Result sets (tables s1, s2, …) with `set_view`, `set_transform`, `set_drop`; with the folders from `files` also `set_load` and `set_export` (CSV, XLSX, JSON) | The same |
+| `toolsources` | Tools that other modules of the application hand to the chat through `IChatToolSource` and `ChatToolSources.Register(...)`; off until the user turns them on ([docs/extensibility.md](docs/extensibility.md)) | The same |
+| `engines` | External engines (OpenCode, Goose over ACP) and the bridge `nic-bridge.exe` | Do not add it; to drop the code from the build entirely set `<NicWithExternalEngines>false</NicWithExternalEngines>` |
 
-`StandardModules()` подключает `files`, `web`, `mcp`, `content`, `datasets` и `toolsources`. Внешние движки подключаются отдельно: `.Module(new ExternalEnginesModule())`. Свой модуль пишется интерфейсами `IToolModule`, `ICommandModule`, `IEngineModule` ([docs/architecture.md](docs/architecture.md)).
+`StandardModules()` adds `files`, `web`, `mcp`, `content`, `datasets` and `toolsources`. External engines are added separately: `.Module(new ExternalEnginesModule())`. You write your own module with `IToolModule`, `ICommandModule` or `IEngineModule` ([docs/architecture.md](docs/architecture.md)).
 
-## Сборка и тесты
+## Documentation
 
-```
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md) | Install, connect, first run |
+| [Hosting guide](docs/hosting.md) | The profile, tools, modules, first-run defaults, files for host tools |
+| [Extensibility](docs/extensibility.md) | Tools from other modules (`IChatToolSource`) and MCP servers |
+| [Localization](docs/localization.md) | Languages, host texts, how to add a language |
+| [Architecture](docs/architecture.md) | Layers, modules, security |
+| [Window design](docs/design.md) | Principles of the interface and how it is checked |
+| [Testing](docs/testing.md) | Unit tests, UI snapshots, UI automation ids |
+| [Development](docs/development.md) | Build, tests, repository layout, conventions |
+| [Releasing](docs/releasing.md) | Versioning, GitHub release, publishing to nuget.org |
+
+## Requirements
+
+- .NET Framework 4.8 or .NET 8 (Windows) for the window; the core runs on `netstandard2.0`.
+- To build: .NET SDK 8 or newer. The core and its tests also build and run on Linux; the window and its snapshots need Windows.
+
+## Build and test
+
+```powershell
 dotnet build NetIntelligentChat.sln -c Release -warnaserror
 dotnet test tests/NetIntelligentChat.Core.Tests -c Release
 ```
 
-Тесты ядра идут на Linux и Windows. Окна проверяет на Windows шаг CI «Снимки интерфейса» (см. [docs/testing.md](docs/testing.md)).
+The windows are checked on Windows by the CI step "UI snapshots" (see [docs/testing.md](docs/testing.md)).
 
-## Состав
+## Repository layout
 
-- `src/NetIntelligentChat.Core`: ядро на netstandard2.0 (агент, провайдеры, история, настройки, MCP, модули).
-- `src/NetIntelligentChat.Wpf`: окна WPF (без проекта: подключаются исходниками через `build/NetIntelligentChat.props`).
-- `src/NetIntelligentChat.Bridge`: мост stdio ↔ канал для внешних движков.
-- `src/NetIntelligentChat.Demo`: пробное приложение.
-- `tests/`: тесты ядра, поддельный движок, стенд снимков интерфейса.
+- `src/NetIntelligentChat.Core`: the core on `netstandard2.0` (agent, providers, history, settings, MCP, modules, languages).
+- `src/NetIntelligentChat.Wpf`: the windows and the host builder (WPF, no XAML compiler).
+- `src/NetIntelligentChat.Sources`: the package that ships Core and Wpf as sources.
+- `src/NetIntelligentChat.Bridge`: the stdio ↔ pipe bridge for external engines.
+- `src/NetIntelligentChat.Demo`: the demo application.
+- `tests/`: the core tests, a fake engine, the UI snapshot bench and the package consumers.
+- `build/`: MSBuild files for hosts that compile the chat as sources.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md), not in public issues. Licensed under the [Apache License 2.0](LICENSE).

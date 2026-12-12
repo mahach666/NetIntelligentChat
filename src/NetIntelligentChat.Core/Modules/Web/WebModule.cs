@@ -3,7 +3,7 @@ using NetIntelligentChat.Core.Tools;
 
 namespace NetIntelligentChat.Core.Modules
 {
-    /// <summary>Модуль «Сеть»: агент читает страницы по адресам (инструмент web_fetch); новые узлы подтверждает пользователь.</summary>
+    /// <summary>The Web module: the agent reads pages by address (the web_fetch tool); the user confirms new hosts.</summary>
     public sealed class WebModule : IToolModule
     {
         public string Id => ModuleIds.Web;

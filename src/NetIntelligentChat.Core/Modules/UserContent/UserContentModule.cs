@@ -6,8 +6,8 @@ using NetIntelligentChat.Core.Settings;
 namespace NetIntelligentChat.Core.Modules
 {
     /// <summary>
-    /// Модуль «Правила и команды»: файлы из папки instructions добавляются к системному промпту, файлы из папки commands
-    /// становятся командами чата («/имя»).
+    /// The Rules and commands module: files from the instructions folder are added to the system prompt, files from the commands folder
+    /// become chat commands ("/name").
     /// </summary>
     public sealed class UserContentModule : IToolModule, ICommandModule
     {

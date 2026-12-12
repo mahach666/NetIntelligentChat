@@ -13,9 +13,9 @@ using NetIntelligentChat.Core.Localization;
 namespace NetIntelligentChat.Core.Data
 {
     /// <summary>
-    /// Инструменты наборов результатов: просмотр, преобразование (фильтр, сортировка, группировка, вычисляемые колонки, объединение),
-    /// загрузка из файла и выгрузка в файл. Набор лежит в памяти беседы, в контекст модели попадают только страницы.
-    /// Файловые инструменты работают в папках, которые разрешил пользователь (выгрузка только с правом записи и после карточки).
+    /// Result set tools: viewing, transformation (filter, sort, group, computed columns, combining),
+    /// loading from a file and exporting to a file. A set lives in the conversation's memory; only pages go into the model's context.
+    /// The file tools work in the folders the user allowed (export only with write permission and after a card).
     /// </summary>
     public static class DataSetTools
     {
@@ -27,71 +27,71 @@ namespace NetIntelligentChat.Core.Data
         {
             var tools = new ToolSet(mode, confirmations, log)
                 .Read("set_view",
-                    "Наборы результатов. Без set: список наборов беседы. С set: страница строк (offset, limit до 200, columns).",
+                    "Result sets. Without set: the list of the conversation's sets. With set: a page of rows (offset, limit up to 200, columns).",
                     Schema(new JObject
                     {
-                        ["set"] = Str("Id набора (s1, s2…)"),
-                        ["offset"] = Num("С какой строки, по умолчанию 0"),
-                        ["limit"] = Num("Сколько строк, по умолчанию 30"),
-                        ["columns"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "string" }, ["description"] = "Какие колонки показать" },
+                        ["set"] = Str("Set id (s1, s2…)"),
+                        ["offset"] = Num("From which row, 0 by default"),
+                        ["limit"] = Num("How many rows, 30 by default"),
+                        ["columns"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "string" }, ["description"] = "Which columns to show" },
                     }),
                     (args, ct) => Task.FromResult<object>(View(store, args)),
-                    args => Loc.F("Набор: просмотр {0}", (string)args["set"] ?? Loc.T("списка")))
+                    args => Loc.F("Set: view {0}", (string)args["set"] ?? Loc.T("the list")))
                 .Read("set_transform",
-                    "Преобразует набор цепочкой шагов и сохраняет результат новым набором (исходный не меняется). Шаг — объект с одним действием: " +
+                    "Transforms a set with a chain of steps and saves the result as a new set (the source does not change). A step is an object with a single action: " +
                     "where/whereAny [{column,op,value}] (op: eq ne contains notContains startsWith endsWith regex in gt ge lt le empty notEmpty); " +
-                    "select [колонки]; rename {старое:новое}; sort [\"-колонка\"]; limit N; skip N; distinct [колонки]; " +
-                    "group {by:[колонки], aggs:[{op:count|countDistinct|sum|avg|min|max|first|list, column, as}]}; " +
+                    "select [columns]; rename {old:new}; sort [\"-column\"]; limit N; skip N; distinct [columns]; " +
+                    "group {by:[columns], aggs:[{op:count|countDistinct|sum|avg|min|max|first|list, column, as}]}; " +
                     "derive {as, from, op:lower|upper|trim|length|date|month|year|replace|regex|concat, arg, arg2}; " +
                     "union \"s2\"; except|intersect {set:\"s2\", on:\"id\"}; join {set:\"s2\", on, select, prefix}.",
                     Schema(new JObject
                     {
-                        ["set"] = Str("Id исходного набора"),
-                        ["steps"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object" }, ["description"] = "Шаги по порядку" },
-                        ["title"] = Str("Название результата, необязательно"),
+                        ["set"] = Str("Id of the source set"),
+                        ["steps"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "object" }, ["description"] = "Steps in order" },
+                        ["title"] = Str("Title of the result, optional"),
                     }, "set", "steps"),
                     (args, ct) => Task.FromResult<object>(Transform(store, args)),
-                    args => Loc.F("Набор: преобразование {0}", (string)args["set"]))
-                .Read("set_drop", "Удаляет набор из памяти беседы (set) или все наборы (all=true).",
-                    Schema(new JObject { ["set"] = Str("Id набора"), ["all"] = Flag("Удалить все наборы") }),
+                    args => Loc.F("Set: transform {0}", (string)args["set"]))
+                .Read("set_drop", "Removes a set from the conversation's memory (set) or all sets (all=true).",
+                    Schema(new JObject { ["set"] = Str("Set id"), ["all"] = Flag("Remove all sets") }),
                     (args, ct) => Task.FromResult<object>(Drop(store, args)));
 
             if (files != null && files.HasFolders)
             {
                 tools.Read("set_load",
-                    "Загружает таблицу из файла (csv, json, jsonl, xlsx) в новый набор. Файл должен лежать в разрешённой папке. Первая строка — названия колонок.",
+                    "Loads a table from a file (csv, json, jsonl, xlsx) into a new set. The file must be in an allowed folder. The first row holds the column names.",
                     Schema(new JObject
                     {
-                        ["path"] = Str("Путь к файлу"),
-                        ["format"] = Str("csv | json | jsonl | xlsx, по умолчанию по расширению"),
-                        ["delimiter"] = Str("Разделитель csv, по умолчанию определяется сам"),
-                        ["title"] = Str("Название набора"),
+                        ["path"] = Str("Path to the file"),
+                        ["format"] = Str("csv | json | jsonl | xlsx, by extension by default"),
+                        ["delimiter"] = Str("csv delimiter, detected automatically by default"),
+                        ["title"] = Str("Title of the set"),
                     }, "path"),
                     (args, ct) => Task.FromResult<object>(Load(store, files, args)),
-                    args => Loc.F("Набор: загрузка {0}", (string)args["path"]));
+                    args => Loc.F("Set: load {0}", (string)args["path"]));
 
                 if (files.Grants.Any(g => g.Write))
                 {
                     tools.Write("set_export",
-                        "Записывает набор в файл (csv с UTF-8 BOM и разделителем «;» для Excel, json, jsonl, xlsx) в папку с правом записи. Перед записью пользователь подтверждает карточку.",
+                        "Writes a set to a file (csv with a UTF-8 BOM and the \";\" delimiter for Excel, json, jsonl, xlsx) in a folder with write permission. The user confirms a card before writing.",
                         Schema(new JObject
                         {
-                            ["set"] = Str("Id набора"),
-                            ["path"] = Str("Путь к файлу"),
-                            ["format"] = Str("csv | json | jsonl | xlsx, по умолчанию по расширению"),
-                            ["delimiter"] = Str("Разделитель csv, по умолчанию «;»"),
-                            ["columns"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "string" }, ["description"] = "Какие колонки выгрузить" },
-                            ["overwrite"] = Flag("Заменить существующий файл"),
+                            ["set"] = Str("Set id"),
+                            ["path"] = Str("Path to the file"),
+                            ["format"] = Str("csv | json | jsonl | xlsx, by extension by default"),
+                            ["delimiter"] = Str("csv delimiter, \";\" by default"),
+                            ["columns"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "string" }, ["description"] = "Which columns to export" },
+                            ["overwrite"] = Flag("Replace an existing file"),
                         }, "set", "path"),
                         args => ExportRequest(store, files, args, out _),
                         (args, ct) => Task.FromResult<object>(Export(store, files, args)),
-                        args => Loc.F("Набор: выгрузка в {0}", (string)args["path"]));
+                        args => Loc.F("Set: export to {0}", (string)args["path"]));
                 }
             }
             return tools;
         }
 
-        // ---- просмотр ----
+        // ---- viewing ----
 
         private static object View(DataSetStore store, JObject args)
         {
@@ -102,7 +102,7 @@ namespace NetIntelligentChat.Core.Data
                 return new
                 {
                     sets = list.Select(s => new { set = s.Id, title = s.Title, rows = s.Rows.Count, columns = s.Columns }),
-                    note = list.Count == 0 ? "Наборов пока нет: их создают поиск, обход дерева и set_load." : null,
+                    note = list.Count == 0 ? "There are no sets yet: they are created by search, tree traversal and set_load." : null,
                 };
             }
             var set = store.Get(id);
@@ -116,22 +116,22 @@ namespace NetIntelligentChat.Core.Data
             return result;
         }
 
-        // ---- преобразование ----
+        // ---- transformation ----
 
         private static object Transform(DataSetStore store, JObject args)
         {
             var source = store.Get(Required(args, "set"));
             var table = DataSetOps.Run(source, args["steps"] as JArray, store.Get);
             if (table.Columns.Length == 0)
-                throw new ToolFailure("Результат без колонок.");
-            var result = store.Add(table.Columns, table.Rows, Optional(args, "title") ?? "из " + source.Id, out var truncated);
+                throw new ToolFailure("The result has no columns.");
+            var result = store.Add(table.Columns, table.Rows, Optional(args, "title") ?? "from " + source.Id, out var truncated);
             var page = DataSetPublisher.Page(result.Id, result.Columns, result.Rows.Take(DataSetPublisher.DefaultPreviewRows).ToList(), 0, result.Rows.Count);
             page["from"] = source.Id;
             var notes = new List<string>();
             if (result.Rows.Count > DataSetPublisher.DefaultPreviewRows)
-                notes.Add("Показаны первые " + DataSetPublisher.DefaultPreviewRows + ", остальное: set_view " + result.Id);
+                notes.Add("Showing the first " + DataSetPublisher.DefaultPreviewRows + ", the rest: set_view " + result.Id);
             if (truncated)
-                notes.Add("Результат обрезан до " + DataSetStore.MaxRowsPerSet + " строк");
+                notes.Add("The result is truncated to " + DataSetStore.MaxRowsPerSet + " rows");
             if (notes.Count > 0)
                 page["note"] = string.Join(". ", notes) + ".";
             return page;
@@ -146,19 +146,19 @@ namespace NetIntelligentChat.Core.Data
                 return new { dropped = count };
             }
             var id = Required(args, "set");
-            return store.Drop(id) ? (object)new { dropped = 1, set = id } : throw new ToolFailure("Набор «" + id + "» не найден.");
+            return store.Drop(id) ? (object)new { dropped = 1, set = id } : throw new ToolFailure("Set “" + id + "” not found.");
         }
 
-        // ---- файлы ----
+        // ---- files ----
 
         private static object Load(DataSetStore store, FolderPolicy files, JObject args)
         {
             var path = files.Authorize(Required(args, "path"), write: false);
             if (!File.Exists(path))
-                throw new ToolFailure("Файл не найден: " + path);
+                throw new ToolFailure("File not found: " + path);
             var info = new FileInfo(path);
             if (info.Length > MaxLoadBytes)
-                throw new ToolFailure("Файл больше " + MaxLoadBytes / (1024 * 1024) + " МБ: разбей его на части.");
+                throw new ToolFailure("The file is larger than " + MaxLoadBytes / (1024 * 1024) + " MB: split it into parts.");
             var format = DataFormats.FormatFromPath(path, Optional(args, "format"));
             DataFormats.Loaded loaded;
             try
@@ -167,15 +167,15 @@ namespace NetIntelligentChat.Core.Data
             }
             catch (IOException ex)
             {
-                throw new ToolFailure("Не удалось прочитать файл: " + ex.Message);
+                throw new ToolFailure("Could not read the file: " + ex.Message);
             }
             var set = store.Add(loaded.Columns, loaded.Rows, Optional(args, "title") ?? Path.GetFileName(path), out var truncated);
             var page = DataSetPublisher.Page(set.Id, set.Columns, set.Rows.Take(DataSetPublisher.DefaultPreviewRows).ToList(), 0, set.Rows.Count);
             var notes = new List<string>();
             if (set.Rows.Count > DataSetPublisher.DefaultPreviewRows)
-                notes.Add("Показаны первые " + DataSetPublisher.DefaultPreviewRows + ", остальное: set_view " + set.Id);
+                notes.Add("Showing the first " + DataSetPublisher.DefaultPreviewRows + ", the rest: set_view " + set.Id);
             if (truncated)
-                notes.Add("Файл прочитан не целиком: лимит " + DataSetStore.MaxRowsPerSet + " строк");
+                notes.Add("The file was not read in full: the limit is " + DataSetStore.MaxRowsPerSet + " rows");
             if (notes.Count > 0)
                 page["note"] = string.Join(". ", notes) + ".";
             return page;
@@ -186,23 +186,23 @@ namespace NetIntelligentChat.Core.Data
             var set = store.Get(Required(args, "set"));
             path = files.Authorize(Required(args, "path"), write: true);
             if (Directory.Exists(path))
-                throw new ToolFailure("Это папка: " + path);
+                throw new ToolFailure("This is a folder: " + path);
             var format = DataFormats.FormatFromPath(path, Optional(args, "format"));
             if (!DataFormats.WriteFormats.Contains(format))
-                throw new ToolFailure("Формат «" + format + "» не поддержан. Есть: " + string.Join(", ", DataFormats.WriteFormats) + ".");
+                throw new ToolFailure("Format “" + format + "” is not supported. Available: " + string.Join(", ", DataFormats.WriteFormats) + ".");
             var exists = File.Exists(path);
             if (exists && !Bool(args, "overwrite"))
-                throw new ToolFailure("Файл уже существует: " + path + ". Чтобы заменить его, передай overwrite=true или выбери другое имя.");
+                throw new ToolFailure("The file already exists: " + path + ". To replace it, pass overwrite=true or choose another name.");
             var columns = (args["columns"] as JArray)?.Select(t => (string)t).ToArray();
             return new ConfirmationRequest
             {
-                Title = Loc.T("Записать таблицу в файл"),
+                Title = Loc.T("Write the table to a file"),
                 Lines = new[]
                 {
-                    Loc.F("Файл: {0}", path),
-                    exists ? Loc.F("Перезапись существующего файла ({0} байт).", new FileInfo(path).Length) : Loc.T("Новый файл."),
-                    Loc.F("Формат: {0}, строк: {1}, колонок: {2}.", format, set.Rows.Count, columns?.Length ?? set.Columns.Length),
-                    Loc.F("Колонки: {0}", string.Join(", ", columns ?? set.Columns)),
+                    Loc.F("File: {0}", path),
+                    exists ? Loc.F("Overwriting an existing file ({0} bytes).", new FileInfo(path).Length) : Loc.T("New file."),
+                    Loc.F("Format: {0}, rows: {1}, columns: {2}.", format, set.Rows.Count, columns?.Length ?? set.Columns.Length),
+                    Loc.F("Columns: {0}", string.Join(", ", columns ?? set.Columns)),
                 },
             };
         }
@@ -229,7 +229,7 @@ namespace NetIntelligentChat.Core.Data
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                throw new ToolFailure("Не удалось записать файл: " + ex.Message);
+                throw new ToolFailure("Could not write the file: " + ex.Message);
             }
             return new { written = true, path, rows = rows.Count, bytes = bytes.Length, format };
         }

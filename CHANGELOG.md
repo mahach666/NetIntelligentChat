@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-12
+
+First release.
+
+### Added
+- The chat window and the settings window (WPF, light and dark themes), the built-in agent for OpenAI-compatible providers, the chat history (DPAPI), the provider and model picker.
+- The host API: `ChatProfile`, `ChatContext`, `IChatSurface`, `ToolSet`, `ChatHostBuilder`, modules (`files`, `web`, `mcp`, `content`, `datasets`, `toolsources`, `engines`).
+- Access modes: Read only, Ask first and No confirmations; reasoning effort for the models that support it.
+- Tools from other modules of the application (`IChatToolSource`) and MCP servers.
+- Interface languages: English, Russian, Spanish, Portuguese, French, German, Italian, Chinese (Simplified), Japanese and Korean; instant language switch that keeps the conversation and the typed text. Hosts add their own translations with `Loc.Register`.
+- NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
+- Documentation site (docfx), contribution and security guidelines.
+
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mahach666/NetIntelligentChat/releases/tag/v0.1.0

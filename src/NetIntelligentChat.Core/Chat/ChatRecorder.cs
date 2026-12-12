@@ -8,8 +8,8 @@ using NetIntelligentChat.Core.History;
 namespace NetIntelligentChat.Core.Chat
 {
     /// <summary>
-    /// Прослойка между агентом и окном чата: всё, что видит пользователь, попутно записывается в <see cref="ChatRecord"/> и сохраняется
-    /// в истории (после сообщения пользователя и по окончании хода). Окно получает события без изменений.
+    /// A layer between the agent and the chat window: everything the user sees is also recorded into a <see cref="ChatRecord"/> and saved
+    /// in the history (after the user's message and at the end of a turn). The window gets the events unchanged.
     /// </summary>
     public sealed class ChatRecorder : IChatSink
     {
@@ -32,7 +32,7 @@ namespace NetIntelligentChat.Core.Chat
 
         public ChatRecord Record { get; }
 
-        /// <summary>Реплика пользователя: записывается и сохраняется сразу, чтобы чат не пропал, если клиент закроют посреди ответа.</summary>
+        /// <summary>The user's message: recorded and saved at once, so that the chat does not vanish if the host is closed in the middle of an answer.</summary>
         public void UserMessage(string text)
         {
             lock (_gate)
@@ -103,7 +103,7 @@ namespace NetIntelligentChat.Core.Chat
         public Task<string> AskPermissionAsync(AcpPermissionRequest request, CancellationToken cancellation) =>
             _inner.AskPermissionAsync(request, cancellation);
 
-        /// <summary>Сохраняет чат. Ошибки диска в чат не пробрасываются: история не должна ломать работу.</summary>
+        /// <summary>Saves the chat. Disk errors are not passed on to the chat: the history must not break the work.</summary>
         public void Save()
         {
             try

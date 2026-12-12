@@ -5,8 +5,8 @@ using NetIntelligentChat.Core.Tools;
 namespace NetIntelligentChat.Core.Modules
 {
     /// <summary>
-    /// Модуль «Файлы»: агент читает, ищет и (с подтверждением) правит файлы в папках, которые разрешил пользователь.
-    /// Выключен по умолчанию в настройках; без модуля раздел файлов исчезает из окна настроек.
+    /// The Files module: the agent reads, searches and (with confirmation) edits files in the folders the user allowed.
+    /// Off by default in the settings; without the module the files section disappears from the settings window.
     /// </summary>
     public sealed class FilesModule : IToolModule
     {
@@ -21,7 +21,7 @@ namespace NetIntelligentChat.Core.Modules
             if (!policy.HasFolders)
                 return;
             context.Providers.Add(new FileTools(policy, context.Mode, context.Confirmations, settings.Files.MaxReadKb, context.Log));
-            context.Capabilities.FileFolders = policy.Grants.Select(g => g.Path + (g.Write ? " (чтение и запись)" : " (чтение)")).ToList();
+            context.Capabilities.FileFolders = policy.Grants.Select(g => g.Path + (g.Write ? " (read and write)" : " (read)")).ToList();
         }
     }
 }
