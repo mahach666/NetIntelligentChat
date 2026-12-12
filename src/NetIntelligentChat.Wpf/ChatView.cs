@@ -10,6 +10,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Newtonsoft.Json.Linq;
@@ -42,7 +43,14 @@ namespace NetIntelligentChat.Wpf
         private readonly ChatHost _host;
         private readonly Dispatcher _ui;
         private readonly ColumnDefinition _sidebarColumn = new ColumnDefinition { Width = new GridLength(SidebarWidth) };
-        private UIElement _sidebar;
+        private FrameworkElement _sidebar;
+        // Корень оболочки внутри AdornerDecorator: слой украшений (кольцо фокуса) нужен и тогда, когда хозяин показывает вкладку без своего.
+        private Grid _shell;
+        /// <summary>Ниже этой ширины окна список чатов не занимает место, а открывается поверх беседы.</summary>
+        private const double SidebarOverlayBelow = 720;
+        private bool _sidebarWanted = true;
+        private bool _sidebarUserSet;
+        private bool _sidebarOverlay;
         private ListBox _chatList;
         private TextBox _chatSearch;
         private readonly StackPanel _transcript = new StackPanel { Margin = new Thickness(28, 8, 28, 20), MaxWidth = ColumnWidth };
@@ -120,7 +128,11 @@ namespace NetIntelligentChat.Wpf
             RefreshList();
             SetStatus(IdleHint);
             // Узкое окно: подписи у значков под полем ввода прячем (полный текст в подсказках), чтобы ряд не ломался на два.
-            SizeChanged += (s, e) => ApplyCompact();
+            SizeChanged += (s, e) =>
+            {
+                ApplySidebar();
+                ApplyCompact();
+            };
         }
 
         /// <summary>
@@ -135,21 +147,25 @@ namespace NetIntelligentChat.Wpf
                 _scroll.Content = null;
             Children.Clear();
             ColumnDefinitions.Clear();
+            _shell?.ColumnDefinitions.Clear(); // _sidebarColumn живёт между сборками оболочки и не может числиться в двух таблицах
+            _shell = new Grid();
+            Children.Add(new AdornerDecorator { Child = _shell });
             _chatList = new ListBox();
             _chatSearch = new TextBox { Padding = new Thickness(32, 7, 10, 7), FontSize = 13 };
-            ColumnDefinitions.Add(_sidebarColumn);
-            ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _shell.ColumnDefinitions.Add(_sidebarColumn);
+            _shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             _sidebar = BuildSidebar();
             SetColumn(_sidebar, 0);
-            Children.Add(_sidebar);
+            Panel.SetZIndex(_sidebar, 10);
+            _shell.Children.Add(_sidebar);
 
             var main = new Grid();
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             SetColumn(main, 1);
-            Children.Add(main);
+            _shell.Children.Add(main);
 
             // ---- верхняя строка: список чатов, название беседы, база и тема ----
             var top = new Grid { Height = 48, Margin = new Thickness(10, 0, 14, 0) };
@@ -308,12 +324,11 @@ namespace NetIntelligentChat.Wpf
             var focused = _input.IsKeyboardFocusWithin;
             var search = _chatSearch.Text;
             var status = _status.Text;
-            var sidebarShown = _sidebar.Visibility == Visibility.Visible;
             _picker.Close();
             _modeMenu.Close();
             _effortMenu.Close();
             BuildUi();
-            _sidebar.Visibility = sidebarShown ? Visibility.Visible : Visibility.Collapsed;
+            ApplySidebar();
             _input.Text = text;
             _input.CaretIndex = Math.Min(caret, text.Length);
             _chatSearch.Text = search;
@@ -330,7 +345,7 @@ namespace NetIntelligentChat.Wpf
 
         // ---- левая панель: чаты ----
 
-        private UIElement BuildSidebar()
+        private FrameworkElement BuildSidebar()
         {
             var panel = new DockPanel();
 
@@ -410,14 +425,44 @@ namespace NetIntelligentChat.Wpf
 
         private void ToggleSidebar()
         {
-            var show = _sidebarColumn.Width.Value <= 0;
-            _sidebarColumn.Width = show ? new GridLength(SidebarWidth) : new GridLength(0);
-            // Скрытый элемент закрывает и открытую подсказку списка: иначе она зависает над беседой.
-            _sidebar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            ApplyCompact();
+            _sidebarUserSet = true;
+            _sidebarWanted = _sidebar.Visibility != Visibility.Visible;
+            ApplySidebar();
             // Подсказка, открытая над списком, сама не закрывается при скрытии (курсор не двигался): закрываем явно.
-            if (!show)
+            if (!_sidebarWanted)
                 CloseListToolTips();
+        }
+
+        /// <summary>
+        /// Ставит список чатов по ширине окна и выбору пользователя. В широком окне он стоит слева и занимает колонку. В узком (меньше
+        /// <see cref="SidebarOverlayBelow"/>) по умолчанию скрыт, а по кнопке открывается поверх беседы с тенью и закрывается после выбора чата:
+        /// иначе на беседу остаётся 200 px и ответ идёт по слову в строке.
+        /// </summary>
+        private void ApplySidebar()
+        {
+            if (_sidebar == null)
+                return;
+            var narrow = ActualWidth > 0 && ActualWidth < SidebarOverlayBelow;
+            if (!_sidebarUserSet)
+                _sidebarWanted = !narrow;
+            _sidebarOverlay = _sidebarWanted && narrow;
+            _sidebarColumn.Width = _sidebarWanted && !narrow ? new GridLength(SidebarWidth) : new GridLength(0);
+            _sidebar.Visibility = _sidebarWanted ? Visibility.Visible : Visibility.Collapsed;
+            SetColumnSpan(_sidebar, narrow ? 2 : 1);
+            _sidebar.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+            _sidebar.Width = narrow ? SidebarWidth : double.NaN;
+            _sidebar.Effect = _sidebarOverlay ? new DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Direction = 0, Opacity = 0.28, Color = Colors.Black } : null;
+            ApplyCompact();
+        }
+
+        /// <summary>Список открыт поверх беседы: после выбора чата или нового чата он закрывается и возвращается к выбору по ширине окна.</summary>
+        private void CloseSidebarOverlay()
+        {
+            if (!_sidebarOverlay)
+                return;
+            _sidebarUserSet = false;
+            ApplySidebar();
+            CloseListToolTips();
         }
 
         private void CloseListToolTips()
@@ -538,8 +583,12 @@ namespace NetIntelligentChat.Wpf
             if (_updatingList || !(_chatList.SelectedItem is ListBoxItem item) || !(item.Tag is string id))
                 return;
             if (_record != null && _record.Id == id)
+            {
+                CloseSidebarOverlay();
                 return;
+            }
             OpenChat(id);
+            CloseSidebarOverlay();
         }
 
         private void RenameChat(ChatSummary summary)
@@ -821,11 +870,11 @@ namespace NetIntelligentChat.Wpf
 
         private List<ChoiceOption> EffortOptions() => new List<ChoiceOption>
         {
-            new ChoiceOption(ReasoningEffort.Auto, "gauge", "Muted", Loc.T("Авто"), Loc.T("Как решит модель или провайдер: параметр не отправляется.")),
-            new ChoiceOption(ReasoningEffort.Low, "gauge", "Muted", Loc.T("Низкое"), Loc.T("Быстрее и дешевле: модель рассуждает коротко.")),
-            new ChoiceOption(ReasoningEffort.Medium, "gauge", "Muted", Loc.T("Среднее"), Loc.T("Баланс скорости и качества.")),
-            new ChoiceOption(ReasoningEffort.High, "gauge", "Accent", Loc.T("Высокое"), Loc.T("Дольше и дороже: для сложных вопросов и разбора данных.")),
-            new ChoiceOption(ReasoningEffort.Max, "gauge", "Accent", Loc.T("Максимальное"), Loc.T("Самое долгое рассуждение. Принимают не все модели.")),
+            new ChoiceOption(ReasoningEffort.Auto, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Auto), Loc.T("Как решит модель или провайдер: параметр не отправляется.")),
+            new ChoiceOption(ReasoningEffort.Low, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Low), Loc.T("Быстрее и дешевле: модель рассуждает коротко.")),
+            new ChoiceOption(ReasoningEffort.Medium, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Medium), Loc.T("Баланс скорости и качества.")),
+            new ChoiceOption(ReasoningEffort.High, "gauge", "Accent", ReasoningEffort.Title(ReasoningEffort.High), Loc.T("Дольше и дороже: для сложных вопросов и разбора данных.")),
+            new ChoiceOption(ReasoningEffort.Max, "gauge", "Accent", ReasoningEffort.Title(ReasoningEffort.Max), Loc.T("Самое долгое рассуждение. Принимают не все модели.")),
         };
 
         private void OnEffortPicked(string effort)
@@ -1010,6 +1059,7 @@ namespace NetIntelligentChat.Wpf
             ShowWelcome();
             RefreshList();
             SetStatus(Loc.T("Новый чат."));
+            CloseSidebarOverlay();
             _input.Focus();
         }
 
@@ -1078,7 +1128,7 @@ namespace NetIntelligentChat.Wpf
         {
             var settings = _host.Settings;
             var branding = _host.Profile.Branding;
-            var root = new StackPanel { Margin = new Thickness(0, 24, 0, 56), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Width = 560 };
+            var root = new StackPanel { Margin = new Thickness(4, 24, 4, 56), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center };
             root.MaxWidth = 560;
 
             root.Children.Add(new TextBlock { Text = branding.WelcomeTitle, FontSize = Ui.Display, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap }
@@ -1410,7 +1460,7 @@ namespace NetIntelligentChat.Wpf
         /// <summary>Узкое окно: подписи под полем ввода сворачиваются до значков, полный текст остаётся в подсказках.</summary>
         private void ApplyCompact()
         {
-            var compact = ActualWidth - (_sidebar.Visibility == Visibility.Visible ? SidebarWidth : 0) < 640;
+            var compact = ActualWidth - (_sidebar.Visibility == Visibility.Visible && !_sidebarOverlay ? SidebarWidth : 0) < 640;
             _accessText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             _picker.Compact(compact);
             _modeMenu.Compact(compact);
@@ -1507,6 +1557,21 @@ namespace NetIntelligentChat.Wpf
         internal FrameworkElement PreviewEffortMenu() => _effortMenu.TakePanelForPreview();
 
         internal void PreviewAdd(UIElement element) => Add(element);
+
+        /// <summary>Для снимков и проверок: «docked» список слева, «overlay» поверх беседы, «hidden» скрыт.</summary>
+        internal string PreviewSidebarMode() => !_sidebarWanted ? "hidden" : _sidebarOverlay ? "overlay" : "docked";
+
+        internal void PreviewToggleSidebar() => ToggleSidebar();
+
+        /// <summary>Помещается ли пустой экран в видимую ширину беседы (раньше он был фиксированной ширины и обрезался).</summary>
+        internal bool PreviewWelcomeFits() => _welcome == null || _welcome.ActualWidth <= _scroll.ViewportWidth - 56 + 0.5;
+
+        /// <summary>Ставит клавиатурный фокус на кнопку режима; возвращает, получилось ли (окно должно быть активным).</summary>
+        internal bool PreviewFocusModeChip()
+        {
+            _modeMenu.Chip.Focus();
+            return _modeMenu.Chip.IsKeyboardFocused;
+        }
 
         internal void PreviewSetInput(string text) => _input.Text = text;
 

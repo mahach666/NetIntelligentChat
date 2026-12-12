@@ -264,6 +264,8 @@ namespace NetIntelligentChat.Wpf
             button.Click += (s, e) =>
             {
                 Close();
+                // Фокус был внутри закрывшегося окна и пропал бы: следующий Tab начинался бы «в никуда». Возвращаем его на кнопку.
+                Chip.Focus();
                 _pick(option.Id);
             };
             return button;

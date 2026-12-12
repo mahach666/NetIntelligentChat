@@ -42,6 +42,9 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("palette-contrast", PaletteContrast);
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
                 failures += Run(theme + "-answer", () => Scenarios.Answer(work, theme, output));
+            failures += Run("light-narrow-welcome", () => Scenarios.NarrowWelcome(work, ThemeModes.Light, output));
+            failures += Run("dark-narrow-overlay", () => Scenarios.NarrowOverlay(work, ThemeModes.Dark, output));
+            failures += Run("light-focus-ring", () => Scenarios.FocusRing(work, ThemeModes.Light, output));
             failures += Run("light-narrow", () => Scenarios.Narrow(work, ThemeModes.Light, output));
             failures += Run("dark-narrow", () => Scenarios.Narrow(work, ThemeModes.Dark, output));
             failures += Run("light-setup", () => Scenarios.Setup(work, ThemeModes.Light, output));
@@ -204,7 +207,49 @@ namespace NetIntelligentChat.UiPreview
             var host = CreateHost(work, theme, configured: true);
             var view = new ChatView(host);
             FillConversation(view);
-            Capture(view, 860, 760, Path.Combine(output, theme + "-narrow.png"));
+            Capture(view, 860, 760, Path.Combine(output, theme + "-narrow.png"), before: () =>
+            {
+                if (view.PreviewSidebarMode() != "docked")
+                    throw new InvalidOperationException("В окне 860 px список чатов должен стоять слева, а он: " + view.PreviewSidebarMode());
+            });
+        }
+
+        /// <summary>Узкое окно (вкладка Pilot в обычном, не развёрнутом окне): список чатов скрыт, пустой экран не обрезан.</summary>
+        public static void NarrowWelcome(string work, string theme, string output)
+        {
+            var host = CreateHost(work, theme, configured: true);
+            var view = new ChatView(host);
+            Capture(view, 520, 640, Path.Combine(output, theme + "-narrow-welcome.png"), before: () =>
+            {
+                if (view.PreviewSidebarMode() != "hidden")
+                    throw new InvalidOperationException("В окне 520 px список чатов должен быть скрыт, а он: " + view.PreviewSidebarMode());
+                if (!view.PreviewWelcomeFits())
+                    throw new InvalidOperationException("Пустой экран шире видимой области беседы: его края обрезаются.");
+            });
+        }
+
+        /// <summary>Узкое окно, список чатов открыт кнопкой: он лежит поверх беседы и не сжимает её.</summary>
+        public static void NarrowOverlay(string work, string theme, string output)
+        {
+            var host = CreateHost(work, theme, configured: true);
+            var view = new ChatView(host);
+            FillConversation(view);
+            view.PreviewRefreshList();
+            Capture(view, 520, 640, Path.Combine(output, theme + "-narrow-overlay.png"), before: () =>
+            {
+                view.PreviewToggleSidebar();
+                if (view.PreviewSidebarMode() != "overlay")
+                    throw new InvalidOperationException("Список чатов в узком окне должен открываться поверх беседы, а он: " + view.PreviewSidebarMode());
+            });
+        }
+
+        /// <summary>Кнопка режима с клавиатурным фокусом (заливка). Кольцо вокруг неё WPF рисует только при вводе с клавиатуры, на снимке его может не быть: настоящая проверка Tab идёт в клиенте.</summary>
+        public static void FocusRing(string work, string theme, string output)
+        {
+            var host = CreateHost(work, theme, configured: true);
+            var view = new ChatView(host);
+            Capture(view, 1000, 700, Path.Combine(output, theme + "-focus-ring.png"), before: () =>
+                Console.WriteLine("focus-ring: фокус на кнопке режима получен = " + view.PreviewFocusModeChip()));
         }
 
         public static void Conversation(string work, string theme, string output)
@@ -354,7 +399,7 @@ namespace NetIntelligentChat.UiPreview
         };
 
         /// <summary>Строки беседы образца (сообщения пользователя и ответы): это содержимое чата, а не оболочка.</summary>
-        private static bool IsConversationData(string line) => line.StartsWith("ChatView/Grid/ScrollViewer/");
+        private static bool IsConversationData(string line) => line.StartsWith("ChatView/AdornerDecorator/Grid/Grid/ScrollViewer/");
 
         private static void AssertNoRussian(string name, DependencyObject root)
         {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Settings
 {
@@ -19,6 +20,19 @@ namespace NetIntelligentChat.Core.Settings
 
         /// <summary>Порядок в списке выбора.</summary>
         public static readonly IReadOnlyList<string> All = new[] { Auto, Low, Medium, High, Max };
+
+        /// <summary>Название уровня для экрана («Высокое», а не «high»), на языке интерфейса.</summary>
+        public static string Title(string value)
+        {
+            switch (Normalize(value))
+            {
+                case Low: return Loc.T("Низкое");
+                case Medium: return Loc.T("Среднее");
+                case High: return Loc.T("Высокое");
+                case Max: return Loc.T("Максимальное");
+                default: return Loc.T("Авто");
+            }
+        }
 
         /// <summary>Приводит значение из файла настроек к одному из допустимых; незнакомое даёт пустое.</summary>
         public static string Normalize(string value)

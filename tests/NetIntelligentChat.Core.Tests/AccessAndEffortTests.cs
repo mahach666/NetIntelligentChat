@@ -292,7 +292,8 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Null(JObject.Parse(rig.Handler.Bodies[2])["reasoning_effort"]);
             Assert.Single(rig.Dropped);
             Assert.Single(rig.Sink.Notices);
-            Assert.Contains("high", rig.Sink.Notices[0]);
+            Assert.Contains("Высокое", rig.Sink.Notices[0]);
+            Assert.DoesNotContain("high", rig.Sink.Notices[0]);
             Assert.Equal("ответответ", rig.Sink.AllText);
         }
 
@@ -306,7 +307,7 @@ namespace NetIntelligentChat.Core.Tests
 
             Assert.Single(rig.Handler.Bodies);
             Assert.Contains("context length exceeded", ex.Message);
-            Assert.Contains("high", ex.Message);
+            Assert.Contains("Высокое", ex.Message);
             Assert.Empty(rig.Dropped);
         }
 

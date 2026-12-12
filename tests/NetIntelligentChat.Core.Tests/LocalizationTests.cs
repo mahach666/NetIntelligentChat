@@ -137,6 +137,23 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public void Tool_group_labels_and_hints_of_the_host_are_translated_when_read()
+        {
+            var group = new ChatToolGroup("g", "Группа хозяина для проверки", "Пояснение хозяина для проверки", true);
+            Assert.Equal("Группа хозяина для проверки", group.Title);
+            Loc.Register("en", new Dictionary<string, string>
+            {
+                ["Группа хозяина для проверки"] = "Host group for the test",
+                ["Пояснение хозяина для проверки"] = "Host hint for the test",
+            });
+            Assert.Equal("Группа хозяина для проверки", group.Title); // язык пока русский
+            Loc.Use("en");
+            Assert.Equal("Host group for the test", group.Title);
+            Assert.Equal("Host hint for the test", group.Hint);
+            Assert.Null(new ChatToolGroup("h", "Без пояснения для проверки").Hint);
+        }
+
+        [Fact]
         public void Branding_texts_follow_the_language_and_host_values_use_the_host_table()
         {
             var branding = new ChatBranding();

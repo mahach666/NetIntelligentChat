@@ -269,10 +269,10 @@ namespace NetIntelligentChat.Core.Agent
             catch (AgentException ex) when (request != null && (ex.StatusCode == 400 || ex.StatusCode == 422))
             {
                 if (!MentionsEffort(ex.Message))
-                    throw new AgentException(ex.Message + "\n" + Loc.F("В запросе был указан effort «{0}». Если ошибка из-за него, выберите «Авто» в списке effort под полем ввода.", request.Value), ex.Fatal, ex, ex.StatusCode);
+                    throw new AgentException(ex.Message + "\n" + Loc.F("В запросе был указан effort «{0}». Если ошибка из-за него, выберите «Авто» в списке effort под полем ввода.", ReasoningEffort.Title(request.Value)), ex.Fatal, ex, ex.StatusCode);
                 _effortRejected = true;
                 _log?.Invoke("effort-rejected", new { model = _model, effort = request.Value, status = ex.StatusCode });
-                _sink.Notice(Loc.F("Модель «{0}» не приняла effort «{1}», ответ получен без него. В этом чате он больше не отправляется.", _model, request.Value));
+                _sink.Notice(Loc.F("Модель «{0}» не приняла effort «{1}», ответ получен без него. В этом чате он больше не отправляется.", _model, ReasoningEffort.Title(request.Value)));
                 _effortDropped?.Invoke();
                 return await _client.CompleteAsync(_model, messages, tools, _sink.AssistantText, _sink.AssistantThought, cancellation, null).ConfigureAwait(false);
             }

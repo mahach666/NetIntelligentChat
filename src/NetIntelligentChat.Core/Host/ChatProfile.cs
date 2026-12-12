@@ -62,18 +62,21 @@ namespace NetIntelligentChat.Core.Host
         public ChatToolGroup(string id, string title, string hint = null, bool enabledByDefault = true)
         {
             Id = id ?? throw new ArgumentNullException(nameof(id));
-            Title = title ?? id;
-            Hint = hint;
+            _title = title ?? id;
+            _hint = hint;
             EnabledByDefault = enabledByDefault;
         }
 
+        private readonly string _title;
+        private readonly string _hint;
+
         public string Id { get; }
 
-        /// <summary>Подпись флажка: коротко, до 80 знаков (длинный текст в флажке не переносится).</summary>
-        public string Title { get; }
+        /// <summary>Подпись флажка: коротко, до 80 знаков (длинный текст в флажке не переносится). Переводится на язык интерфейса при чтении (хозяин пишет по-русски и регистрирует перевод через <c>Loc.Register</c>).</summary>
+        public string Title => Loc.T(_title);
 
-        /// <summary>Пояснение под флажком: что входит и чем это чревато.</summary>
-        public string Hint { get; }
+        /// <summary>Пояснение под флажком: что входит и чем это чревато. Переводится при чтении.</summary>
+        public string Hint => _hint == null ? null : Loc.T(_hint);
 
         public bool EnabledByDefault { get; }
     }

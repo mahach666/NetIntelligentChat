@@ -199,6 +199,7 @@ namespace NetIntelligentChat.Wpf
             if (e.Key == Key.Escape)
             {
                 Close();
+                Chip.Focus();
                 e.Handled = true;
             }
             else if (e.Key == Key.Enter)
@@ -220,6 +221,7 @@ namespace NetIntelligentChat.Wpf
         private void Pick(string providerId, string model)
         {
             Close();
+            Chip.Focus(); // фокус был в закрывшемся окне: возвращаем на кнопку, иначе Tab продолжится «в никуда»
             _pick(providerId, model);
         }
 

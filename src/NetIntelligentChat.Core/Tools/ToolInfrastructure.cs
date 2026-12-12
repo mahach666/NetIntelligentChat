@@ -128,7 +128,8 @@ namespace NetIntelligentChat.Core.Tools
                         return await provider.CallAsync(name, arguments, cancellation).ConfigureAwait(false);
                 }
             }
-            return McpToolResult.Error("Неизвестный инструмент: " + name);
+            // Инструменты записи в режиме «Только чтение» из списка убираются, поэтому вызов такого инструмента выглядит как вызов неизвестного.
+            return McpToolResult.Error("Неизвестный инструмент: " + name + ". Если это инструмент записи, он скрыт в режиме «Только чтение»: скажи пользователю, что запись включается в списке «Режим» под полем ввода.");
         }
 
         public string Describe(string toolName, JObject arguments)
