@@ -38,7 +38,7 @@
 
 ## 5. Модули
 
-`StandardModules()` или по одному: `Module(new FilesModule())`, `Module(new WebModule())`, `Module(new McpExtensionsModule())`, `Module(new UserContentModule())`, `Module(new DataSetsModule())`, `Module(new ExternalEnginesModule())` (последний в сборке с `NIC_ENGINES`, мост кладётся в `bridge\nic-bridge.exe` рядом со сборкой, см. демо-проект). Окно настроек показывает только разделы подключённых модулей.
+`StandardModules()` или по одному: `Module(new FilesModule())`, `Module(new WebModule())`, `Module(new McpExtensionsModule())`, `Module(new UserContentModule())`, `Module(new DataSetsModule())`, `Module(new ToolSourcesModule())`, `Module(new ExternalEnginesModule())` (последний в сборке с `NIC_ENGINES`, мост кладётся в `bridge\nic-bridge.exe` рядом со сборкой, см. демо-проект). Окно настроек показывает только разделы подключённых модулей.
 
 ### Наборы результатов для инструментов хозяина
 
@@ -70,3 +70,7 @@
 ## 8. Что хозяин не пишет
 
 Окно, агент, провайдеры, история, настройки, карточки, файлы, сеть, MCP, журнал без секретов и текстов. Хозяин пишет профиль, инструменты и место показа.
+
+### Подключаемые модули приложения
+
+Модуль `toolsources` даёт другим компонентам приложения способ отдать чату свои инструменты: интерфейс `IChatToolSource`, регистрация `ChatToolSources.Register(...)`, флажок у пользователя в настройках. Правила, пример и границы доверия: [extensibility.md](extensibility.md). Связь модуля с чатом идёт строками через данные домена приложения и не требует общей сборки, поэтому порядок загрузки модулей не важен; сторонний модуль компилирует исходники контракта сам (у Pilot они лежат в source-only пакете).

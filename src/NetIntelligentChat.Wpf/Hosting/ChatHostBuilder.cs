@@ -91,13 +91,14 @@ namespace NetIntelligentChat.Wpf.Hosting
             return this;
         }
 
-        /// <summary>Подключает все встроенные модули инструментов: файлы, сеть, расширения MCP, правила и команды.</summary>
+        /// <summary>Подключает все встроенные модули инструментов: файлы, сеть, расширения MCP, правила и команды, наборы результатов, подключённые модули приложения.</summary>
         public ChatHostBuilder StandardModules()
         {
             Module(new Core.Modules.UserContentModule());
             Module(new Core.Modules.FilesModule());
             Module(new Core.Modules.DataSetsModule());
             Module(new Core.Modules.WebModule());
+            Module(new Core.Modules.ToolSourcesModule());
             return Module(new Core.Modules.McpExtensionsModule());
         }
 
