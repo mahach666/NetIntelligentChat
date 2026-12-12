@@ -1,6 +1,6 @@
 # Releasing
 
-A release is a git tag `vX.Y.Z`. The workflow [`release.yml`](https://github.com/mahach666/NetIntelligentChat/blob/main/.github/workflows/release.yml) does the rest: it builds, tests, packs, creates a GitHub Release and, after your approval, publishes the packages to nuget.org.
+A release is a git tag `vX.Y.Z`. The workflow [`release.yml`](https://github.com/mahach666/NetIntelligentChat/blob/main/.github/workflows/release.yml) does the rest: it builds, tests, packs, creates a GitHub Release and publishes the packages to nuget.org.
 
 ## Versioning
 
@@ -17,9 +17,9 @@ One version for all three packages, `<Version>` in `Directory.Build.props` (sema
    git push origin vX.Y.Z
    ```
 5. The workflow's **release** job runs (Windows): version check, build, tests, UI snapshots, three packages, the bridge zip, `SHA256SUMS.txt`, the GitHub Release.
-6. The **nuget** job then waits for the approval of the `nuget` environment. Open the run, read the attached files, press **Review deployments → Approve**. The job downloads the packages from the release, checks their checksums, signs in to nuget.org without a stored secret and pushes them, then waits until every package is visible in the nuget.org index.
+6. The **nuget** job then starts by itself: the `nuget` environment has no required reviewers, so a pushed tag is all it takes. The job downloads the packages from the release, checks their checksums, signs in to nuget.org without a stored secret and pushes them, then waits until every package is visible in the nuget.org index. A version on nuget.org cannot be deleted or replaced, only unlisted, so tag only a commit you are sure about.
 
-If anything fails after the GitHub Release exists (for example the approval was rejected), run **Actions → Release → Run workflow** and type the tag: only the nuget job runs, with the packages of that release.
+If anything fails after the GitHub Release exists (for example nuget.org refused the push), run **Actions → Release → Run workflow** and type the tag: only the nuget job runs, with the packages of that release.
 
 ## One-time setup
 
@@ -41,7 +41,7 @@ The workflow reads the nuget.org user name from `user:` in `release.yml` (the pr
 
 ### GitHub
 
-1. Settings → **Environments** → **New environment** named `nuget`. Add **Required reviewers** (yourself). **Do this before the first tag**: an environment that does not exist is created without protection, and the push to nuget.org would then need no approval.
+1. Settings → **Environments**: the `nuget` environment exists (the nuget job names it) and has no required reviewers, so tags publish without a click. If you want a gate before packages leave for nuget.org, add **Required reviewers** (yourself) there: the job then waits until you press **Review deployments → Approve** in the run.
 2. If the repository moves to an organization, update the policy on nuget.org and the `user:` line if the publishing account changes.
 
 ### The first version of a new package ID
