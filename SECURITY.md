@@ -1,0 +1,27 @@
+# Security policy
+
+## How to report a vulnerability
+
+Do not open a public issue and do not publish the details before the fix.
+
+Open the **Security** tab of this repository and choose **Report a vulnerability**. The report is visible only to the maintainer.
+
+Please include:
+
+- the affected version of the package and the host application;
+- a description of the problem and its possible consequences;
+- steps to reproduce or a code sample.
+
+Do not attach real passwords, API keys, tokens or customer data.
+
+## What you will get
+
+We will acknowledge the report, assess it and keep you informed about the fix. The time depends on the complexity of the problem and is not guaranteed.
+
+## Supported versions
+
+Fixes are released for the latest published version.
+
+## What the chat protects, and what it does not
+
+The chat keeps writes behind a confirmation card, files and the network off by default, secrets encrypted with DPAPI and out of logs, and it names everything the agent reads as data, not instructions. A tool source (`IChatToolSource`) runs in the application's process with the application's rights; it is code you trust, not a sandboxed plug-in (see [docs/extensibility.md](docs/extensibility.md#trust)). A report about a way around one of these protections is in scope.

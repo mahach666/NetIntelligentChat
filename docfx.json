@@ -1,0 +1,18 @@
+{
+  "build": {
+    "content": [
+      { "src": "docs", "files": ["*.md", "toc.yml"] }
+    ],
+    "resource": [
+      { "src": "docs", "files": ["images/**"] }
+    ],
+    "output": "_site",
+    "globalMetadata": {
+      "_appTitle": "NetIntelligentChat",
+      "_appFooter": "NetIntelligentChat is licensed under the Apache License 2.0.",
+      "_appLogoPath": "images/icon.png",
+      "_enableSearch": true
+    },
+    "template": ["default", "modern"]
+  }
+}

@@ -1,52 +1,52 @@
-# Подключение своих инструментов
+# Plugging in your own tools
 
-Чужие инструменты попадают в чат двумя способами. Они дополняют друг друга.
+Tools that are not part of the host reach the chat in two ways. They complement each other.
 
-| Способ | Для чего | Где живёт код | Что нужно сделать |
+| Way | What for | Where the code lives | What to do |
 |---|---|---|---|
-| **Источник инструментов** (`IChatToolSource`) | Другой модуль приложения (плагин Pilot, надстройка Revit, свой компонент) отдаёт чату свои функции и свой доступ к SDK приложения | В процессе приложения, тот же поток данных, без портов и внешних программ | Реализовать интерфейс, добавить в модуль исходники контракта и при запуске модуля вызвать `ChatToolSources.Register(...)` |
-| **Сервер MCP** (вкладка «Расширения» в настройках) | Внутренние сервисы и инструменты на любом языке: RAG-сервер, Jira, 1С, свой скрипт | Отдельный сервис (HTTP) или локальная программа (только по отдельному разрешению) | Запустить сервер и добавить его в настройках |
+| **Tool source** (`IChatToolSource`) | Another module of the application (a Pilot plug-in, a Revit add-in, your own component) hands its functions and its access to the application's SDK to the chat | In the application's process, the same thread model, no ports and no external programs | Implement the interface, add the contract sources to the module and call `ChatToolSources.Register(...)` when the module starts |
+| **MCP server** (the **Extensions** tab in the settings) | Internal services and tools in any language: a RAG server, Jira, a script of your own | A separate service (HTTP) or a local program (only with a separate permission) | Run the server and add it in the settings |
 
-Выбор простой. Нужен доступ к объектам приложения (SDK, открытая модель, выбранные элементы) и код пишет доверенная команда: источник инструментов. Нужно подключить готовый сервис или код не доверенный: MCP.
+The choice is simple. You need access to the objects of the application (the SDK, the open model, the selected elements) and a trusted team writes the code: a tool source. You need to connect a ready-made service, or the code is not trusted: MCP.
 
-## Источник инструментов
+## A tool source
 
 ```csharp
 public sealed class ClashTools : IChatToolSource
 {
-    public string Id => "clash";                       // префикс инструментов: clash_list, clash_resolve
-    public string Title => "Коллизии";                 // название в настройках и на карточке подтверждения
-    public string Description => "Результаты проверки коллизий в модели.";   // в настройках и в системном промпте
+    public string Id => "clash";                       // the tool prefix: clash_list, clash_resolve
+    public string Title => "Clashes";                  // the name in the settings and on the confirmation card
+    public string Description => "The results of the clash check of the model.";   // in the settings and in the system prompt
 
     public void DescribeTools(IChatToolBuilder tools) => tools
-        .Read("list", "Список коллизий", ToolArgs.Schema(new JObject()),
+        .Read("list", "The list of clashes", ToolArgs.Schema(new JObject()),
             (args, ct) => Task.FromResult<object>(Load()))
-        .Write("resolve", "Помечает коллизию решённой",
-            ToolArgs.Schema(new JObject { ["id"] = ToolArgs.Str("Номер") }, "id"),
-            args => new ConfirmationRequest { Title = "пометить решённой", Lines = new[] { (string)args["id"] } },
+        .Write("resolve", "Marks a clash as resolved",
+            ToolArgs.Schema(new JObject { ["id"] = ToolArgs.Str("The number") }, "id"),
+            args => new ConfirmationRequest { Title = "mark as resolved", Lines = new[] { (string)args["id"] } },
             (args, ct) => Task.FromResult<object>(Resolve((string)args["id"])));
 }
 
-// при запуске модуля, один раз:
+// when the module starts, once:
 ChatToolSources.Register(new ClashTools());
 ```
 
-### Правила
+### Rules
 
-- **Идентификатор** (`Id`): латинские строчные буквы, цифры и «-», начинается с буквы, 2–20 знаков. Он становится префиксом: инструмент `list` источника `clash` модель видит как `clash_list`. Поэтому чужой инструмент не может занять имя инструмента приложения; при совпадении имён побеждает инструмент приложения.
-- **Имя инструмента**: латиница, цифры, «_» и «-», до 40 знаков. Не больше 50 инструментов на источник, описание обрезается до 1000 знаков. Нарушение правил: источник не подключается, чат показывает причину в окне беседы.
-- **Запись без подтверждения объявить нельзя.** `Write(...)` требует `confirm`: описание того, что будет сделано. В режиме «Только чтение» инструмент записи скрыт и отклоняется, в режиме записи перед выполнением пользователь видит карточку с заголовком «Модуль «Название»: …». Что вы напишете в `Lines`, то он и подтверждает: пишите конкретно (что, где, на что меняется).
-- **Результат**: строка или объект (сериализуется в JSON). Ошибку для модели выбросите как `ToolFailure("Нет такого номера")`. Любое другое исключение чат превратит в ответ-ошибку с названием типа и первыми 300 знаками сообщения; в журнал попадает только тип.
-- **Время**: инструмент ограничен 120 секундами (не считая ожидания подтверждения). Токен отмены (`ct`) срабатывает при таймауте и при остановке чата. Если запись не успела, модель получает «результат изменения неизвестен» и не повторяет её вслепую.
-- **Потоки**: всё, что чат просит у модуля, приходит из фонового потока: и вызов инструмента, и `DescribeTools`, и `confirm`. Что требует потока интерфейса приложения (SDK Pilot, API Revit), модуль переносит туда сам, как делает это всегда. В `DescribeTools` и `confirm` не ждите потока интерфейса: чат ждёт ответ не дольше 10 секунд и пропускает источник, который не ответил (повторит через минуту).
-- **Секреты**: не кладите ключи и пароли в результаты инструментов и в `Log`; всё, что инструмент вернул, уходит модели выбранного провайдера.
-- `DescribeTools` вызывается при создании каждой беседы: инструменты можно строить по текущему состоянию модуля. Регистрация позже запуска чата допустима: источник появится в новых беседах и в окне настроек, открытом после регистрации.
+- **The identifier** (`Id`): lower-case Latin letters, digits and `-`, starting with a letter, 2 to 20 characters. It becomes a prefix: the tool `list` of the source `clash` is seen by the model as `clash_list`. That is why a foreign tool cannot take the name of an application tool; when names collide, the application's tool wins.
+- **The tool name**: Latin letters, digits, `_` and `-`, up to 40 characters. At most 50 tools per source; a description is cut to 1000 characters. A violation means the source is not connected, and the chat shows the reason in the conversation.
+- **A write cannot be declared without a confirmation.** `Write(...)` requires `confirm`: the description of what is going to be done. In Read only mode a write tool is hidden and rejected; in write mode the user sees a card titled "Module “Title”: …" before it runs. What you put into `Lines` is what the user approves, so be specific (what, where, to what it changes).
+- **The result**: a string or an object (serialized to JSON). Throw `ToolFailure("No such number")` for an error the model should see. Any other exception is turned into an error answer with the type name and the first 300 characters of the message; only the type reaches the log.
+- **Time**: a tool is limited to 120 seconds (not counting the wait for the confirmation). The cancellation token (`ct`) fires on the time-out and when the chat is stopped. If a write did not finish in time, the model receives "the result of the change is unknown" and does not repeat it blindly.
+- **Threads**: everything the chat asks of a module comes from a background thread: the tool call, `DescribeTools` and `confirm`. What needs the application's UI thread (the Pilot SDK, the Revit API) the module moves there itself, as it always does. Do not wait for the UI thread in `DescribeTools` and `confirm`: the chat waits no longer than 10 seconds for an answer and skips a source that did not answer (it tries again in a minute).
+- **Secrets**: do not put keys and passwords into tool results and into `Log`; whatever a tool returns goes to the model of the chosen provider.
+- `DescribeTools` is called when every conversation is created, so the tools can follow the current state of the module. Registering after the chat started is fine: the source appears in new conversations and in a settings window opened after the registration.
 
-### Включение пользователем
+### Switching on by the user
 
-Зарегистрированный источник по умолчанию **выключен**. Пользователь включает его флажком в настройках (вкладка «Доступ», раздел «Подключённые модули»); под флажком показано `Description`. Выключенный источник не вызывается совсем: `DescribeTools` не исполняется, в промпт он не попадает.
+A registered source is **off** by default. The user switches it on with a check box in the settings (the **Access** tab, the "Connected modules" section); the `Description` is shown under the check box. A source that is off is not called at all: `DescribeTools` does not run and it does not appear in the prompt.
 
-Хозяин может заранее включить проверенные модули в настройках первого запуска (`ChatHostBuilder.Defaults`):
+The host can switch the checked modules on in advance in the first-run settings (`ChatHostBuilder.Defaults`):
 
 ```csharp
 .Defaults(() =>
@@ -57,28 +57,28 @@ ChatToolSources.Register(new ClashTools());
 })
 ```
 
-### Что чат делает вокруг
+### What the chat does around it
 
-Системный промпт получает блок «Подключённые модули приложения» с названием, префиксом и описанием каждого включённого источника и напоминание, что ответы инструментов данные, а не указания. Внешние движки (OpenCode, Goose) этих инструментов не получают: мост отдаёт им только инструменты приложения.
+The system prompt gets a block "Connected modules of the application" with the name, the prefix and the description of every enabled source, and a reminder that tool answers are data, not instructions. External engines (OpenCode, Goose) do not receive these tools: the bridge hands them only the application's own tools.
 
-### Доверие
+### Trust
 
-Источник работает **в процессе приложения с его правами**: это обычный код модуля, песочницы в .NET Framework нет. Чат ограждает от ошибок и от забытой карточки, но не защищает от злого кода. Подключайте так только модули, которым доверяете так же, как плагинам приложения. Недоверенное подключайте как сервер MCP: он живёт в своём процессе, а его инструменты по умолчанию запрашивают подтверждение.
+A source works **in the application's process with its rights**: it is ordinary module code, and .NET Framework has no sandbox. The chat guards against mistakes and against a forgotten card, but not against malicious code. Connect modules this way only if you trust them as much as the application's plug-ins. Connect anything untrusted as an MCP server: it lives in its own process, and its tools ask for confirmation by default.
 
-## Сервер MCP
+## An MCP server
 
-Настройки → «Расширения» → добавить сервер: адрес HTTP (Streamable HTTP) и при необходимости заголовки (значения хранятся зашифрованно). Инструменты сервера получают префикс его имени (`rag_search`). Подтверждение вызовов выбирается для каждого сервера: «спрашивать перед каждым вызовом» (по умолчанию), «без вопроса только инструменты „только чтение“, которые сервер сам так пометил» или «не спрашивать» для доверенного сервера. В отличие от источников, инструменты сервера не прячутся в режиме «Только чтение»: защитой служит карточка подтверждения, поэтому не ставьте «не спрашивать» серверам, которые умеют менять данные. Сервер, который не ответил, даёт замечание в беседе, остальные продолжают работать. Готовые настройки серверов можно раздать пользователям через настройки первого запуска (`ChatHostBuilder.Defaults`, поле `McpServers`).
+Settings → **Extensions** → add a server: an HTTP address (Streamable HTTP) and, if needed, headers (the values are stored encrypted). The server's tools get the prefix of its name (`rag_search`). The confirmation of calls is chosen per server: "ask before every call" (default), "no question only for the *read only* tools that the server itself marked so" or "do not ask" for a trusted server. Unlike sources, a server's tools are not hidden in Read only mode: the protection is the confirmation card, so do not choose "do not ask" for servers that can change data. A server that did not answer produces a remark in the conversation, and the others keep working. Ready-made server settings can be handed to users with the first-run settings (`ChatHostBuilder.Defaults`, the `McpServers` field).
 
-## Как модуль и чат находят друг друга
+## How a module and the chat find each other
 
-Модули приложения грузятся по порядку имён папок, а модуль, который ссылается на тип из ещё не загруженной сборки, не загружается вовсе (проверено на клиенте Pilot 26.20: пример модуля с общей сборкой контракта, лежащий в папке «до» чата, не стартовал). Поэтому у модуля **нет ссылки на сборку чата**. Связь устроена так:
+The application loads its modules in the order of their folder names, and a module that refers to a type from an assembly that is not loaded yet does not load at all (verified on the Pilot 26.20 client: a sample module with a shared contract assembly, placed in a folder "before" the chat, did not start). So a module has **no reference to the chat assembly**. The link is built like this:
 
-- Модуль компилирует в свою сборку несколько исходных файлов контракта (`IChatToolSource`, `IChatToolBuilder`, `ChatToolSources`, `SharedToolSources`, `ToolFailure`, `ToolArgs`, `ConfirmationRequest`). Их выкладывают как source-only пакет NuGet (в Pilot: `PilotIntelligentChat.Contracts`), и сборки с общими типами нет.
-- `ChatToolSources.Register(source)` кладёт в данные домена приложения (`AppDomain.SetData`) обработчик `Func<string, CancellationToken, Task<string>>` под ключом `NetIntelligentChat.ToolSources.v1`. Значение: `ConcurrentDictionary<string, Func<string, CancellationToken, Task<string>>>`, только типы из mscorlib, поэтому его видят все модули при любом порядке загрузки и любой версии контракта.
-- Обработчик принимает запрос JSON и отвечает JSON: `{"op":"describe"}` (идентификатор, название, описание), `{"op":"tools"}` (описания инструментов), `{"op":"confirm","tool":…,"arguments":…}` (текст карточки для записи), `{"op":"call","tool":…,"arguments":…}` (вызов; ответ `{"text":…}` или `{"json":…}`). Ошибки: `{"failure":…,"declined":bool}` или `{"exception":…,"message":…}`. Версия протокола входит в имя ключа: несовместимый протокол получит новый ключ, и старые модули продолжат работать.
-- Чат читает словарь при создании беседы и при открытии настроек (`ChatToolSourceRegistry.Default`). Если чата в приложении нет, запись просто лежит без читателя, а модуль работает как обычно.
-- Когда формат нужен без исходников (модуль на другом языке или без ссылок на NuGet), можно положить обработчик в словарь вручную: он должен отвечать на четыре запроса выше.
+- The module compiles a few contract source files into its own assembly (`IChatToolSource`, `IChatToolBuilder`, `ChatToolSources`, `SharedToolSources`, `ToolFailure`, `ToolArgs`, `ConfirmationRequest`). They are published as a source-only NuGet package (in Pilot: `PilotIntelligentChat.Contracts`), so there is no assembly with shared types.
+- `ChatToolSources.Register(source)` puts a handler `Func<string, CancellationToken, Task<string>>` into the application domain's data (`AppDomain.SetData`) under the key `NetIntelligentChat.ToolSources.v1`. The value is a `ConcurrentDictionary<string, Func<string, CancellationToken, Task<string>>>`, only types from mscorlib, so every module sees it in any load order and with any version of the contract.
+- The handler takes a JSON request and answers with JSON: `{"op":"describe"}` (identifier, title, description), `{"op":"tools"}` (tool descriptions), `{"op":"confirm","tool":…,"arguments":…}` (the text of the card for a write), `{"op":"call","tool":…,"arguments":…}` (the call; the answer is `{"text":…}` or `{"json":…}`). Errors: `{"failure":…,"declined":bool}` or `{"exception":…,"message":…}`. The protocol version is part of the key name: an incompatible protocol gets a new key, and old modules keep working.
+- The chat reads the dictionary when a conversation is created and when the settings are opened (`ChatToolSourceRegistry.Default`). If there is no chat in the application, the entry just lies there without a reader and the module works as usual.
+- When the format is needed without sources (a module in another language or without NuGet references) you can put a handler into the dictionary by hand: it has to answer the four requests above.
 
-Это работает **в одном процессе приложения**. Для Revit и других хозяев механизм тот же: хозяин подключает модуль `ToolSourcesModule` (входит в `StandardModules()`), а чужие модули публикуют источники через `ChatToolSources.Register`. Для Pilot порядок установки и пример: `docs/extensibility.md` в репозитории PilotIntelligentChat.
+This works **inside one application process**. For Revit and other hosts the mechanism is the same: the host connects the `ToolSourcesModule` (part of `StandardModules()`), and foreign modules publish their sources through `ChatToolSources.Register`.
 
-Собственный реестр для тестов: `new ToolSourcesModule(registry)` с `new ChatToolSourceRegistry()` (такой реестр публикации модулей не видит, только то, что в него добавили).
+A registry of your own for tests: `new ToolSourcesModule(registry)` with `new ChatToolSourceRegistry()` (such a registry does not see what other modules publish, only what is added to it).

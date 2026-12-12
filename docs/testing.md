@@ -1,23 +1,27 @@
-# Тестирование
+# Testing
 
-## Автотесты
+## Unit tests
 
-```
+```powershell
 dotnet test tests/NetIntelligentChat.Core.Tests -c Release
 ```
 
-Идут на net8.0, на Linux и Windows, без приложения и сети. Проверяют режимы доступа, effort (в том числе повтор без effort при отказе провайдера), выбор языка и таблицу переводов (`AccessAndEffortTests`, `LocalizationTests`), JSON-RPC, MCP-сервер, встроенный агент с поддельным HTTP, сеанс с ACP-движком (поддельный движок `NetIntelligentChat.FakeEngine`), настройки и шифрование, историю, файлы и сеть, расширения MCP, промпты, а также API хозяина: профиль, `ToolSet`, настройки первого запуска, модули (`HostApiTests`).
+They run on `net8.0`, on Linux and on Windows, without an application and without a network. They cover the access modes, reasoning effort (including the retry without effort when a provider refuses it), the choice of the language and the translation tables (`AccessAndEffortTests`, `LocalizationTests`), JSON-RPC, the MCP server, the built-in agent with a fake HTTP, a session with an ACP engine (the fake engine `NetIntelligentChat.FakeEngine`), the settings and the encryption, the history, files and the network, MCP extensions, the prompts, and the host API: the profile, `ToolSet`, the first-run settings and the modules (`HostApiTests`).
 
-Проверка, что без внешних движков всё собирается:
+Check that everything builds without the external engines:
 
-```
+```powershell
 dotnet build src/NetIntelligentChat.Demo -c Release -p:NicWithExternalEngines=false -warnaserror
 ```
 
-## Снимки интерфейса
+## Package consumers
 
-`tests/NetIntelligentChat.UiPreview` строит окна на базе пробного приложения и рисует их в PNG (светлая и тёмная тема: пустой экран, беседа, выбор модели, настройки, узкое окно). Запускается на Windows в CI: ошибка стилей или построения окна даёт ненулевой код возврата. Сверх этого строятся списки «Режим» и «Effort», окна на английском (`en-*`), переключение языка в открытом чате (`language-switch`, беседа и текст в поле ввода должны сохраниться) и проверка, что на английском в окне не осталось кириллицы (`Untranslated.cs`: обход логического и визуального дерева, всплывающих окон, подсказок и AutomationName). Снимки лежат в артефакте `ui-preview` и в журнале шага (`##PNG-BEGIN … ##PNG-END`, base64), чтобы их можно было прочитать без скачивания.
+`tests/PackageConsumer` holds two tiny projects that use the NuGet packages the way a stranger would: they restore `NetIntelligentChat.Wpf` (and, through it, `NetIntelligentChat.Core`) or `NetIntelligentChat.Sources` from a folder with freshly packed files and build. The CI step "Build the package consumers" runs them after `dotnet pack` and checks that the sources consumer ends with no chat library next to it. On Windows the binary consumer is built for both `net48` and `net8.0-windows`.
 
-## Автоматизация окна
+## UI snapshots
 
-Элементы окна отдают AutomationId с префиксом хозяина (`ChatProfile.AutomationPrefix`, по умолчанию `NetChat`): `…Input`, `…Send`, `…Stop`, `…New`, `…Settings`, `…Mode` (кнопка режима; пункты списка `…ModeRead`, `…ModeWrite`, `…ModeAuto` появляются после её нажатия, поэтому клик двухшаговый), `…Effort`, `…Approve`, `…Reject`, `…Sidebar`, `…List`, `…Model` (окно выбора модели: `…ModelSearch`, `…ModelItem`) и другие. Панель вкладок окна настроек отдаёт содержимое выбранной вкладки в UI Automation (у ContentPresenter шаблона задано имя `PART_SelectedContentHost`). Полный перечень в `src/NetIntelligentChat.Wpf/UiIds.cs`, менять их значит ломать автотесты хозяев.
+`tests/NetIntelligentChat.UiPreview` builds the windows on the demo application and draws them to PNG (light and dark theme: the empty screen, a conversation, the model picker, the settings, a narrow window). It runs on Windows in CI: a style or window-building error gives a non-zero exit code. On top of that it builds the **Mode** and **Effort** lists, the windows in every interface language, the switch of the language in an open chat (`language-switch`: the conversation and the typed text must survive) and checks that in Russian no window shows an English phrase that is not sample data (`Untranslated.cs`: a walk over the logical and visual tree, popups, tooltips and `AutomationProperties.Name`). The snapshots are in the `ui-preview` artifact and in the step log (`##PNG-BEGIN … ##PNG-END`, base64), so they can be read without downloading.
+
+## UI automation
+
+The window elements expose AutomationIds with the host's prefix (`ChatProfile.AutomationPrefix`, `NetChat` by default): `…Input`, `…Send`, `…Stop`, `…New`, `…Settings`, `…Mode` (the mode button; the list items `…ModeRead`, `…ModeWrite`, `…ModeAuto` appear after it is pressed, so a click takes two steps), `…Effort`, `…Approve`, `…Reject`, `…Sidebar`, `…List`, `…Model` (the model picker: `…ModelSearch`, `…ModelItem`) and others. The tab strip of the settings window exposes the content of the selected tab to UI Automation (the template's ContentPresenter is named `PART_SelectedContentHost`). The full list is in `src/NetIntelligentChat.Wpf/UiIds.cs`; changing the ids breaks the hosts' automated tests.

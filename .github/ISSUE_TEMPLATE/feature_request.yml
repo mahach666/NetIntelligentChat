@@ -1,0 +1,19 @@
+name: Feature request
+description: An idea or a request for a new feature
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem to solve
+      description: Describe the situation where it is inconvenient or impossible now.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
