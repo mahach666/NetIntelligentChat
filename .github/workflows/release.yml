@@ -2,7 +2,7 @@ name: Release
 
 # Push a tag vX.Y.Z: the workflow checks the version, builds, tests, packs, and creates a GitHub Release with the packages,
 # the bridge for external engines and checksums. The release notes are the section of the version in CHANGELOG.md; without it the workflow fails.
-# The packages reach nuget.org in a second job that waits for the approval of the "nuget" environment (see docs/releasing.md).
+# The packages reach nuget.org in a second job right after the release (the "nuget" environment has no required reviewers, see docs/releasing.md).
 # Run the workflow by hand (Actions / Release / Run workflow) with the tag of an existing release to push that release's packages to nuget.org
 # again, for example when the Trusted Publishing policy was created after the release.
 on:
@@ -108,7 +108,8 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { throw "gh release failed with code $LASTEXITCODE" }
 
-  # Nothing leaves for nuget.org until the owner approves the "nuget" environment (Settings / Environments).
+  # The "nuget" environment has no required reviewers, so a tag publishes the packages without a click. To put a gate back,
+  # add Required reviewers to the environment (Settings / Environments); the job then waits for the approval.
   nuget:
     needs: release
     # The release job is skipped on a manual run; the job then publishes the packages of the tag that was typed in.
