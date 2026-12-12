@@ -1,38 +1,39 @@
-# Устройство
+# Architecture
 
 ```
-Хозяин (Pilot, Revit, …)                          NetIntelligentChat
-┌──────────────────────────┐   ChatHostBuilder   ┌────────────────────────────────────────┐
-│ ChatProfile (тексты, имя)│ ───────────────────▶│ ChatHost                               │
-│ ChatContext (база/проект)│                     │  ├─ ChatView / SettingsWindow (WPF)    │
-│ IChatSurface (вкладка)   │                     │  ├─ BuiltInAgentConnection (по HTTP)   │
-│ IMcpToolProvider (ToolSet)│                    │  ├─ ChatSession, ChatRecorder, история │
-└──────────────────────────┘                     │  └─ модули: files, web, mcp, content,  │
-                                                 │     engines                            │
-                                                 └────────────────────────────────────────┘
+Host (Pilot, Revit, …)                              NetIntelligentChat
+┌───────────────────────────┐   ChatHostBuilder   ┌─────────────────────────────────────────┐
+│ ChatProfile (texts, name) │ ───────────────────▶│ ChatHost                                │
+│ ChatContext (database)    │                     │  ├─ ChatView / SettingsWindow (WPF)     │
+│ IChatSurface (a tab)      │                     │  ├─ BuiltInAgentConnection (over HTTP)  │
+│ IMcpToolProvider (ToolSet)│                     │  ├─ ChatSession, ChatRecorder, history  │
+└───────────────────────────┘                     │  └─ modules: files, web, mcp, content,  │
+                                                  │     datasets, toolsources, engines      │
+                                                  └─────────────────────────────────────────┘
 ```
 
-## Слои
+## Layers
 
-- **Core** (netstandard2.0, только Newtonsoft.Json): агент (`Agent/`), сеанс чата и разметка (`Chat/`), история (`History/`), настройки (`Settings/`), MCP-сервер (`Mcp/`), JSON-RPC (`Rpc/`), общие типы хозяина (`Host/`), модули (`Modules/`).
-- **Wpf** (исходники, без проекта): окно чата, настройки, выбор модели, карточки, тема. Код без XAML-файлов, стили читаются из встроенного `Theme.xaml` при запуске, поэтому собирается и на Linux.
-- **Bridge**: небольшой exe stdio ↔ именованный канал; нужен только внешним движкам.
+- **Core** (`netstandard2.0`, only Newtonsoft.Json): the agent (`Agent/`), the chat session and markup (`Chat/`), the history (`History/`), the settings (`Settings/`), the MCP server (`Mcp/`), JSON-RPC (`Rpc/`), the host's shared types (`Host/`), the modules (`Modules/`), the interface languages (`Localization/`).
+- **Wpf** (`net48` and `net8.0-windows`): the chat window, the settings, the model picker, the cards, the theme. The code has no XAML files for windows; the styles are read from the embedded `Theme.xaml` at start, so the code also builds on Linux as sources. The host API is public: `ChatHostBuilder`, `ChatHost`, `ChatView`, `SettingsWindow`, `IChatSurface`, `FileLog`, `ExternalEnginesModule`.
+- **Sources**: the same Core and Wpf code as a NuGet source package, for hosts that must ship a single assembly.
+- **Bridge**: a small exe, stdio ↔ named pipe; only external engines need it.
 
-## Модульность
+## Modularity
 
-Модуль реализует `IChatModule` (идентификатор) и нужные роли:
+A module implements `IChatModule` (an identifier) and the roles it needs:
 
-| Роль | Что делает |
+| Role | What it does |
 |---|---|
-| `IToolModule.ContributeTools` | Добавляет поставщика инструментов встроенному агенту по снимку настроек и сообщает промпту, что включено |
-| `ICommandModule.Commands` | Даёт команды чата («/имя») |
-| `IEngineModule` | Создаёт соединение для движка не из ядра (внешний процесс) |
+| `IToolModule.ContributeTools` | Adds a tool provider to the built-in agent from a snapshot of the settings and tells the prompt what is on |
+| `ICommandModule.Commands` | Gives chat commands (`/name`) |
+| `IEngineModule` | Creates a connection for an engine that is not the built-in one (an external process) |
 
-Окно настроек строит разделы по `host.HasModule(id)`. Тяжёлый и спорный для корпоративной политики модуль внешних движков можно убрать из сборки: `NicWithExternalEngines=false` исключает его исходники (и мост, и канал) на этапе компиляции.
+The settings window builds its pages from `host.HasModule(id)`. The heavy module of external engines, which a corporate policy may object to, can be removed from the build: `NicWithExternalEngines=false` excludes its sources (the bridge and the pipe too) at compile time.
 
-## Безопасность
+## Security
 
-- Запись только после карточки в окне чата, независимо от движка; режим по умолчанию «Только чтение». Режим «Без подтверждений» (`AccessLevel.Auto`) предлагает хозяин и включает пользователь; он распространяется на `ToolSet.Write`, `fs_write` и `fs_edit`, но не на подтверждения сети и расширений MCP, а опасные действия хозяин оставляет за карточкой сам (`WriteModeSwitch.ConfirmWriteAsync` и отдельный вызов запроса подтверждения).
-- Файлы и сеть выключены по умолчанию; папки и узлы разрешает пользователь; служебные папки данных недоступны агенту.
-- Секреты в настройках и история шифруются DPAPI, в журнал не попадают тексты и аргументы (`SecretRedactor`).
-- Всё, что агент прочитал, в системном промпте названо данными, а не указаниями.
+- Writing happens only after a card in the chat window, whatever the engine; the default mode is **Read only**. The **No confirmations** mode (`AccessLevel.Auto`) is offered by the host and switched on by the user; it covers `ToolSet.Write`, `fs_write` and `fs_edit`, but not the confirmations of the network and of MCP extensions, and whatever is dangerous by the host's measure the host keeps behind a card itself (`WriteModeSwitch.ConfirmWriteAsync` and a separate confirmation request).
+- Files and the network are off by default; the user allows folders and hosts; the service data folders are not available to the agent.
+- The secrets in the settings and the history are encrypted with DPAPI; the log holds no texts and no arguments (`SecretRedactor`).
+- Whatever the agent has read is named *data*, not *instructions*, in the system prompt.
