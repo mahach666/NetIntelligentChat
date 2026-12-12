@@ -1,0 +1,41 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NetIntelligentChat.Core.Acp;
+using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Rpc;
+
+namespace NetIntelligentChat.Wpf.Modules
+{
+    /// <summary>Builds the launch description of an external engine from the process environment. Shared by the chat and by the settings window's Check and Sign in buttons.</summary>
+    internal static class EngineContexts
+    {
+        public static EngineBuildContext Create(
+            ChatSettings settings, ChatPaths paths, ChatProfile profile, string bridgePath,
+            IEnumerable<string> readTools = null, IEnumerable<string> writeTools = null)
+        {
+            var environment = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
+                .GroupBy(e => (string)e.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => (string)g.First().Value, StringComparer.OrdinalIgnoreCase);
+            return new EngineBuildContext
+            {
+                Settings = settings,
+                Paths = paths,
+                Profile = profile,
+                BridgePath = bridgePath,
+                ReadTools = (readTools ?? new string[0]).ToArray(),
+                WriteTools = (writeTools ?? new string[0]).ToArray(),
+                HostEnvironment = environment,
+                PathVariable = Environment.GetEnvironmentVariable("PATH"),
+                ExtraDirectories = EngineLocator.WellKnownDirectories(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    profile.ProductId),
+                Catalog = CliCatalog.Current,
+            };
+        }
+    }
+}

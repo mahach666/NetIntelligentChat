@@ -1,21 +1,32 @@
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Acp;
 using NetIntelligentChat.Core.Host;
-using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Core.Localization;
+using NetIntelligentChat.Core.Rpc;
+using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Wpf.Modules;
 
 namespace NetIntelligentChat.Wpf
 {
     /// <summary>
-    /// A part of the settings window for the External engines module: the "External engine" tab, the choice of OpenCode, Goose and your own ACP engine.
-    /// The file lies in the module's folder and is excluded from the build together with it (NicWithExternalEngines=false).
+    /// Settings window part of the external engines module: the "External engine" tab for OpenCode, Goose, the command-line agents of the catalog
+    /// (Claude, Codex, Gemini, Copilot, ...) and any other ACP engine. For catalog agents it shows whether the program is installed, how to sign in,
+    /// and has the Check and Sign in buttons. The file lives in the module's folder and is left out of the build with it (NicWithExternalEngines=false).
     /// </summary>
     public sealed partial class SettingsWindow
     {
+        private static readonly TimeSpan SignInTerminalTimeout = TimeSpan.FromMinutes(10);
+
         private readonly TabItem _externalTab = new TabItem { Header = Loc.T("External engine") };
 
         private readonly StackPanel _openCodePanel = new StackPanel();
@@ -31,16 +42,52 @@ namespace NetIntelligentChat.Wpf
             Content = Wrapped(Loc.T("Double confirmation: ask the engine for permission before every call")),
             Margin = new Thickness(0, 6, 0, 0),
         };
+        private readonly TextBlock _askAgentHint = Hint(Loc.T("The engine asks by itself, in addition to the confirmation card in the chat window. Writes are confirmed with a card in any case."));
+
+        // command-line agents of the catalog
+        private readonly StackPanel _cliPanel = new StackPanel();
+        private readonly TextBlock _cliStatus = Note();
+        private readonly TextBlock _cliGuide = Hint("");
+        private readonly TextBlock _cliProblems = Note();
+        private readonly Button _cliCheck = new Button { Content = Loc.T("Check the program"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+        private readonly Button _cliSignIn = new Button { Content = Loc.T("Sign in"), Padding = new Thickness(12, 4, 12, 4) };
+        private readonly TextBlock _cliResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0) };
+        private readonly CheckBox _allowRunners = new CheckBox
+        {
+            Content = Wrapped(Loc.T("If the program is not installed, run it through npx")),
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        private readonly StackPanel _cliModelPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
+        private readonly ComboBox _cliModels = new ComboBox { DisplayMemberPath = "Name" };
+        private readonly StackPanel _isolationPanel = new StackPanel();
+        private readonly StackPanel _cliSafetyPanel = new StackPanel();
+
+        // The engine fields of the window show one engine at a time; the draft keeps what was typed for the others until Save.
+        private ChatSettings _engineDraft = new ChatSettings();
+        private string _shownEngine = EngineIds.BuiltIn;
+        private CancellationTokenSource _cliWork;
+        private bool _signInRunning;
+        private bool _fillingModels;
 
         private bool ExternalEnabled => _host.HasModule(ModuleIds.ExternalEngines);
+
+        private CliEngine CurrentCli => CliCatalog.Find(CliCatalog.Current, _shownEngine);
 
         partial void AddEngines(List<KeyValuePair<string, string>> engines)
         {
             if (!ExternalEnabled)
                 return;
+            CliCatalog.Reload(_host.Paths); // the file engines.json may have been edited since the chat started
             engines.Add(new KeyValuePair<string, string>(EngineIds.OpenCode, Loc.T("OpenCode (external program)")));
             engines.Add(new KeyValuePair<string, string>(EngineIds.Goose, Loc.T("Goose (external program)")));
+            foreach (var cli in CliCatalog.Current)
+                engines.Add(new KeyValuePair<string, string>(cli.Id, Loc.F("{0} (external program)", cli.Name)));
             engines.Add(new KeyValuePair<string, string>(EngineIds.Custom, Loc.T("Another ACP engine (external program)")));
+
+            // a saved engine that is no longer in the list (its entry was removed from engines.json) stays selectable instead of silently switching to the built-in agent
+            var saved = _settings.EngineId;
+            if (!string.IsNullOrEmpty(saved) && saved != EngineIds.BuiltIn && engines.All(e => e.Key != saved))
+                engines.Add(new KeyValuePair<string, string>(saved, Loc.F("{0} (external program)", EngineIds.DisplayName(saved))));
         }
 
         partial void AddExternalTab()
@@ -48,8 +95,10 @@ namespace NetIntelligentChat.Wpf
             if (!ExternalEnabled)
                 return;
             AutomationProperties.SetName(_askAgent, ((TextBlock)_askAgent.Content).Text);
+            AutomationProperties.SetName(_allowRunners, ((TextBlock)_allowRunners.Content).Text);
             _externalTab.Content = Page(BuildExternalPage());
             _tabs.Items.Add(_externalTab);
+            Closed += (s, e) => _cliWork?.Cancel();
         }
 
         partial void ExternalTab(ref TabItem tab)
@@ -62,41 +111,71 @@ namespace NetIntelligentChat.Wpf
         {
             if (!ExternalEnabled)
                 return;
+            ShowEngineFields(engineId);
+
+            var cli = CurrentCli;
             _externalTab.Visibility = builtIn ? Visibility.Collapsed : Visibility.Visible;
             _openCodePanel.Visibility = engineId == EngineIds.OpenCode ? Visibility.Visible : Visibility.Collapsed;
+            _cliPanel.Visibility = cli != null ? Visibility.Visible : Visibility.Collapsed;
+            _cliSafetyPanel.Visibility = cli != null ? Visibility.Visible : Visibility.Collapsed;
+            _isolationPanel.Visibility = cli != null ? Visibility.Collapsed : Visibility.Visible;
+            _askAgent.Visibility = _askAgentHint.Visibility = cli != null ? Visibility.Collapsed : Visibility.Visible; // a catalog program always asks: it is not restricted by us
+
             if (engineId == EngineIds.OpenCode)
             {
                 _externalModelLabel.Text = Loc.T("Model as provider/model");
                 _externalModelHint.Text = Loc.T("Empty: the default model from the OpenCode configuration.");
+            }
+            else if (cli != null)
+            {
+                _externalModelLabel.Text = Loc.T("Model (engine identifier; empty: default)");
+                _externalModelHint.Text = Loc.T("Press “Check the program” to list the models it offers; empty: the program's default model.");
             }
             else
             {
                 _externalModelLabel.Text = Loc.T("Model (engine identifier; empty: default)");
                 _externalModelHint.Text = Loc.T("For Goose: the provider's model identifier. For another engine: as it reports over ACP.");
             }
+
+            if (cli != null)
+                ShowCliGuide(cli);
         }
 
         partial void LoadExternal()
         {
             if (!ExternalEnabled)
                 return;
-            _path.Text = _settings.ExecutablePath ?? "";
-            _args.Text = _settings.ExtraArguments ?? "";
-            _env.Text = SettingsText.FormatEnvironment(_settings.Environment);
+            _engineDraft = _settings.Clone();
+            _shownEngine = _settings.EngineId ?? EngineIds.BuiltIn;
+            ReadFields(_settings);
             _overrideJson.Text = _settings.OpenCodeConfigOverride ?? "";
-            _externalModel.Text = _settings.ModelId ?? "";
             _askAgent.IsChecked = _settings.AskAgentPermissions;
+            _allowRunners.IsChecked = _settings.AllowPackageRunners;
         }
 
         partial void CollectExternal(ChatSettings result)
         {
             if (!ExternalEnabled)
                 return;
+            if (_shownEngine != EngineIds.BuiltIn)
+            {
+                WriteFields(_engineDraft);
+                _engineDraft.RememberEngine();
+            }
+
+            var remembered = _engineDraft.Clone().EngineSettings ?? new Dictionary<string, EngineUserSettings>();
+            result.EngineSettings = remembered.Where(p => p.Value != null && !p.Value.IsEmpty).ToDictionary(p => p.Key, p => p.Value);
             if (result.EngineId != EngineIds.BuiltIn)
-                result.ModelId = _externalModel.Text.Trim();
-            result.ExecutablePath = _path.Text.Trim();
-            result.ExtraArguments = _args.Text.Trim();
-            result.Environment = SettingsText.ParseEnvironment(_env.Text, _settings.Environment);
+            {
+                // the flat fields always hold the values of the selected engine
+                var values = result.EngineValues(result.EngineId);
+                result.ExecutablePath = values.ExecutablePath;
+                result.ExtraArguments = values.ExtraArguments;
+                result.ModelId = values.ModelId;
+                result.Environment = values.Environment ?? new List<EnvVarSetting>();
+            }
+
+            result.AllowPackageRunners = _allowRunners.IsChecked == true;
             result.OpenCodeConfigOverride = _overrideJson.Text.Trim();
             result.AskAgentPermissions = _askAgent.IsChecked == true;
         }
@@ -115,10 +194,51 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
+        // ---- fields of the shown engine ----
+
+        private void ReadFields(ChatSettings settings)
+        {
+            _path.Text = settings.ExecutablePath ?? "";
+            _args.Text = settings.ExtraArguments ?? "";
+            _env.Text = SettingsText.FormatEnvironment(settings.Environment);
+            _externalModel.Text = settings.ModelId ?? "";
+        }
+
+        private void WriteFields(ChatSettings settings)
+        {
+            settings.ExecutablePath = _path.Text.Trim();
+            settings.ExtraArguments = _args.Text.Trim();
+            settings.Environment = SettingsText.ParseEnvironment(_env.Text, settings.Environment);
+            settings.ModelId = _externalModel.Text.Trim();
+        }
+
+        /// <summary>Another engine was chosen in the list: keep what was typed for the old one and show the saved values of the new one.</summary>
+        private void ShowEngineFields(string engineId)
+        {
+            if (engineId == _shownEngine)
+                return;
+            _cliWork?.Cancel();
+            _cliWork = null; // a check or sign-in of the old engine must not write into the new engine's page
+            SetCliBusy(false, signIn: false);
+            if (_shownEngine != EngineIds.BuiltIn)
+                WriteFields(_engineDraft);
+            _engineDraft.ActivateEngine(engineId);
+            _shownEngine = engineId;
+            if (engineId != EngineIds.BuiltIn)
+                ReadFields(_engineDraft);
+            _cliResult.Text = "";
+            _cliModelPanel.Visibility = Visibility.Collapsed;
+        }
+
+        // ---- page ----
+
         private StackPanel BuildExternalPage()
         {
             var page = new StackPanel();
             page.Children.Add(Heading(Loc.T("External engine"), first: true));
+
+            BuildCliPanel();
+            page.Children.Add(_cliPanel);
 
             var pathRow = new DockPanel();
             var browse = new Button { Content = Loc.T("Browse…"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
@@ -126,6 +246,7 @@ namespace NetIntelligentChat.Wpf
             browse.Click += (s, e) => BrowseForExecutable();
             pathRow.Children.Add(browse);
             pathRow.Children.Add(_path);
+            _path.TextChanged += (s, e) => UpdateCliStatus();
             page.Children.Add(Labeled(Loc.T("Path to the program (empty: look in PATH and the usual folders)"), pathRow));
             page.Children.Add(Labeled(Loc.T("Extra arguments (for “another engine” the whole command after the path, for example acp)"), _args));
 
@@ -134,16 +255,297 @@ namespace NetIntelligentChat.Wpf
             modelPanel.Children.Add(_externalModelLabel);
             modelPanel.Children.Add(_externalModel);
             modelPanel.Children.Add(_externalModelHint);
+            AutomationProperties.SetAutomationId(_cliModels, UiIds.SettingsEngineModels);
+            AutomationProperties.SetName(_cliModels, Loc.T("Models the program offers"));
+            NameItems(_cliModels, "Name", typeof(ComboBoxItem));
+            _cliModels.SelectionChanged += (s, e) =>
+            {
+                if (!_fillingModels && _cliModels.SelectedItem is AcpModelChoice choice)
+                    _externalModel.Text = choice.Id;
+            };
+            _cliModelPanel.Children.Add(Labeled(Loc.T("Models the program offers (choose one to fill the field above)"), _cliModels));
+            modelPanel.Children.Add(_cliModelPanel);
             page.Children.Add(modelPanel);
 
             page.Children.Add(Labeled(Loc.T("Environment variables for the engine (one per line: NAME=value; keys are encrypted)"), _env));
             page.Children.Add(_askAgent);
-            page.Children.Add(Hint(Loc.T("The engine asks by itself, in addition to the confirmation card in the chat window. Writes are confirmed with a card in any case.")));
+            page.Children.Add(_askAgentHint);
 
             _openCodePanel.Children.Add(Labeled(Loc.T("Overlay on the OpenCode configuration (JSON, for your own providers and gateway addresses)"), _overrideJson));
             page.Children.Add(_openCodePanel);
-            page.Children.Add(Hint(Loc.T("An external engine runs as a child process of the application. It is isolated: its own configuration and data folder, no shell and no files; only the application's tools are available. Files, network and MCP extensions belong to the built-in agent.")));
+
+            _isolationPanel.Children.Add(Hint(Loc.T("An external engine runs as a child process of the application. It is isolated: its own configuration and data folder, no shell and no files; only the application's tools are available. Files, network and MCP extensions belong to the built-in agent.")));
+            page.Children.Add(_isolationPanel);
+
+            _cliSafetyPanel.Children.Add(Hint(Loc.T("This program runs as a child process with your own account and settings; it is not isolated like OpenCode or Goose. Everything it wants to do with your files, commands or network is shown as a confirmation card in the chat window. Its sign-in stays inside the program: the chat never sees your password or token. Files, network and MCP extensions of the chat belong to the built-in agent.")));
+            var own = new Button { Content = Loc.T("Add your own program…"), Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+            own.Click += (s, e) => OpenEnginesFile();
+            _cliSafetyPanel.Children.Add(own);
+            _cliSafetyPanel.Children.Add(Hint(Loc.T("Other command-line agents that speak ACP can be listed in the file engines.json in the chat's data folder. The button creates it with an example. Reopen the settings after editing it.")));
+            page.Children.Add(_cliSafetyPanel);
             return page;
+        }
+
+        private void BuildCliPanel()
+        {
+            AutomationProperties.SetAutomationId(_cliCheck, UiIds.SettingsEngineCheck);
+            AutomationProperties.SetAutomationId(_cliSignIn, UiIds.SettingsEngineSignIn);
+            AutomationProperties.SetAutomationId(_allowRunners, UiIds.SettingsAllowRunners);
+            _cliCheck.Click += async (s, e) => await CheckEngineAsync();
+            _cliSignIn.Click += async (s, e) => await SignInEngineAsync();
+            _allowRunners.Click += (s, e) => UpdateCliStatus();
+
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            buttons.Children.Add(_cliCheck);
+            buttons.Children.Add(_cliSignIn);
+
+            _cliPanel.Children.Add(_cliStatus);
+            _cliPanel.Children.Add(_cliGuide);
+            _cliPanel.Children.Add(buttons);
+            _cliPanel.Children.Add(_cliResult);
+            _cliPanel.Children.Add(_allowRunners);
+            _cliPanel.Children.Add(Hint(Loc.T("Off by default: running through npx downloads the program from the npm registry and runs it, which many companies do not allow.")));
+            _cliPanel.Children.Add(_cliProblems);
+        }
+
+        private void ShowCliGuide(CliEngine cli)
+        {
+            var lines = new List<string>();
+            if (!string.IsNullOrWhiteSpace(cli.InstallHint))
+                lines.Add(Loc.F("Install: {0}", Loc.T(cli.InstallHint)));
+            if (!string.IsNullOrWhiteSpace(cli.SignInHint))
+                lines.Add(Loc.F("Sign in: {0}", Loc.T(cli.SignInHint)));
+            if (!string.IsNullOrWhiteSpace(cli.Terms))
+                lines.Add(Loc.F("Terms: {0}", Loc.T(cli.Terms)));
+            if (cli.ApiKeyVariables != null && cli.ApiKeyVariables.Length > 0)
+                lines.Add(Loc.F("Variables for an API key: {0}", string.Join(", ", cli.ApiKeyVariables)));
+            if (!string.IsNullOrWhiteSpace(cli.HomePage))
+                lines.Add(Loc.F("More: {0}", cli.HomePage));
+            _cliGuide.Text = string.Join("\n", lines);
+            _cliGuide.Visibility = lines.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+            var problems = CliCatalog.Problems;
+            _cliProblems.Visibility = problems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            _cliProblems.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
+            _cliProblems.Text = problems.Count == 0 ? "" : Loc.T("Problems in engines.json (these entries are skipped):") + "\n" + string.Join("\n", problems);
+            UpdateCliStatus();
+        }
+
+        private void UpdateCliStatus()
+        {
+            var cli = CurrentCli;
+            if (!ExternalEnabled || cli == null)
+                return;
+            var typed = new ChatSettings { ExecutablePath = _path.Text.Trim(), AllowPackageRunners = _allowRunners.IsChecked == true };
+            var context = Context(typed);
+            var resolution = CliLauncher.Resolve(cli, typed, context.PathVariable, context.ExtraDirectories);
+            _cliStatus.SetResourceReference(TextBlock.ForegroundProperty, resolution.Availability == CliAvailability.Missing ? "Danger" : "Success");
+            _cliStatus.Text = resolution.Summary; // the install hint is in the guide right below
+        }
+
+        // ---- check and sign in ----
+
+        private EngineBuildContext Context(ChatSettings settings) => EngineContexts.Create(settings, _host.Paths, _host.Profile, null);
+
+        /// <summary>The settings as typed in the window right now, for the selected engine.</summary>
+        private ChatSettings TypedSettings()
+        {
+            var typed = _engineDraft.Clone();
+            typed.EngineId = _shownEngine;
+            WriteFields(typed);
+            typed.AllowPackageRunners = _allowRunners.IsChecked == true;
+            return typed;
+        }
+
+        private bool TryBuildLaunch(out EngineLaunch launch)
+        {
+            launch = null;
+            try
+            {
+                _host.Paths.EnsureCreated();
+                launch = EngineProfiles.Build(Context(TypedSettings()));
+                return true;
+            }
+            catch (EngineConfigurationException ex)
+            {
+                ShowCliResult(ex.Message, "Danger");
+                return false;
+            }
+        }
+
+        private void ShowCliResult(string text, string brush)
+        {
+            _cliResult.SetResourceReference(TextBlock.ForegroundProperty, brush);
+            _cliResult.Text = text;
+        }
+
+        private void ShowModels(EngineProbeResult result)
+        {
+            var models = result.Models ?? new AcpModelChoice[0];
+            _fillingModels = true;
+            try
+            {
+                _cliModels.ItemsSource = models;
+                var typed = _externalModel.Text.Trim();
+                _cliModels.SelectedItem = models.FirstOrDefault(m => m.Id == typed);
+            }
+            finally
+            {
+                _fillingModels = false;
+            }
+            _cliModelPanel.Visibility = models.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void SetCliBusy(bool busy, bool signIn)
+        {
+            _cliCheck.IsEnabled = !busy;
+            _signInRunning = busy && signIn;
+            _cliSignIn.IsEnabled = !busy || signIn; // the sign-in button turns into Cancel while a sign-in runs
+            _cliSignIn.Content = _signInRunning ? Loc.T("Cancel") : Loc.T("Sign in");
+        }
+
+        private async Task CheckEngineAsync()
+        {
+            if (!TryBuildLaunch(out var launch))
+                return;
+
+            _cliWork?.Cancel();
+            var cancellation = _cliWork = new CancellationTokenSource();
+            SetCliBusy(true, signIn: false);
+            ShowCliResult(Loc.T("Checking…"), "Muted");
+            try
+            {
+                var result = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token));
+                if (ReferenceEquals(_cliWork, cancellation))
+                    ShowProbe(result);
+            }
+            catch (OperationCanceledException)
+            {
+                if (ReferenceEquals(_cliWork, cancellation))
+                    ShowCliResult(Loc.T("The check was interrupted."), "Danger");
+            }
+            finally
+            {
+                if (ReferenceEquals(_cliWork, cancellation))
+                    SetCliBusy(false, signIn: false);
+            }
+        }
+
+        private void ShowProbe(EngineProbeResult result)
+        {
+            ShowCliResult(result.Message, result.Status == EngineProbeStatus.Ready ? "Success" : "Danger");
+            if (result.Status == EngineProbeStatus.SignInRequired)
+                _cliResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            ShowModels(result);
+        }
+
+        private async Task SignInEngineAsync()
+        {
+            if (_signInRunning)
+            {
+                _cliWork?.Cancel(); // the same button cancels a sign-in that is waiting
+                return;
+            }
+            if (!TryBuildLaunch(out var launch))
+                return;
+
+            _cliWork?.Cancel();
+            var cancellation = _cliWork = new CancellationTokenSource();
+            bool Live() => ReferenceEquals(_cliWork, cancellation);
+            SetCliBusy(true, signIn: true);
+            ShowCliResult(Loc.T("Checking…"), "Muted");
+            try
+            {
+                var probe = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token));
+                if (!Live())
+                    return;
+                if (probe.Status == EngineProbeStatus.Ready)
+                {
+                    ShowProbe(probe);
+                    ShowCliResult(Loc.F("No sign-in needed: the program is ready. {0}", probe.Message), "Success");
+                    return;
+                }
+                if (probe.Status == EngineProbeStatus.Failed)
+                {
+                    ShowProbe(probe);
+                    return;
+                }
+
+                var agentMethod = probe.AuthMethods.FirstOrDefault(m => m.IsAgent);
+                var terminalMethod = probe.AuthMethods.FirstOrDefault(m => m.IsTerminal);
+                if (agentMethod != null)
+                {
+                    ShowCliResult(Loc.F("Signing in to {0}: follow the steps in the window or browser page that the program opens.", launch.DisplayName), "Muted");
+                    var signed = await Task.Run(() => EngineSignIn.RunAgentMethodAsync(launch, agentMethod, launch.WorkingDirectory, EngineSignIn.DefaultTimeout, cancellation.Token));
+                    if (Live())
+                        ShowProbe(signed);
+                }
+                else if (terminalMethod != null)
+                {
+                    await SignInInConsoleAsync(launch, terminalMethod, cancellation.Token, Live);
+                }
+                else
+                {
+                    var hint = CurrentCli?.SignInHint;
+                    ShowCliResult(probe.Message + (string.IsNullOrWhiteSpace(hint) ? "" : "\n" + Loc.T(hint)), "Danger");
+                }
+            }
+            catch (Exception ex) when (Live() && (ex is OperationCanceledException || ex is InvalidOperationException || ex is IOException || ex is System.ComponentModel.Win32Exception))
+            {
+                ShowCliResult(ex is OperationCanceledException ? Loc.T("The sign-in was interrupted.") : ex.Message, "Danger");
+            }
+            catch (Exception ex) when (ex is OperationCanceledException)
+            {
+                // the engine was switched while the sign-in was waiting: nothing to show
+            }
+            finally
+            {
+                if (Live())
+                    SetCliBusy(false, signIn: false);
+            }
+        }
+
+        /// <summary>The program asked for a sign-in in a console. The user sees the exact command first; the chat does not run anything it was not shown.</summary>
+        private async Task SignInInConsoleAsync(EngineLaunch launch, AcpAuthMethod method, CancellationToken cancellation, Func<bool> live)
+        {
+            var plan = EngineSignIn.PlanTerminal(launch, method);
+            if (!plan.Allowed)
+            {
+                ShowCliResult(plan.Reason, "Danger");
+                return;
+            }
+
+            var question = Loc.F("{0} needs a console window to sign in. This is what will run:\n\n{1}", launch.DisplayName, plan.CommandLine);
+            if (plan.SkippedEnvironment.Length > 0)
+                question += "\n\n" + Loc.F("Ignored for safety: {0}", string.Join(", ", plan.SkippedEnvironment));
+            question += "\n\n" + Loc.T("Continue?");
+            if (MessageBox.Show(this, question, Title, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            {
+                ShowCliResult(Loc.T("The sign-in was cancelled."), "Muted");
+                return;
+            }
+
+            ShowCliResult(Loc.T("Waiting for the console window to close…"), "Muted");
+            await EngineSignIn.RunTerminalAsync(plan, launch.WorkingDirectory, SignInTerminalTimeout, cancellation);
+            ShowCliResult(Loc.T("Checking the sign-in…"), "Muted");
+            var after = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation));
+            if (live())
+                ShowProbe(after);
+        }
+
+        // ---- engines.json ----
+
+        private void OpenEnginesFile()
+        {
+            try
+            {
+                var file = CliCatalog.EnsureUserFile(_host.Paths);
+                Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = "/select,\"" + file + "\"", UseShellExecute = false });
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                MessageBox.Show(this, Loc.F("Folder: {0}", _host.Paths.Root), Title);
+            }
         }
 
         private void BrowseForExecutable()

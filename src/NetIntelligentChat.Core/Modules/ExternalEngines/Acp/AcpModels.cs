@@ -38,14 +38,40 @@ namespace NetIntelligentChat.Core.Acp
         public string Name { get; set; }
     }
 
+    /// <summary>How an engine can be signed in (entry of <c>authMethods</c> in the initialize response).</summary>
+    public sealed class AcpAuthMethod
+    {
+        public const string AgentType = "agent";
+        public const string TerminalType = "terminal";
+
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Description { get; set; }
+
+        /// <summary><c>agent</c> (the client calls <c>authenticate</c> and the engine runs its own flow), <c>terminal</c> (the client runs the program with <see cref="Args"/> in a console) or another type the client does not handle.</summary>
+        public string Type { get; set; } = AgentType;
+
+        /// <summary>Extra arguments for <c>terminal</c> methods.</summary>
+        public string[] Args { get; set; } = new string[0];
+
+        /// <summary>Extra environment for <c>terminal</c> methods.</summary>
+        public IDictionary<string, string> Env { get; set; } = new Dictionary<string, string>();
+
+        public bool IsAgent => string.Equals(Type, AgentType, StringComparison.OrdinalIgnoreCase);
+        public bool IsTerminal => string.Equals(Type, TerminalType, StringComparison.OrdinalIgnoreCase);
+    }
+
     public sealed class AcpInitializeResult
     {
         public int ProtocolVersion { get; set; }
         public string AgentName { get; set; }
         public string AgentVersion { get; set; }
 
-        /// <summary>The engine requires authentication before creating a session.</summary>
+        /// <summary>Identifiers of the sign-in methods the engine offers (empty: it needs no sign-in or does not say).</summary>
         public string[] AuthMethods { get; set; } = new string[0];
+
+        /// <summary>The same methods with their type and parameters.</summary>
+        public AcpAuthMethod[] AuthMethodDetails { get; set; } = new AcpAuthMethod[0];
     }
 
     /// <summary>The decision on a permission request: the chosen option or cancel (optionId = null).</summary>

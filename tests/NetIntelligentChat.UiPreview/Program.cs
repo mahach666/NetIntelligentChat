@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Acp;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.History;
 using NetIntelligentChat.Core.Localization;
@@ -71,6 +72,12 @@ namespace NetIntelligentChat.UiPreview
             }
             failures += Run("de-light-settings", () => Scenarios.LocalizedSettings(work, ThemeModes.Light, output, "de", check: false));
             failures += Run("ja-light-settings", () => Scenarios.LocalizedSettings(work, ThemeModes.Light, output, "ja", check: false));
+            // Connections without an API key (sign-in button, command-line agent page): checked in Russian, glanced at in English and in two wide languages.
+            failures += Run("ru-light-connections", () => Scenarios.Connections(work, ThemeModes.Light, output, "ru"));
+            failures += Run("ru-dark-connections", () => Scenarios.Connections(work, ThemeModes.Dark, output, "ru"));
+            failures += Run("en-light-connections", () => Scenarios.Connections(work, ThemeModes.Light, output, "en", check: false));
+            failures += Run("de-light-connections", () => Scenarios.Connections(work, ThemeModes.Light, output, "de", check: false));
+            failures += Run("ja-light-connections", () => Scenarios.Connections(work, ThemeModes.Dark, output, "ja", check: false));
             failures += Run("language-switch", () => Scenarios.LanguageSwitch(work, output));
 
             app.Shutdown();
@@ -349,6 +356,46 @@ namespace NetIntelligentChat.UiPreview
             Capture(view, 1280, 900, Path.Combine(output, language + "-" + theme + "-chat.png"));
         }
 
+        /// <summary>
+        /// Connections without an API key: the Model tab of an OpenRouter provider with the "Sign in with OpenRouter" button, and the External engine tab
+        /// with a command-line agent (Gemini): found or not, how to install and sign in, the provider's terms, the Check and Sign in buttons.
+        /// </summary>
+        public static void Connections(string work, string theme, string output, string language, bool check = true)
+        {
+            var texts = new List<KeyValuePair<string, string>>();
+            var window = OpenConnections(work, theme, language);
+            var content = (FrameworkElement)window.Content;
+            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-" + theme + "-settings-signin.png"), existingWindow: window);
+            texts.AddRange(Untranslated.Texts(content));
+            window.ShowTab("external");
+            Pump();
+            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-" + theme + "-settings-cli.png"), existingWindow: window);
+            texts.AddRange(Untranslated.Texts(content));
+            window.Close();
+            if (check)
+                AssertTranslated("connections", language, texts, () =>
+                {
+                    var twin = OpenConnections(work, theme, "en");
+                    var english = new List<KeyValuePair<string, string>>();
+                    english.AddRange(Untranslated.Texts((FrameworkElement)twin.Content));
+                    twin.ShowTab("external");
+                    Pump();
+                    english.AddRange(Untranslated.Texts((FrameworkElement)twin.Content));
+                    twin.Close();
+                    return english;
+                });
+        }
+
+        private static SettingsWindow OpenConnections(string work, string theme, string language)
+        {
+            var host = CreateHost(work, theme, configured: true, language: language, effortModel: true, engine: "gemini");
+            var window = new SettingsWindow(host) { Width = 780, Height = 900, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+            window.ShowTab("model");
+            window.Show();
+            Pump();
+            return window;
+        }
+
         public static void LocalizedSettings(string work, string theme, string output, string language, bool check = true)
         {
             var texts = new List<KeyValuePair<string, string>>();
@@ -440,7 +487,7 @@ namespace NetIntelligentChat.UiPreview
             "Warehouse-2025", "Local model", "AI chat", "Show my notes and add a reminder", "What time is it now?",
             "Compare two notes and suggest which to do first", "Prepare the task list for the week from my notes",
             "What to check before sending the drawings", "A very long chat title", "What do I have this week", "message draft",
-        }.Concat(ProviderPreset.All.Select(preset => preset.Name)));
+        }.Concat(ProviderPreset.All.Select(preset => preset.Name)).Concat(CliCatalog.BuiltIn.Select(engine => engine.Name)));
 
         /// <summary>The conversation rows of the sample (user messages and answers): this is chat content, not the shell.</summary>
         private static bool IsConversationData(string line) => line.StartsWith("ChatView/AdornerDecorator/Grid/Grid/ScrollViewer/");
@@ -472,13 +519,13 @@ namespace NetIntelligentChat.UiPreview
 
         // ---- data ----
 
-        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false, string language = "en", bool unattended = false, bool effortModel = false)
+        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false, string language = "en", bool unattended = false, bool effortModel = false, string engine = null)
         {
             var root = Path.Combine(work, Guid.NewGuid().ToString("N"));
             var profile = DemoChat.Profile();
             var paths = ChatPaths.ForLocalAppData(root, profile.ProductId);
             paths.EnsureCreated();
-            var settings = new ChatSettings { Theme = theme, Language = language, AllowUnattendedWrites = unattended };
+            var settings = new ChatSettings { Theme = theme, Language = language, AllowUnattendedWrites = unattended, EngineId = engine ?? EngineIds.BuiltIn };
             settings.Providers.Clear();
             if (configured)
             {
@@ -500,6 +547,13 @@ namespace NetIntelligentChat.UiPreview
                     settings.ActiveProviderId = "router";
                     settings.ModelId = "openai/gpt-5";
                     settings.SetEffort("router", "openai/gpt-5", "high");
+                }
+                if (settings.EngineId != EngineIds.BuiltIn)
+                {
+                    // Saved like the settings window saves it: the flat model belongs to the external engine (empty until the user picks one),
+                    // the built-in provider keeps its own last model.
+                    settings.Providers.First(provider => provider.Id == settings.ActiveProviderId).LastModel = settings.ModelId;
+                    settings.ModelId = "";
                 }
                 settings.Web.Enabled = true;
                 settings.Files.Enabled = true;

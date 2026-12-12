@@ -42,7 +42,7 @@ Call every SDK of your application that needs its own thread (Pilot, Revit) thro
 
 ## 5. Modules
 
-`StandardModules()`, or one by one: `Module(new FilesModule())`, `Module(new WebModule())`, `Module(new McpExtensionsModule())`, `Module(new UserContentModule())`, `Module(new DataSetsModule())`, `Module(new ToolSourcesModule())` and `Module(new ExternalEnginesModule())` (the last one only in a build with `NIC_ENGINES`; the bridge goes to `bridge\nic-bridge.exe` next to the assembly, see the demo project). The settings window shows only the pages of the connected modules.
+`StandardModules()`, or one by one: `Module(new FilesModule())`, `Module(new WebModule())`, `Module(new McpExtensionsModule())`, `Module(new UserContentModule())`, `Module(new DataSetsModule())`, `Module(new ToolSourcesModule())`, `Module(new AccountsModule())` (the sign-in button of the settings, see [Connecting models](connections.md)) and `Module(new ExternalEnginesModule())` (the last one only in a build with `NIC_ENGINES`; the bridge goes to `bridge\nic-bridge.exe` next to the assembly, see the demo project). The settings window shows only the pages of the connected modules.
 
 ### Result sets for the host's tools
 

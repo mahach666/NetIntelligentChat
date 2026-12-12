@@ -48,18 +48,65 @@ namespace NetIntelligentChat.Core.Acp
                 {
                     ["fs"] = new JObject { ["readTextFile"] = false, ["writeTextFile"] = false },
                     ["terminal"] = false,
+                    // The settings window can run a terminal sign-in (a console with the same program and the method's arguments).
+                    ["auth"] = new JObject { ["terminal"] = true },
                 },
                 ["clientInfo"] = new JObject { ["name"] = clientName, ["title"] = clientName, ["version"] = clientVersion },
             }, cancellation).ConfigureAwait(false);
 
+            var methods = ParseAuthMethods(result["authMethods"]);
             return new AcpInitializeResult
             {
                 ProtocolVersion = (int?)result["protocolVersion"] ?? ProtocolVersion,
                 AgentName = (string)result["agentInfo"]?["name"],
                 AgentVersion = (string)result["agentInfo"]?["version"],
-                AuthMethods = (result["authMethods"] as JArray)?.Select(m => (string)m["id"]).Where(id => id != null).ToArray() ?? new string[0],
+                AuthMethods = methods.Select(m => m.Id).ToArray(),
+                AuthMethodDetails = methods,
             };
         }
+
+        internal static AcpAuthMethod[] ParseAuthMethods(JToken token)
+        {
+            var list = new List<AcpAuthMethod>();
+            foreach (var item in (token as JArray) ?? new JArray())
+            {
+                var id = (string)item?["id"];
+                if (string.IsNullOrEmpty(id))
+                    continue;
+                var method = new AcpAuthMethod
+                {
+                    Id = id,
+                    Name = (string)item["name"],
+                    Description = (string)item["description"],
+                    Type = (string)item["type"] ?? AcpAuthMethod.AgentType,
+                    Args = (item["args"] as JArray)?.Select(a => (string)a).Where(a => a != null).ToArray() ?? new string[0],
+                };
+                if (item["env"] is JObject env)
+                {
+                    foreach (var property in env.Properties())
+                        method.Env[property.Name] = (string)property.Value ?? "";
+                }
+                list.Add(method);
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>true when a JSON-RPC error means that the engine wants the user to sign in first (code -32000, ACP "auth_required", or the usual wording).</summary>
+        public static bool IsAuthRequired(JsonRpcException error)
+        {
+            if (error == null)
+                return false;
+            if (error.Code == AuthRequiredCode)
+                return true;
+            var text = error.Message ?? "";
+            return text.IndexOf("auth_required", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("authentication required", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("not authenticated", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("please log in", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("please login", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public const int AuthRequiredCode = -32000;
 
         public Task AuthenticateAsync(string methodId, CancellationToken cancellation) =>
             _peer.SendRequestAsync("authenticate", new JObject { ["methodId"] = methodId }, cancellation);

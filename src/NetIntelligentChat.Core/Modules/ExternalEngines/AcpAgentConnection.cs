@@ -80,6 +80,11 @@ namespace NetIntelligentChat.Core.Chat
                 Stop();
                 throw;
             }
+            catch (AgentException)
+            {
+                Stop();
+                throw;
+            }
             catch (Exception ex) when (ex is PeerClosedException || ex is JsonRpcException || ex is System.ComponentModel.Win32Exception || ex is System.IO.IOException)
             {
                 var detail = Diagnostics();
@@ -200,7 +205,7 @@ namespace NetIntelligentChat.Core.Chat
             }
             peer.Start();
 
-            await acp.InitializeAsync(_options.ClientName, _options.ClientVersion, cancellation).ConfigureAwait(false);
+            var initialized = await acp.InitializeAsync(_options.ClientName, _options.ClientVersion, cancellation).ConfigureAwait(false);
 
             var secret = _options.Secrets.Issue();
             lock (_gate)
@@ -215,7 +220,16 @@ namespace NetIntelligentChat.Core.Chat
                     ["NIC_BRIDGE_SECRET"] = secret,
                 },
             };
-            var info = await acp.NewSessionAsync(_options.WorkingDirectory, new[] { bridge }, cancellation).ConfigureAwait(false);
+            AcpSessionInfo info;
+            try
+            {
+                info = await acp.NewSessionAsync(_options.WorkingDirectory, new[] { bridge }, cancellation).ConfigureAwait(false);
+            }
+            catch (JsonRpcException ex) when (AcpClient.IsAuthRequired(ex))
+            {
+                await SignInAsync(acp, initialized, ex, cancellation).ConfigureAwait(false);
+                info = await acp.NewSessionAsync(_options.WorkingDirectory, new[] { bridge }, cancellation).ConfigureAwait(false);
+            }
             lock (_gate)
                 _sessionId = info.SessionId;
 
@@ -234,6 +248,40 @@ namespace NetIntelligentChat.Core.Chat
                 }
             }
         }
+
+        /// <summary>
+        /// The engine asked for a sign-in: run the engine's own flow (ACP <c>authenticate</c>, usually a login page in the browser) and let the
+        /// caller retry. Methods that need a console are not run from a chat start: the settings window does that (<see cref="EngineSignIn"/>).
+        /// </summary>
+        private async Task SignInAsync(AcpClient acp, AcpInitializeResult initialized, JsonRpcException cause, CancellationToken cancellation)
+        {
+            var name = _launch.DisplayName;
+            var method = initialized.AuthMethodDetails.FirstOrDefault(m => m.IsAgent);
+            if (method == null)
+                throw new AgentException(Loc.F("{0} needs you to sign in first. Open the chat settings, choose this engine and press Sign in.", name), true, cause);
+
+            _log?.Invoke("engine-auth", new { method.Id, method.Name });
+            _sink.Notice(Loc.F("Signing in to {0}: finish the sign-in in the browser tab or window that the engine opened.", name));
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
+            {
+                limit.CancelAfter(SignInTimeout);
+                try
+                {
+                    await acp.AuthenticateAsync(method.Id, limit.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+                {
+                    throw new AgentException(Loc.F("Signing in to {0} was not completed in time. Try again.", name), true);
+                }
+                catch (JsonRpcException ex)
+                {
+                    throw new AgentException(Loc.F("Signing in to {0} failed: {1}", name, ex.Message), true, ex);
+                }
+            }
+        }
+
+        /// <summary>How long a sign-in started by the engine may take (the user has to finish it in the browser).</summary>
+        public static TimeSpan SignInTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
         private static string LastLines(string text, int count)
         {

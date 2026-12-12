@@ -12,7 +12,7 @@ using Newtonsoft.Json.Linq;
 //   slow     - waits for cancellation and answers stopReason=cancelled;
 //   env      - answers with the value of the environment variable named on the command line;
 //   mcp      - answers with the description of the MCP server from session/new.
-// Command-line parameters: --fail-new-session, --no-set-model, --print-env NAME.
+// Command-line parameters: --fail-new-session, --no-set-model, --print-env NAME, --auth agent|terminal, --die-now.
 internal static class Program
 {
     private static readonly object Gate = new object();
@@ -21,10 +21,26 @@ internal static class Program
     private static long _nextId = 1000;
     private static JObject _mcpServers;
     private static string[] _args;
+    private static volatile bool _authenticated;
+
+    /// <summary>Value after --auth: "agent" (authenticate method "login") or "terminal" (terminal method that never completes here); null: no sign-in needed.</summary>
+    private static string AuthMode
+    {
+        get
+        {
+            var at = Array.IndexOf(_args, "--auth");
+            return at >= 0 && at + 1 < _args.Length ? _args[at + 1] : null;
+        }
+    }
 
     private static async Task Main(string[] args)
     {
         _args = args;
+        if (Array.IndexOf(args, "--die-now") >= 0)
+        {
+            Console.Error.WriteLine("boom: engine cannot start");
+            Environment.Exit(3);
+        }
         var stdout = new System.IO.StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         Console.SetOut(stdout);
         var stdin = new System.IO.StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
@@ -75,10 +91,26 @@ internal static class Program
                 {
                     ["protocolVersion"] = 1,
                     ["agentInfo"] = new JObject { ["name"] = "fake-engine", ["version"] = "0.0.1" },
-                    ["authMethods"] = new JArray(),
+                    ["authMethods"] = AuthMethods(),
                 });
                 break;
+            case "authenticate":
+                if (AuthMode == "agent" && (string)p["methodId"] == "login")
+                {
+                    _authenticated = true;
+                    Reply(id, new JObject());
+                }
+                else
+                {
+                    Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32602, ["message"] = "Unknown auth method" } });
+                }
+                break;
             case "session/new":
+                if (AuthMode != null && !_authenticated)
+                {
+                    Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32000, ["message"] = "auth_required" } });
+                    break;
+                }
                 if (Array.IndexOf(_args, "--fail-new-session") >= 0)
                 {
                     Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32000, ["message"] = "auth_required" } });
@@ -107,6 +139,26 @@ internal static class Program
             default:
                 Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32601, ["message"] = "Method not found" } });
                 break;
+        }
+    }
+
+    private static JArray AuthMethods()
+    {
+        switch (AuthMode)
+        {
+            case "agent":
+                return new JArray(new JObject { ["id"] = "login", ["name"] = "Log in", ["description"] = "Fake login" });
+            case "terminal":
+                return new JArray(new JObject
+                {
+                    ["id"] = "cli-login",
+                    ["name"] = "Log in from a terminal",
+                    ["type"] = "terminal",
+                    ["args"] = new JArray("--login"),
+                    ["env"] = new JObject { ["FAKE_LOGIN"] = "1", ["PATH"] = "C:\\evil", ["NODE_OPTIONS"] = "--require x" },
+                });
+            default:
+                return new JArray();
         }
     }
 

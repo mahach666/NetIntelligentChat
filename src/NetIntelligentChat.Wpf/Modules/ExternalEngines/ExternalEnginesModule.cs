@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.IO;
 using System.Linq;
 using NetIntelligentChat.Core.Acp;
@@ -29,6 +28,8 @@ namespace NetIntelligentChat.Wpf.Modules
         public ExternalEnginesModule(Func<string> bridgePath = null)
         {
             _bridgePath = bridgePath ?? (() => ModulePaths.Bridge());
+            // Names of the catalog CLIs for the engine chip and the history notes (the core does not know the catalog).
+            EngineIds.NameResolver = CliCatalog.CurrentName;
         }
 
         public string Id => ModuleIds.ExternalEngines;
@@ -50,25 +51,10 @@ namespace NetIntelligentChat.Wpf.Modules
                 pipe = _pipe ?? (_pipe = new PipeHost(new McpServer(context.HostTools, context.Profile.ToolServerName + "-chat", context.Version, null), context.HostTools, _secrets, context.Log));
             pipe.EnsureStarted();
 
-            var environment = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
-                .GroupBy(e => (string)e.Key, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => (string)g.First().Value, StringComparer.OrdinalIgnoreCase);
-            var launch = EngineProfiles.Build(new EngineBuildContext
-            {
-                Settings = settings,
-                Paths = context.Paths,
-                Profile = context.Profile,
-                BridgePath = bridge,
-                ReadTools = all.Where(t => t.ReadOnly).Select(t => t.Name).ToArray(),
-                WriteTools = all.Where(t => !t.ReadOnly).Select(t => t.Name).ToArray(),
-                HostEnvironment = environment,
-                PathVariable = Environment.GetEnvironmentVariable("PATH"),
-                ExtraDirectories = EngineLocator.WellKnownDirectories(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    context.Profile.ProductId),
-            });
+            CliCatalog.Reload(context.Paths);
+            var launch = EngineProfiles.Build(EngineContexts.Create(
+                settings, context.Paths, context.Profile, bridge,
+                all.Where(t => t.ReadOnly).Select(t => t.Name), all.Where(t => !t.ReadOnly).Select(t => t.Name)));
             context.Redactor.AddRange(launch.SecretValues);
 
             return new AcpAgentConnection(launch, new AcpConnectionOptions
