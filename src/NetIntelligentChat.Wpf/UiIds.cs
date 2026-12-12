@@ -34,12 +34,17 @@ namespace NetIntelligentChat.Wpf
         public static string RefreshModels => Prefix + "RefreshModels";
         public static string ModeRead => Prefix + "ModeRead";
         public static string ModeWrite => Prefix + "ModeWrite";
+        public static string ModeAuto => Prefix + "ModeAuto";
+        public static string Effort => Prefix + "Effort";
         public static string Access => Prefix + "Access";
         public static string ThemeToggle => Prefix + "Theme";
         public static string ChatSearch => Prefix + "Search";
         public static string ChatTitle => Prefix + "Title";
         public static string Suggestion => Prefix + "Suggestion";
         public static string SettingsTheme => Prefix + "SettingsTheme";
+        public static string SettingsLanguage => Prefix + "SettingsLanguage";
+        public static string SettingsAllowUnattended => Prefix + "SettingsAllowUnattended";
+        public static string SettingsAlwaysEffort => Prefix + "SettingsAlwaysEffort";
         public static string CopyAnswer => Prefix + "Copy";
         public static string SettingsTabs => Prefix + "SettingsTabs";
         public static string SettingsProvider => Prefix + "SettingsProvider";

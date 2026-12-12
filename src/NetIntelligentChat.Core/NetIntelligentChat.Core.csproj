@@ -12,4 +12,9 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
+  <!-- Таблицу английских текстов проверяет тест: ей нужен доступ к внутренней English. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetIntelligentChat.Core.Tests" />
+  </ItemGroup>
+
 </Project>

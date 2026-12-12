@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -12,8 +13,11 @@ namespace NetIntelligentChat.Core.Chat
         Bullet,
         Numbered,
 
-        /// <summary>Код и таблицы: моноширинный текст без разбора внутри.</summary>
+        /// <summary>Код и таблицы без строки-разделителя заголовка: моноширинный текст без разбора внутри.</summary>
         Preformatted,
+
+        /// <summary>Таблица разметки со строкой-разделителем: строки в <see cref="MdBlock.Rows"/>, выравнивание в <see cref="MdBlock.Alignments"/>.</summary>
+        Table,
     }
 
     public enum MdInlineKind
@@ -41,6 +45,17 @@ namespace NetIntelligentChat.Core.Chat
 
         /// <summary>Текст блока Preformatted.</summary>
         public string Text { get; set; }
+
+        /// <summary>Язык, указанный после открывающих ``` (например, json), или null. Только у блоков кода.</summary>
+        public string Language { get; set; }
+
+        /// <summary>Строки таблицы (первая строка заголовок, если <see cref="HasHeader"/>); все строки одной длины. Исходный текст лежит в <see cref="Text"/>.</summary>
+        public List<string[]> Rows { get; } = new List<string[]>();
+
+        public bool HasHeader { get; set; }
+
+        /// <summary>Выравнивание столбцов таблицы: «left», «right» или «center».</summary>
+        public string[] Alignments { get; set; } = new string[0];
     }
 
     /// <summary>
@@ -71,10 +86,12 @@ namespace NetIntelligentChat.Core.Chat
                 {
                     FlushParagraph(blocks, paragraph);
                     FlushTable(blocks, table);
+                    var info = line.TrimStart().Substring(3).Trim();
+                    var language = info.Length == 0 ? null : info.Split(' ', '\t')[0];
                     var code = new List<string>();
                     for (i++; i < lines.Length && !lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal); i++)
                         code.Add(lines[i]);
-                    blocks.Add(new MdBlock { Kind = MdBlockKind.Preformatted, Text = string.Join("\n", code) });
+                    blocks.Add(new MdBlock { Kind = MdBlockKind.Preformatted, Text = string.Join("\n", code), Language = language });
                     continue;
                 }
 
@@ -144,12 +161,74 @@ namespace NetIntelligentChat.Core.Chat
             paragraph.Clear();
         }
 
+        private static readonly Regex SeparatorCell = new Regex(@"^:?-+:?$", RegexOptions.Compiled);
+
+        /// <summary>
+        /// Строки с «|» становятся таблицей, если вторая из них разделитель заголовка (|---|---|). Без разделителя это не таблица разметки,
+        /// и строки остаются моноширинным текстом, как раньше. Ответ идёт потоком: недописанная последняя строка добивается пустыми ячейками.
+        /// </summary>
         private static void FlushTable(List<MdBlock> blocks, List<string> table)
         {
             if (table.Count == 0)
                 return;
-            blocks.Add(new MdBlock { Kind = MdBlockKind.Preformatted, Text = string.Join("\n", table) });
+            var rows = table.Select(SplitRow).ToList();
+            var text = string.Join("\n", table);
             table.Clear();
+            if (rows.Count < 2 || rows[1].Length == 0 || !rows[1].All(c => SeparatorCell.IsMatch(c)))
+            {
+                blocks.Add(new MdBlock { Kind = MdBlockKind.Preformatted, Text = text });
+                return;
+            }
+
+            var columns = rows[0].Length;
+            var block = new MdBlock { Kind = MdBlockKind.Table, Text = text, HasHeader = true };
+            block.Alignments = Enumerable.Range(0, columns).Select(i =>
+            {
+                var cell = i < rows[1].Length ? rows[1][i] : "";
+                return cell.StartsWith(":", StringComparison.Ordinal) && cell.EndsWith(":", StringComparison.Ordinal) ? "center"
+                    : cell.EndsWith(":", StringComparison.Ordinal) ? "right" : "left";
+            }).ToArray();
+            for (var r = 0; r < rows.Count; r++)
+            {
+                if (r == 1)
+                    continue;
+                var cells = new string[columns];
+                for (var c = 0; c < columns; c++)
+                    cells[c] = c < rows[r].Length ? rows[r][c] : "";
+                block.Rows.Add(cells);
+            }
+            blocks.Add(block);
+        }
+
+        /// <summary>Ячейки строки таблицы: без крайних «|», разделитель «|» экранируется как «\|».</summary>
+        private static string[] SplitRow(string line)
+        {
+            var text = line.Trim();
+            if (text.StartsWith("|", StringComparison.Ordinal))
+                text = text.Substring(1);
+            if (text.EndsWith("|", StringComparison.Ordinal) && !text.EndsWith("\\|", StringComparison.Ordinal))
+                text = text.Substring(0, text.Length - 1);
+            var cells = new List<string>();
+            var cell = new StringBuilder();
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '\\' && i + 1 < text.Length && text[i + 1] == '|')
+                {
+                    cell.Append('|');
+                    i++;
+                }
+                else if (text[i] == '|')
+                {
+                    cells.Add(cell.ToString().Trim());
+                    cell.Clear();
+                }
+                else
+                {
+                    cell.Append(text[i]);
+                }
+            }
+            cells.Add(cell.ToString().Trim());
+            return cells.ToArray();
         }
 
         /// <summary>**жирный** и `код`. Незакрытая пара остаётся обычным текстом.</summary>

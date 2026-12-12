@@ -12,6 +12,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Agent
 {
@@ -60,11 +61,11 @@ namespace NetIntelligentChat.Core.Agent
         {
             var trimmed = (baseUrl ?? "").Trim().TrimEnd('/');
             if (trimmed.Length == 0)
-                throw new AgentException("Не задан адрес API модели. Откройте настройки чата и укажите адрес, например https://api.openai.com/v1.");
+                throw new AgentException(Loc.T("Не задан адрес API модели. Откройте настройки чата и укажите адрес, например https://api.openai.com/v1."));
             if (!trimmed.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
                 trimmed += "/chat/completions";
             if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
-                throw new AgentException("Адрес API модели некорректен: " + baseUrl);
+                throw new AgentException(Loc.F("Адрес API модели некорректен: {0}", baseUrl));
             return uri;
         }
 
@@ -112,11 +113,11 @@ namespace NetIntelligentChat.Core.Agent
                 }
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
                 {
-                    throw new AgentException("Провайдер не ответил за " + (int)timeout.TotalSeconds + " с. Проверьте адрес, сеть и прокси.");
+                    throw new AgentException(Loc.F("Провайдер не ответил за {0} с. Проверьте адрес, сеть и прокси.", (int)timeout.TotalSeconds));
                 }
                 catch (HttpRequestException ex)
                 {
-                    throw new AgentException("Не удалось подключиться к API модели: " + Describe(ex) + " Проверьте адрес, сеть и прокси.", false, ex);
+                    throw new AgentException(Loc.F("Не удалось подключиться к API модели: {0} Проверьте адрес, сеть и прокси.", Describe(ex)), false, ex);
                 }
 
                 using (response)
@@ -124,7 +125,7 @@ namespace NetIntelligentChat.Core.Agent
                     if (!response.IsSuccessStatusCode)
                     {
                         var error = await ErrorOfAsync(response).ConfigureAwait(false);
-                        throw new AgentException("Список моделей получить не удалось. " + error.Message);
+                        throw new AgentException(Loc.F("Список моделей получить не удалось. {0}", error.Message));
                     }
                     var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                     try
@@ -133,7 +134,7 @@ namespace NetIntelligentChat.Core.Agent
                     }
                     catch (JsonException)
                     {
-                        throw new AgentException("Провайдер вернул список моделей в неизвестном формате. Введите имя модели вручную.");
+                        throw new AgentException(Loc.T("Провайдер вернул список моделей в неизвестном формате. Введите имя модели вручную."));
                     }
                 }
             }
@@ -153,8 +154,9 @@ namespace NetIntelligentChat.Core.Agent
                 .ToList();
         }
 
+        /// <param name="effort">Усилие рассуждения (поле запроса по провайдеру); null: не отправлять.</param>
         public async Task<ModelResponse> CompleteAsync(string model, IReadOnlyList<JObject> messages, IReadOnlyList<JObject> tools,
-            Action<string> onText, Action<string> onReasoning, CancellationToken cancellation)
+            Action<string> onText, Action<string> onReasoning, CancellationToken cancellation, EffortRequest effort = null)
         {
             var body = new JObject
             {
@@ -166,6 +168,7 @@ namespace NetIntelligentChat.Core.Agent
                 body["tools"] = new JArray(tools);
             if (_settings.Temperature.HasValue)
                 body["temperature"] = _settings.Temperature.Value;
+            effort?.ApplyTo(body);
 
             var request = new HttpRequestMessage(HttpMethod.Post, EndpointOf(_settings.BaseUrl))
             {
@@ -187,11 +190,11 @@ namespace NetIntelligentChat.Core.Agent
                 }
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
                 {
-                    throw new AgentException("Модель не ответила за " + (int)timeout.TotalSeconds + " с. Проверьте адрес API, сеть и прокси.");
+                    throw new AgentException(Loc.F("Модель не ответила за {0} с. Проверьте адрес API, сеть и прокси.", (int)timeout.TotalSeconds));
                 }
                 catch (HttpRequestException ex)
                 {
-                    throw new AgentException("Не удалось подключиться к API модели: " + Describe(ex) + " Проверьте адрес, сеть и прокси.", false, ex);
+                    throw new AgentException(Loc.F("Не удалось подключиться к API модели: {0} Проверьте адрес, сеть и прокси.", Describe(ex)), false, ex);
                 }
 
                 using (response)
@@ -213,7 +216,7 @@ namespace NetIntelligentChat.Core.Agent
                         {
                             if (cancellation.IsCancellationRequested)
                                 throw new OperationCanceledException(cancellation);
-                            throw new AgentException("Модель перестала отвечать: нет данных " + (int)timeout.TotalSeconds + " с.");
+                            throw new AgentException(Loc.F("Модель перестала отвечать: нет данных {0} с.", (int)timeout.TotalSeconds));
                         }
                     }
                 }
@@ -253,7 +256,7 @@ namespace NetIntelligentChat.Core.Agent
 
                     var error = chunk["error"];
                     if (error != null && error.Type != JTokenType.Null)
-                        throw new AgentException("Модель вернула ошибку: " + ((string)error["message"] ?? error.ToString(Formatting.None)));
+                        throw new AgentException(Loc.F("Модель вернула ошибку: {0}", (string)error["message"] ?? error.ToString(Formatting.None)));
 
                     ReadUsage(chunk, result);
                     var choice = chunk["choices"]?.FirstOrDefault();
@@ -336,19 +339,19 @@ namespace NetIntelligentChat.Core.Agent
             }
             catch (JsonException)
             {
-                throw new AgentException("Модель вернула не JSON: " + Truncate(text, ErrorBodyLimit));
+                throw new AgentException(Loc.F("Модель вернула не JSON: {0}", Truncate(text, ErrorBodyLimit)));
             }
 
             var error = json["error"];
             if (error != null && error.Type != JTokenType.Null)
-                throw new AgentException("Модель вернула ошибку: " + ((string)error["message"] ?? error.ToString(Formatting.None)));
+                throw new AgentException(Loc.F("Модель вернула ошибку: {0}", (string)error["message"] ?? error.ToString(Formatting.None)));
 
             var choice = json["choices"]?.FirstOrDefault();
             var message = choice?["message"];
             var result = new ModelResponse { FinishReason = (string)choice?["finish_reason"] };
             ReadUsage(json, result);
             if (message == null)
-                throw new AgentException("В ответе модели нет сообщения: " + Truncate(text, ErrorBodyLimit));
+                throw new AgentException(Loc.F("В ответе модели нет сообщения: {0}", Truncate(text, ErrorBodyLimit)));
 
             result.Content = (string)message["content"] ?? "";
             result.Reasoning = (string)(message["reasoning_content"] ?? message["reasoning"]) ?? "";
@@ -401,25 +404,25 @@ namespace NetIntelligentChat.Core.Agent
             {
                 case 401:
                 case 403:
-                    hint = "Проверьте ключ API и права доступа.";
+                    hint = Loc.T("Проверьте ключ API и права доступа.");
                     break;
                 case 404:
-                    hint = "Проверьте адрес API и имя модели.";
+                    hint = Loc.T("Проверьте адрес API и имя модели.");
                     break;
                 case 429:
                     hint = detail != null && detail.IndexOf("opencode.ai/go", StringComparison.OrdinalIgnoreCase) >= 0
-                        ? "Бесплатный лимит OpenCode Zen исчерпан. Для подписки OpenCode Go выберите в настройках шаблон «OpenCode Go»."
-                        : "Превышен лимит запросов или закончился баланс.";
+                        ? Loc.T("Бесплатный лимит OpenCode Zen исчерпан. Для подписки OpenCode Go выберите в настройках шаблон «OpenCode Go».")
+                        : Loc.T("Превышен лимит запросов или закончился баланс.");
                     break;
                 case 400:
                 case 422:
-                    hint = "Провайдер отклонил запрос; возможно, модель не поддерживает вызов инструментов.";
+                    hint = Loc.T("Провайдер отклонил запрос; возможно, модель не поддерживает вызов инструментов.");
                     break;
                 default:
-                    hint = (int)response.StatusCode >= 500 ? "Ошибка на стороне провайдера, повторите позже." : "";
+                    hint = (int)response.StatusCode >= 500 ? Loc.T("Ошибка на стороне провайдера, повторите позже.") : "";
                     break;
             }
-            return new AgentException(("API модели ответил " + (int)response.StatusCode + " " + response.ReasonPhrase + ". " + hint + (detail == null ? "" : "\n" + detail)).Trim(), false, null, (int)response.StatusCode);
+            return new AgentException((Loc.F("API модели ответил {0} {1}. {2}", (int)response.StatusCode, response.ReasonPhrase, hint) + (detail == null ? "" : "\n" + detail)).Trim(), false, null, (int)response.StatusCode);
         }
 
         /// <summary>Текст ошибки из тела ответа: {"error":{"message":..}}, {"error":".."} или {"message":..}.</summary>

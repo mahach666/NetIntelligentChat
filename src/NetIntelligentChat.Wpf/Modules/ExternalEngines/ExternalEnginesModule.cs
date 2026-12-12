@@ -8,6 +8,7 @@ using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Mcp;
 using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Wpf.Hosting;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf.Modules
 {
@@ -39,7 +40,7 @@ namespace NetIntelligentChat.Wpf.Modules
             var settings = context.Settings;
             var bridge = _bridgePath();
             if (!File.Exists(bridge))
-                throw new EngineConfigurationException("Не найден мост nic-bridge.exe для внешних движков: " + bridge + ". Переустановите модуль.");
+                throw new EngineConfigurationException(Loc.F("Не найден мост nic-bridge.exe для внешних движков: {0}. Переустановите модуль.", bridge));
 
             var catalog = context.HostTools as IToolCatalog;
             var all = catalog != null ? catalog.AllTools : context.HostTools.ListTools();

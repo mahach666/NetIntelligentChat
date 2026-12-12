@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
@@ -29,8 +30,9 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBlock _placeholder;
         private readonly StackPanel _list = new StackPanel();
         private readonly Button _refreshButton;
-        private readonly TextBlock _chipModel = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 230, VerticalAlignment = VerticalAlignment.Center };
-        private readonly TextBlock _chipProvider = new TextBlock { FontSize = 12, Margin = new Thickness(6, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 120, VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock _chipModel = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = Ui.Small, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 230, VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock _chipProvider = new TextBlock { FontSize = Ui.Small, Margin = new Thickness(6, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 120, VerticalAlignment = VerticalAlignment.Center };
+        private bool _compact;
 
         public ModelPicker(Func<ChatSettings> settings, Action<string, string> pick, Action refresh, Action openSettings)
         {
@@ -40,17 +42,14 @@ namespace NetIntelligentChat.Wpf
             _openSettings = openSettings;
 
             // ---- кнопка под полем ввода ----
+            // Перед названием модели значка нет: блестящая «звёздочка ИИ» ничего не говорит, а название и провайдер говорят всё.
             Chip = new Button { Padding = new Thickness(9, 5, 8, 5), Margin = new Thickness(0, 0, 4, 0) }.Styled("ChipButton");
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            var spark = Icons.Create("spark", 12, "Accent");
-            spark.VerticalAlignment = VerticalAlignment.Center;
-            spark.Margin = new Thickness(0, 0, 7, 0);
             _chipModel.SetResourceReference(TextBlock.ForegroundProperty, "Text");
             _chipProvider.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
             var chevron = Icons.Create("chevronDown", 12, "Faint");
             chevron.VerticalAlignment = VerticalAlignment.Center;
             chevron.Margin = new Thickness(7, 1, 0, 0);
-            row.Children.Add(spark);
             row.Children.Add(_chipModel);
             row.Children.Add(_chipProvider);
             row.Children.Add(chevron);
@@ -59,10 +58,10 @@ namespace NetIntelligentChat.Wpf
             Chip.Click += (s, e) => Toggle();
 
             // ---- окно выбора ----
-            _search = new TextBox { FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center }.Styled("BareTextBox");
+            _search = new TextBox { FontSize = Ui.Body, VerticalAlignment = VerticalAlignment.Center }.Styled("BareTextBox");
             AutomationProperties.SetAutomationId(_search, UiIds.ModelSearch);
-            AutomationProperties.SetName(_search, "Поиск модели");
-            _placeholder = new TextBlock { Text = "Найти модель или ввести имя своей", FontSize = 13.5, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center }
+            AutomationProperties.SetName(_search, Loc.T("Поиск модели"));
+            _placeholder = new TextBlock { Text = Loc.T("Найти модель или ввести имя своей"), FontSize = Ui.Body, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center }
                 .Themed(TextBlock.ForegroundProperty, "Faint");
             var searchIcon = Icons.Create("search", 15, "Faint");
             searchIcon.Margin = new Thickness(0, 0, 9, 0);
@@ -85,9 +84,9 @@ namespace NetIntelligentChat.Wpf
             var divider1 = new Border { Height = 1 }.Themed(Border.BackgroundProperty, "Border");
             var divider2 = new Border { Height = 1, Margin = new Thickness(0, 2, 0, 2) }.Themed(Border.BackgroundProperty, "Border");
 
-            _refreshButton = FooterButton("refresh", "Обновить список моделей у провайдера", () => { Close(); _refresh(); });
+            _refreshButton = FooterButton("refresh", Loc.T("Обновить список моделей у провайдера"), () => { Close(); _refresh(); });
             AutomationProperties.SetAutomationId(_refreshButton, UiIds.RefreshModels);
-            var settingsButton = FooterButton("sliders", "Провайдеры, адреса и ключи…", () => { Close(); _openSettings(); });
+            var settingsButton = FooterButton("sliders", Loc.T("Провайдеры, адреса и ключи…"), () => { Close(); _openSettings(); });
 
             var stack = new StackPanel();
             stack.Children.Add(searchRow);
@@ -102,7 +101,7 @@ namespace NetIntelligentChat.Wpf
             _panel = new Border
             {
                 Width = 400,
-                CornerRadius = new CornerRadius(14),
+                CornerRadius = new CornerRadius(Ui.RadiusComposer),
                 BorderThickness = new Thickness(1),
                 Margin = new Thickness(14, 14, 14, 10), // поля нужны для тени: окно списка прозрачное и без полей её обрежет
                 Child = stack,
@@ -148,7 +147,7 @@ namespace NetIntelligentChat.Wpf
             var provider = settings.BuiltIn.Name;
             if (model.Length == 0)
             {
-                _chipModel.Text = "Выбрать модель";
+                _chipModel.Text = Loc.T("Выбрать модель");
                 _chipModel.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
                 _chipProvider.Text = "";
             }
@@ -158,10 +157,11 @@ namespace NetIntelligentChat.Wpf
                 _chipModel.SetResourceReference(TextBlock.ForegroundProperty, "Text");
                 _chipProvider.Text = settings.Providers.Count > 1 ? provider : "";
             }
-            AutomationProperties.SetName(Chip, "Модель: " + (model.Length == 0 ? "не выбрана" : model) + (settings.Providers.Count > 1 ? " (" + provider + ")" : ""));
+            _chipProvider.Visibility = _compact || _chipProvider.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            AutomationProperties.SetName(Chip, Loc.F("Модель: {0}", (model.Length == 0 ? Loc.T("не выбрана") : model) + (settings.Providers.Count > 1 ? " (" + provider + ")" : "")));
             Chip.ToolTip = UiKit.Tip(model.Length == 0
-                ? "Модель не выбрана. Откройте список и выберите модель или введите её имя."
-                : "Модель «" + model + "», провайдер «" + provider + "». Нажмите, чтобы выбрать другую.");
+                ? Loc.T("Модель не выбрана. Откройте список и выберите модель или введите её имя.")
+                : Loc.F("Модель «{0}», провайдер «{1}». Нажмите, чтобы выбрать другую.", model, provider));
         }
 
         /// <summary>Содержимое окна выбора для снимков интерфейса: окно списка без вложенного дерева не рисуется.</summary>
@@ -170,6 +170,13 @@ namespace NetIntelligentChat.Wpf
             _popup.Child = null;
             Rebuild();
             return _panel;
+        }
+
+        /// <summary>Узкое окно: название провайдера на кнопке прячется, остаётся модель.</summary>
+        public void Compact(bool compact)
+        {
+            _compact = compact;
+            Refresh();
         }
 
         public void Toggle()
@@ -181,7 +188,7 @@ namespace NetIntelligentChat.Wpf
 
         private Button FooterButton(string icon, string text, Action action)
         {
-            var button = new Button { Content = UiKit.IconWithText(icon, text, 14, 12.5), Padding = new Thickness(10, 8, 10, 8), HorizontalContentAlignment = HorizontalAlignment.Left }
+            var button = new Button { Content = UiKit.IconWithText(icon, text, 14, Ui.Body), Padding = new Thickness(10, 8, 10, 8), HorizontalContentAlignment = HorizontalAlignment.Left }
                 .Styled("RowButton");
             button.Click += (s, e) => action();
             return button;
@@ -192,6 +199,7 @@ namespace NetIntelligentChat.Wpf
             if (e.Key == Key.Escape)
             {
                 Close();
+                Chip.Focus();
                 e.Handled = true;
             }
             else if (e.Key == Key.Enter)
@@ -213,6 +221,7 @@ namespace NetIntelligentChat.Wpf
         private void Pick(string providerId, string model)
         {
             Close();
+            Chip.Focus(); // фокус был в закрывшемся окне: возвращаем на кнопку, иначе Tab продолжится «в никуда»
             _pick(providerId, model);
         }
 
@@ -225,8 +234,8 @@ namespace NetIntelligentChat.Wpf
 
             if (typed.Length > 0 && ModelCatalog.IsCustomModel(catalog, typed))
             {
-                var custom = new Button { Content = UiKit.IconWithText("plus", "Использовать «" + typed + "»", 14, 13, "Accent"), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(4, 4, 4, 0) }.Styled("RowButton");
-                AutomationProperties.SetName(custom, "Использовать «" + typed + "»");
+                var custom = new Button { Content = UiKit.IconWithText("plus", Loc.F("Использовать «{0}»", typed), 14, Ui.Body, "Accent"), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(4, 4, 4, 0) }.Styled("RowButton");
+                AutomationProperties.SetName(custom, Loc.F("Использовать «{0}»", typed));
                 custom.Click += (s, e) => Pick(settings.BuiltIn.Id, typed);
                 _list.Children.Add(custom);
             }
@@ -234,11 +243,11 @@ namespace NetIntelligentChat.Wpf
             foreach (var provider in catalog)
             {
                 var header = new DockPanel { Margin = new Thickness(14, 12, 14, 4) };
-                var name = new TextBlock { Text = provider.ProviderName, FontSize = 11.5, FontWeight = FontWeights.SemiBold }.Themed(TextBlock.ForegroundProperty, "Muted");
+                var name = new TextBlock { Text = provider.ProviderName, FontSize = Ui.Caption, FontWeight = FontWeights.SemiBold }.Themed(TextBlock.ForegroundProperty, "Muted");
                 header.Children.Add(name);
                 if (provider.ActiveProvider && catalog.Count > 1)
                 {
-                    var tag = new TextBlock { Text = "текущий", FontSize = 11, Margin = new Thickness(8, 0, 0, 0) }.Themed(TextBlock.ForegroundProperty, "Faint");
+                    var tag = new TextBlock { Text = Loc.T("текущий"), FontSize = Ui.Caption, Margin = new Thickness(8, 0, 0, 0) }.Themed(TextBlock.ForegroundProperty, "Faint");
                     header.Children.Add(tag);
                 }
                 _list.Children.Add(header);
@@ -247,8 +256,8 @@ namespace NetIntelligentChat.Wpf
                 {
                     _list.Children.Add(new TextBlock
                     {
-                        Text = "Список моделей не загружен. Нажмите «Обновить список» ниже или введите имя модели в поиске.",
-                        FontSize = 12,
+                        Text = Loc.T("Список моделей не загружен. Нажмите «Обновить список» ниже или введите имя модели в поиске."),
+                        FontSize = Ui.Small,
                         TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(14, 2, 14, 8),
                     }.Themed(TextBlock.ForegroundProperty, "Faint"));
@@ -260,9 +269,9 @@ namespace NetIntelligentChat.Wpf
             }
 
             if (catalog.Count == 0 && typed.Length > 0 && !ModelCatalog.IsCustomModel(catalog, typed))
-                _list.Children.Add(new TextBlock { Text = "Ничего не найдено.", FontSize = 12.5, Margin = new Thickness(14, 12, 14, 12) }.Themed(TextBlock.ForegroundProperty, "Faint"));
+                _list.Children.Add(new TextBlock { Text = Loc.T("Ничего не найдено."), FontSize = Ui.Small, Margin = new Thickness(14, 12, 14, 12) }.Themed(TextBlock.ForegroundProperty, "Faint"));
             else if (catalog.Count == 0 && typed.Length == 0)
-                _list.Children.Add(new TextBlock { Text = "Провайдеров пока нет. Добавьте их в настройках.", FontSize = 12.5, Margin = new Thickness(14, 12, 14, 12) }.Themed(TextBlock.ForegroundProperty, "Faint"));
+                _list.Children.Add(new TextBlock { Text = Loc.T("Провайдеров пока нет. Добавьте их в настройках."), FontSize = Ui.Small, Margin = new Thickness(14, 12, 14, 12) }.Themed(TextBlock.ForegroundProperty, "Faint"));
         }
 
         private UIElement ModelRow(ModelChoice model, bool showProvider)
@@ -276,7 +285,7 @@ namespace NetIntelligentChat.Wpf
                 check.HorizontalAlignment = HorizontalAlignment.Left;
                 grid.Children.Add(check);
             }
-            var text = new TextBlock { Text = model.Model, FontSize = 13.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }
+            var text = new TextBlock { Text = model.Model, FontSize = Ui.Body, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }
                 .Themed(TextBlock.ForegroundProperty, model.Active ? "Accent" : "Text");
             if (model.Active)
                 text.FontWeight = FontWeights.SemiBold;

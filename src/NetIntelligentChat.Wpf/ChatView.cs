@@ -10,6 +10,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Newtonsoft.Json.Linq;
@@ -18,6 +19,7 @@ using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.Extensions;
 using NetIntelligentChat.Core.History;
 using NetIntelligentChat.Core.Host;
+using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Wpf.Hosting;
 
@@ -31,33 +33,44 @@ namespace NetIntelligentChat.Wpf
     /// </summary>
     internal sealed class ChatView : Grid, IDisposable
     {
-        private const double SidebarWidth = 268;
-        private const double ColumnWidth = 820;
+        private const double SidebarWidth = 260;
+        // Колонка беседы: при 14 px это около 90 знаков в строке, дальше глаз теряет начало следующей. Шире её не растягиваем.
+        private const double ColumnWidth = 760;
+
+        /// <summary>Подсказка под полем ввода, пока чат ничем не занят: полезнее, чем «Готов к работе».</summary>
+        private static string IdleHint => Loc.T("Enter — отправить, Shift+Enter — новая строка");
 
         private readonly ChatHost _host;
         private readonly Dispatcher _ui;
         private readonly ColumnDefinition _sidebarColumn = new ColumnDefinition { Width = new GridLength(SidebarWidth) };
-        private readonly UIElement _sidebar;
-        private readonly ListBox _chatList = new ListBox();
-        private readonly TextBox _chatSearch = new TextBox { Padding = new Thickness(32, 7, 10, 7), FontSize = 13 };
-        private readonly StackPanel _transcript = new StackPanel { Margin = new Thickness(24, 8, 24, 16), MaxWidth = ColumnWidth };
-        private readonly ScrollViewer _scroll;
-        private readonly TextBox _input;
-        private readonly TextBlock _inputHint;
-        private readonly Button _send;
-        private readonly Button _stop;
-        private readonly ToggleButton _modeRead;
-        private readonly ToggleButton _modeWrite;
-        private readonly Border _modeBox;
-        private readonly ModelPicker _picker;
-        private readonly Button _engineChip;
-        private readonly TextBlock _engineText;
-        private readonly Button _accessChip;
-        private readonly TextBlock _accessText;
-        private readonly TextBlock _title;
-        private readonly TextBlock _dbText;
-        private readonly Button _themeToggle;
-        private readonly TextBlock _status;
+        private FrameworkElement _sidebar;
+        // Корень оболочки внутри AdornerDecorator: слой украшений (кольцо фокуса) нужен и тогда, когда хозяин показывает вкладку без своего.
+        private Grid _shell;
+        /// <summary>Ниже этой ширины окна список чатов не занимает место, а открывается поверх беседы.</summary>
+        private const double SidebarOverlayBelow = 720;
+        private bool _sidebarWanted = true;
+        private bool _sidebarUserSet;
+        private bool _sidebarOverlay;
+        private ListBox _chatList;
+        private TextBox _chatSearch;
+        private readonly StackPanel _transcript = new StackPanel { Margin = new Thickness(28, 8, 28, 20), MaxWidth = ColumnWidth };
+        private ScrollViewer _scroll;
+        private TextBox _input;
+        private TextBlock _inputHint;
+        private Button _send;
+        private Button _stop;
+        private ChoiceMenu _modeMenu;
+        private ChoiceMenu _effortMenu;
+        private ModelPicker _picker;
+        private Button _engineChip;
+        private TextBlock _engineText;
+        private Button _accessChip;
+        private TextBlock _accessText;
+        private TextBlock _title;
+        private TextBlock _dbText;
+        private Ellipse _dbDot;
+        private Button _themeToggle;
+        private TextBlock _status;
         private readonly List<DecisionCard> _openCards = new List<DecisionCard>();
         private readonly Dictionary<string, ToolRow> _toolLines = new Dictionary<string, ToolRow>();
 
@@ -71,10 +84,12 @@ namespace NetIntelligentChat.Wpf
         private FrameworkElement _welcome;
         private ThinkingDots _thinking;
         private bool _busy;
-        private bool _updatingMode;
         private bool _updatingList;
+        private bool _restoring;
         private int _generation;
         private int _disposed;
+        private string _builtLanguage;
+        private bool _statusIdle;
 
         public ChatView(ChatHost host)
         {
@@ -87,174 +102,12 @@ namespace NetIntelligentChat.Wpf
             this.Themed(BackgroundProperty, "Bg");
             SetResourceReference(TextElement.ForegroundProperty, "Text");
             AutomationProperties.SetName(this, host.Title);
-            ColumnDefinitions.Add(_sidebarColumn);
-            ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            _sidebar = BuildSidebar();
-            SetColumn(_sidebar, 0);
-            Children.Add(_sidebar);
-
-            var main = new Grid();
-            main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            SetColumn(main, 1);
-            Children.Add(main);
-
-            // ---- верхняя строка: список чатов, название беседы, база и тема ----
-            var top = new Grid { Height = 52, Margin = new Thickness(10, 0, 14, 0) };
-            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var toggle = new Button { Content = Icons.Create("sidebar", 17, "Muted"), ToolTip = UiKit.Tip("Показать или скрыть список чатов") }.Styled("IconButton");
-            AutomationProperties.SetAutomationId(toggle, UiIds.Sidebar);
-            AutomationProperties.SetName(toggle, "Список чатов");
-            toggle.Click += (s, e) => ToggleSidebar();
-
-            _title = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 12, 0) }
-                .Themed(TextBlock.ForegroundProperty, "Text");
-            AutomationProperties.SetAutomationId(_title, UiIds.ChatTitle);
-            SetColumn(_title, 1);
-
-            var topRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var dbChip = BuildDatabaseChip(out _dbText);
-            _themeToggle = new Button { Content = Icons.Create("theme", 16, "Muted"), Margin = new Thickness(6, 0, 0, 0) }.Styled("IconButton");
-            AutomationProperties.SetAutomationId(_themeToggle, UiIds.ThemeToggle);
-            AutomationProperties.SetName(_themeToggle, "Тема оформления");
-            _themeToggle.Click += (s, e) => RunGuarded(() => _host.SetTheme(ChatTheme.NextMode()));
-            _themeToggle.Visibility = host.Profile.ShowThemeToggle ? Visibility.Visible : Visibility.Collapsed;
-            topRight.Children.Add(dbChip);
-            topRight.Children.Add(_themeToggle);
-            SetColumn(topRight, 2);
-            top.Children.Add(toggle);
-            top.Children.Add(_title);
-            top.Children.Add(topRight);
-            SetRow(top, 0);
-            main.Children.Add(top);
-
-            // ---- беседа ----
-            _transcript.HorizontalAlignment = HorizontalAlignment.Stretch;
-            _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _transcript };
-            AutomationProperties.SetAutomationId(_transcript, UiIds.Transcript);
-            SetRow(_scroll, 1);
-            main.Children.Add(_scroll);
-
-            // ---- поле ввода одной карточкой: текст сверху, ниже модель, режим, доступ и кнопка отправки ----
-            _input = new TextBox
-            {
-                AcceptsReturn = true,
-                TextWrapping = TextWrapping.Wrap,
-                MinHeight = 46,
-                MaxHeight = 200,
-                FontSize = 14,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Margin = new Thickness(2, 2, 2, 4),
-            }.Styled("BareTextBox");
-            AutomationProperties.SetAutomationId(_input, UiIds.Input);
-            AutomationProperties.SetName(_input, "Сообщение агенту");
-            _input.PreviewKeyDown += OnInputKeyDown;
-            _input.TextChanged += (s, e) =>
-            {
-                _inputHint.Visibility = _input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                UpdateSendEnabled();
-            };
-            _inputHint = new TextBlock { Text = host.Profile.Branding.InputPlaceholder, FontSize = 14, IsHitTestVisible = false, Margin = new Thickness(5, 2, 0, 0), VerticalAlignment = VerticalAlignment.Top }
-                .Themed(TextBlock.ForegroundProperty, "Faint");
-            var inputHost = new Grid();
-            inputHost.Children.Add(_input);
-            inputHost.Children.Add(_inputHint);
-
-            _picker = new ModelPicker(() => _host.Settings, OnModelPicked, () => _ = RefreshModelsAsync(), () => RunGuarded(() => OpenSettings("model")));
-            _engineText = new TextBlock { FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 }.Themed(TextBlock.ForegroundProperty, "Text");
-            _engineChip = new Button { Content = _engineText, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 4, 0) }.Styled("ChipButton");
-            _engineChip.Click += (s, e) => RunGuarded(() => OpenSettings("model"));
-            AutomationProperties.SetAutomationId(_engineChip, UiIds.Provider);
-
-            _modeRead = new ToggleButton { Content = "Чтение", ToolTip = UiKit.Tip("Только чтение: агент не видит инструментов записи.") }.Styled("SegmentToggle");
-            _modeWrite = new ToggleButton { Content = "Запись", ToolTip = UiKit.Tip("Запись: агент может предлагать изменения, каждое из них подтверждается карточкой в этом окне.") }.Styled("SegmentToggleWarn");
-            AutomationProperties.SetAutomationId(_modeRead, UiIds.ModeRead);
-            AutomationProperties.SetName(_modeRead, "Только чтение");
-            AutomationProperties.SetAutomationId(_modeWrite, UiIds.ModeWrite);
-            AutomationProperties.SetName(_modeWrite, "Запись с подтверждением");
-            // Режим меняется по Checked, а не по Click: автоматизация (UI Automation, экранные дикторы) переключает кнопки через паттерн Toggle без Click.
-            _modeRead.Checked += (s, e) => OnModeClicked(WriteMode.ReadOnly);
-            _modeWrite.Checked += (s, e) => OnModeClicked(WriteMode.ReadWrite);
-            // Щелчок по уже выбранному сегменту снимает отметку: возвращаем её, режим не меняется.
-            _modeRead.Unchecked += (s, e) => KeepModeButtons();
-            _modeWrite.Unchecked += (s, e) => KeepModeButtons();
-            var modeRow = new StackPanel { Orientation = Orientation.Horizontal };
-            modeRow.Children.Add(_modeRead);
-            modeRow.Children.Add(_modeWrite);
-            _modeBox = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Margin = new Thickness(0, 0, 6, 0), Child = modeRow, VerticalAlignment = VerticalAlignment.Center }
-                .Themed(Border.BackgroundProperty, "Surface");
-            AutomationProperties.SetAutomationId(_modeBox, UiIds.Mode);
-            AutomationProperties.SetName(_modeBox, "Режим записи");
+            // Линии в 1 px остаются чёткими и при масштабе экрана 125% и 150%, а не расплываются на два пикселя.
+            UseLayoutRounding = true;
+            SnapsToDevicePixels = true;
             host.Mode.Changed += OnModeChangedElsewhere;
-            _modeBox.Visibility = host.Profile.ShowWriteToggle ? Visibility.Visible : Visibility.Collapsed;
-
-            _accessText = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Muted");
-            var accessRow = new StackPanel { Orientation = Orientation.Horizontal };
-            var accessIcon = Icons.Create("plug", 14, "Muted");
-            accessIcon.Margin = new Thickness(0, 0, 7, 0);
-            accessIcon.VerticalAlignment = VerticalAlignment.Center;
-            accessRow.Children.Add(accessIcon);
-            accessRow.Children.Add(_accessText);
-            _accessChip = new Button { Content = accessRow }.Styled("ChipButton");
-            AutomationProperties.SetAutomationId(_accessChip, UiIds.Access);
-            _accessChip.Click += (s, e) => RunGuarded(() => OpenSettings("access"));
-
-            _send = new Button { Content = Icons.Create("send", 16, "AccentText", 2), ToolTip = UiKit.Tip("Отправить (Enter)") }.Styled("RoundSendButton");
-            AutomationProperties.SetAutomationId(_send, UiIds.Send);
-            AutomationProperties.SetName(_send, "Отправить");
-            _send.Click += (s, e) => Send();
-            _stop = new Button { Content = Icons.Create("stop", 14, "Text"), Visibility = Visibility.Collapsed, ToolTip = UiKit.Tip("Остановить ответ (Esc)") }.Styled("RoundStopButton");
-            AutomationProperties.SetAutomationId(_stop, UiIds.Stop);
-            AutomationProperties.SetName(_stop, "Стоп");
-            _stop.Click += (s, e) => _session?.CancelTurn();
-
-            var toolbar = new Grid { Margin = new Thickness(0, 2, 0, 0) };
-            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var chips = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-            chips.Children.Add(_picker.Chip);
-            chips.Children.Add(_engineChip);
-            chips.Children.Add(_modeBox);
-            chips.Children.Add(_accessChip);
-            var actions = new Grid { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 0) };
-            actions.Children.Add(_send);
-            actions.Children.Add(_stop);
-            SetColumn(actions, 1);
-            toolbar.Children.Add(chips);
-            toolbar.Children.Add(actions);
-            toolbar.Children.Add(_picker.Popup);
-
-            var cardContent = new StackPanel();
-            cardContent.Children.Add(inputHost);
-            cardContent.Children.Add(toolbar);
-            var card = new Border
-            {
-                CornerRadius = new CornerRadius(16),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(14, 12, 12, 10),
-                Child = cardContent,
-            }.Themed(Border.BackgroundProperty, "Raised").Themed(Border.BorderBrushProperty, "BorderStrong");
-            card.IsKeyboardFocusWithinChanged += (s, e) => card.SetResourceReference(Border.BorderBrushProperty, card.IsKeyboardFocusWithin ? "Accent" : "BorderStrong");
-            card.MouseLeftButtonDown += (s, e) =>
-            {
-                if (e.OriginalSource is Border || e.OriginalSource is Grid)
-                    _input.Focus();
-            };
-
-            _status = new TextBlock { Margin = new Thickness(0, 7, 0, 0), FontSize = 11.5, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }
-                .Themed(TextBlock.ForegroundProperty, "Faint");
-            AutomationProperties.SetAutomationId(_status, UiIds.Status);
-
-            var footer = new StackPanel { Margin = new Thickness(24, 6, 24, 12), MaxWidth = ColumnWidth, HorizontalAlignment = HorizontalAlignment.Stretch };
-            footer.Children.Add(card);
-            footer.Children.Add(_status);
-            SetRow(footer, 2);
-            main.Children.Add(footer);
+            host.EffortChanged += OnEffortChangedElsewhere;
+            BuildUi();
 
             _host.SettingsChanged += OnSettingsChanged;
             ChatTheme.Changed += OnThemeChanged;
@@ -268,39 +121,254 @@ namespace NetIntelligentChat.Wpf
             _record = NewRecord();
             ShowWelcome();
             UpdateHeader();
-            UpdateModeButtons();
+            UpdateModeMenu();
+            UpdateEffortMenu();
             UpdateThemeToggle();
             UpdateSendEnabled();
             RefreshList();
-            SetStatus("Готов к работе.");
+            SetStatus(IdleHint);
+            // Узкое окно: подписи у значков под полем ввода прячем (полный текст в подсказках), чтобы ряд не ломался на два.
+            SizeChanged += (s, e) =>
+            {
+                ApplySidebar();
+                ApplyCompact();
+            };
+        }
+
+        /// <summary>
+        /// Собирает всю оболочку чата (список, шапку, поле ввода). Вызывается из конструктора и при смене языка:
+        /// тексты кнопок и подсказок берутся при сборке, поэтому оболочку проще собрать заново, чем обновлять каждый элемент.
+        /// Беседа (_transcript), набранный текст и ширина списка переносятся.
+        /// </summary>
+        private void BuildUi()
+        {
+            _builtLanguage = Loc.Language;
+            if (_scroll != null)
+                _scroll.Content = null;
+            Children.Clear();
+            ColumnDefinitions.Clear();
+            _shell?.ColumnDefinitions.Clear(); // _sidebarColumn живёт между сборками оболочки и не может числиться в двух таблицах
+            _shell = new Grid();
+            Children.Add(new AdornerDecorator { Child = _shell });
+            _chatList = new ListBox();
+            _chatSearch = new TextBox { Padding = new Thickness(32, 7, 10, 7), FontSize = 13 };
+            _shell.ColumnDefinitions.Add(_sidebarColumn);
+            _shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            _sidebar = BuildSidebar();
+            SetColumn(_sidebar, 0);
+            Panel.SetZIndex(_sidebar, 10);
+            _shell.Children.Add(_sidebar);
+
+            var main = new Grid();
+            main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            SetColumn(main, 1);
+            _shell.Children.Add(main);
+
+            // ---- верхняя строка: список чатов, название беседы, база и тема ----
+            var top = new Grid { Height = 48, Margin = new Thickness(10, 0, 14, 0) };
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var toggle = new Button { Content = Icons.Create("sidebar", 17, "Muted"), ToolTip = UiKit.Tip(Loc.T("Показать или скрыть список чатов")) }.Styled("IconButton");
+            AutomationProperties.SetAutomationId(toggle, UiIds.Sidebar);
+            AutomationProperties.SetName(toggle, Loc.T("Список чатов"));
+            toggle.Click += (s, e) => ToggleSidebar();
+
+            _title = new TextBlock { FontSize = Ui.Message, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 12, 0) }
+                .Themed(TextBlock.ForegroundProperty, "Text");
+            AutomationProperties.SetAutomationId(_title, UiIds.ChatTitle);
+            SetColumn(_title, 1);
+
+            var topRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var dbChip = BuildDatabaseChip(out _dbText, out _dbDot);
+            _themeToggle = new Button { Content = Icons.Create("theme", 16, "Muted"), Margin = new Thickness(6, 0, 0, 0) }.Styled("IconButton");
+            AutomationProperties.SetAutomationId(_themeToggle, UiIds.ThemeToggle);
+            AutomationProperties.SetName(_themeToggle, Loc.T("Тема оформления"));
+            _themeToggle.Click += (s, e) => RunGuarded(() => _host.SetTheme(ChatTheme.NextMode()));
+            _themeToggle.Visibility = _host.Profile.ShowThemeToggle ? Visibility.Visible : Visibility.Collapsed;
+            topRight.Children.Add(dbChip);
+            topRight.Children.Add(_themeToggle);
+            SetColumn(topRight, 2);
+            top.Children.Add(toggle);
+            top.Children.Add(_title);
+            top.Children.Add(topRight);
+            SetRow(top, 0);
+            main.Children.Add(top);
+
+            // ---- беседа ----
+            _transcript.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _transcript };
+            AutomationProperties.SetAutomationId(_transcript, UiIds.Transcript);
+            // Колесо над текстом ответа, блоком кода или таблицей: эти элементы листают сами (по горизонтали или никак) и в WPF «съедают» событие,
+            // из-за чего беседа не прокручивалась бы над ними. Передаём колесо беседе; Shift+колесо остаётся внутреннему элементу (горизонтальная прокрутка кода).
+            _scroll.PreviewMouseWheel += OnTranscriptWheel;
+            SetRow(_scroll, 1);
+            main.Children.Add(_scroll);
+
+            // ---- поле ввода одной карточкой: текст сверху, ниже модель, режим, доступ и кнопка отправки ----
+            _input = new TextBox
+            {
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                MinHeight = 46,
+                MaxHeight = 200,
+                FontSize = Ui.Message,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Margin = new Thickness(2, 2, 2, 4),
+            }.Styled("BareTextBox");
+            AutomationProperties.SetAutomationId(_input, UiIds.Input);
+            AutomationProperties.SetName(_input, Loc.T("Сообщение агенту"));
+            _input.PreviewKeyDown += OnInputKeyDown;
+            _input.TextChanged += (s, e) =>
+            {
+                _inputHint.Visibility = _input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                UpdateSendEnabled();
+            };
+            _inputHint = new TextBlock { Text = _host.Profile.Branding.InputPlaceholder, FontSize = Ui.Message, IsHitTestVisible = false, Margin = new Thickness(5, 2, 0, 0), VerticalAlignment = VerticalAlignment.Top }
+                .Themed(TextBlock.ForegroundProperty, "Faint");
+            var inputHost = new Grid();
+            inputHost.Children.Add(_input);
+            inputHost.Children.Add(_inputHint);
+
+            _picker = new ModelPicker(() => _host.Settings, OnModelPicked, () => _ = RefreshModelsAsync(), () => RunGuarded(() => OpenSettings("model")));
+            _engineText = new TextBlock { FontSize = Ui.Small, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 }.Themed(TextBlock.ForegroundProperty, "Text");
+            _engineChip = new Button { Content = _engineText, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 4, 0) }.Styled("ChipButton");
+            _engineChip.Click += (s, e) => RunGuarded(() => OpenSettings("model"));
+            AutomationProperties.SetAutomationId(_engineChip, UiIds.Provider);
+
+            // Режим доступа и усилие рассуждения: кнопка под полем ввода открывает список с пояснениями (значок, название, описание, галочка).
+            _modeMenu = new ChoiceMenu(Loc.T("Режим"), new[] { "⇧", "Tab" }, Loc.T("переключить"), OnModePicked);
+            AutomationProperties.SetAutomationId(_modeMenu.Chip, UiIds.Mode);
+            _modeMenu.Chip.Visibility = _host.Profile.ShowWriteToggle ? Visibility.Visible : Visibility.Collapsed;
+            _effortMenu = new ChoiceMenu(Loc.T("Рассуждение модели"), null, null, OnEffortPicked, 360);
+            AutomationProperties.SetAutomationId(_effortMenu.Chip, UiIds.Effort);
+
+            _accessText = new TextBlock { FontSize = Ui.Small, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Muted");
+            var accessRow = new StackPanel { Orientation = Orientation.Horizontal };
+            var accessIcon = Icons.Create("plug", 14, "Muted");
+            accessIcon.Margin = new Thickness(0, 0, 7, 0);
+            accessIcon.VerticalAlignment = VerticalAlignment.Center;
+            accessRow.Children.Add(accessIcon);
+            accessRow.Children.Add(_accessText);
+            _accessChip = new Button { Content = accessRow }.Styled("ChipButton");
+            AutomationProperties.SetAutomationId(_accessChip, UiIds.Access);
+            _accessChip.Click += (s, e) => RunGuarded(() => OpenSettings("access"));
+
+            _send = new Button { Content = Icons.Create("send", 16, "AccentText", 2), ToolTip = UiKit.Tip(Loc.T("Отправить (Enter)")) }.Styled("RoundSendButton");
+            AutomationProperties.SetAutomationId(_send, UiIds.Send);
+            AutomationProperties.SetName(_send, Loc.T("Отправить"));
+            _send.Click += (s, e) => Send();
+            _stop = new Button { Content = Icons.Create("stop", 14, "Text"), Visibility = Visibility.Collapsed, ToolTip = UiKit.Tip(Loc.T("Остановить ответ (Esc)")) }.Styled("RoundStopButton");
+            AutomationProperties.SetAutomationId(_stop, UiIds.Stop);
+            AutomationProperties.SetName(_stop, Loc.T("Стоп"));
+            _stop.Click += (s, e) => _session?.CancelTurn();
+
+            var toolbar = new Grid { Margin = new Thickness(0, 2, 0, 0) };
+            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var chips = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            chips.Children.Add(_picker.Chip);
+            chips.Children.Add(_engineChip);
+            chips.Children.Add(_effortMenu.Chip);
+            chips.Children.Add(_modeMenu.Chip);
+            chips.Children.Add(_accessChip);
+            var actions = new Grid { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 0) };
+            actions.Children.Add(_send);
+            actions.Children.Add(_stop);
+            SetColumn(actions, 1);
+            toolbar.Children.Add(chips);
+            toolbar.Children.Add(actions);
+            toolbar.Children.Add(_picker.Popup);
+            toolbar.Children.Add(_modeMenu.Popup);
+            toolbar.Children.Add(_effortMenu.Popup);
+
+            var cardContent = new StackPanel();
+            cardContent.Children.Add(inputHost);
+            cardContent.Children.Add(toolbar);
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(Ui.RadiusComposer),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(14, 12, 12, 10),
+                Child = cardContent,
+            }.Themed(Border.BackgroundProperty, "Raised").Themed(Border.BorderBrushProperty, "BorderStrong");
+            card.IsKeyboardFocusWithinChanged += (s, e) => card.SetResourceReference(Border.BorderBrushProperty, card.IsKeyboardFocusWithin ? "Accent" : "BorderStrong");
+            card.MouseLeftButtonDown += (s, e) =>
+            {
+                if (e.OriginalSource is Border || e.OriginalSource is Grid)
+                    _input.Focus();
+            };
+
+            _status = new TextBlock { Margin = new Thickness(0, 8, 0, 0), FontSize = Ui.Caption, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }
+                .Themed(TextBlock.ForegroundProperty, "Faint");
+            AutomationProperties.SetAutomationId(_status, UiIds.Status);
+
+            var footer = new StackPanel { Margin = new Thickness(28, 6, 28, 12), MaxWidth = ColumnWidth, HorizontalAlignment = HorizontalAlignment.Stretch };
+            footer.Children.Add(card);
+            footer.Children.Add(_status);
+            SetRow(footer, 2);
+            main.Children.Add(footer);
+
+            _scroll.SizeChanged += (s, e) => FitWelcome();
+        }
+
+        /// <summary>Язык интерфейса сменился: собираем оболочку заново на новом языке, не теряя беседу, набранный текст и поиск по чатам.</summary>
+        private void Relocalize()
+        {
+            var text = _input.Text;
+            var caret = _input.CaretIndex;
+            var focused = _input.IsKeyboardFocusWithin;
+            var search = _chatSearch.Text;
+            var status = _status.Text;
+            _picker.Close();
+            _modeMenu.Close();
+            _effortMenu.Close();
+            BuildUi();
+            ApplySidebar();
+            _input.Text = text;
+            _input.CaretIndex = Math.Min(caret, text.Length);
+            _chatSearch.Text = search;
+            UpdateHeader();
+            UpdateThemeToggle();
+            RefreshList();
+            SetBusy(_busy);
+            RefreshWelcome();
+            SetStatus(_statusIdle || string.IsNullOrEmpty(status) ? IdleHint : status);
+            ApplyCompact();
+            if (focused)
+                _input.Focus();
         }
 
         // ---- левая панель: чаты ----
 
-        private UIElement BuildSidebar()
+        private FrameworkElement BuildSidebar()
         {
             var panel = new DockPanel();
 
             var top = new StackPanel { Margin = new Thickness(12, 14, 12, 8) };
             var newChat = new Button
             {
-                Content = UiKit.IconWithText("plus", "Новый чат", 15, 13.5, "Text"),
+                Content = UiKit.IconWithText("plus", Loc.T("Новый чат"), 15, Ui.Body, "Text"),
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(12, 8, 12, 8),
             };
             AutomationProperties.SetAutomationId(newChat, UiIds.NewChat);
-            AutomationProperties.SetName(newChat, "Новый чат");
+            AutomationProperties.SetName(newChat, Loc.T("Новый чат"));
             newChat.Click += (s, e) => RunGuarded(StartNewChat);
             top.Children.Add(newChat);
 
-            var searchIcon = Icons.Create("search", 15, "Faint");
+            var searchIcon = Icons.Create("search", 14, "Faint");
             searchIcon.HorizontalAlignment = HorizontalAlignment.Left;
             searchIcon.VerticalAlignment = VerticalAlignment.Center;
             searchIcon.Margin = new Thickness(11, 0, 0, 0);
-            var searchHint = new TextBlock { Text = "Поиск по чатам", FontSize = 13, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(33, 0, 0, 0) }
+            var searchHint = new TextBlock { Text = Loc.T("Поиск по чатам"), FontSize = Ui.Body, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(32, 0, 0, 0) }
                 .Themed(TextBlock.ForegroundProperty, "Faint");
             AutomationProperties.SetAutomationId(_chatSearch, UiIds.ChatSearch);
-            AutomationProperties.SetName(_chatSearch, "Поиск по чатам");
+            AutomationProperties.SetName(_chatSearch, Loc.T("Поиск по чатам"));
             _chatSearch.TextChanged += (s, e) =>
             {
                 searchHint.Visibility = _chatSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -314,15 +382,20 @@ namespace NetIntelligentChat.Wpf
             DockPanel.SetDock(top, Dock.Top);
             panel.Children.Add(top);
 
-            var footer = new StackPanel { Margin = new Thickness(8, 4, 8, 10) };
-            var settings = new Button { Content = UiKit.IconWithText("sliders", "Настройки", 15, 13, "Text"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 8, 10, 8) }
+            // Внизу одна строка: «Настройки» и значок очистки. Опасное действие не равно по весу безобидному и не лежит под пальцем рядом с ним.
+            var footer = new Grid { Margin = new Thickness(8, 4, 8, 10) };
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var settings = new Button { Content = UiKit.IconWithText("sliders", Loc.T("Настройки"), 15, Ui.Body, "Text"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 8, 10, 8) }
                 .Styled("GhostButton");
             AutomationProperties.SetAutomationId(settings, UiIds.Settings);
-            AutomationProperties.SetName(settings, "Настройки");
+            AutomationProperties.SetName(settings, Loc.T("Настройки"));
             settings.Click += (s, e) => RunGuarded(() => OpenSettings(null));
-            var clear = new Button { Content = UiKit.IconWithText("trash", "Очистить историю", 15, 13), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 8, 10, 8) }
-                .Styled("GhostButton");
+            var clear = new Button { Content = Icons.Create("trash", 15, "Muted"), Width = 34, Height = 34, ToolTip = UiKit.Tip(Loc.T("Очистить историю…")) }
+                .Styled("IconButton");
+            AutomationProperties.SetName(clear, Loc.T("Очистить историю"));
             clear.Click += (s, e) => RunGuarded(ClearHistory);
+            Grid.SetColumn(clear, 1);
             footer.Children.Add(settings);
             footer.Children.Add(clear);
             DockPanel.SetDock(footer, Dock.Bottom);
@@ -337,28 +410,59 @@ namespace NetIntelligentChat.Wpf
                 .Themed(Border.BackgroundProperty, "Surface").Themed(Border.BorderBrushProperty, "Border");
         }
 
-        private static Border BuildDatabaseChip(out TextBlock text)
+        private static Border BuildDatabaseChip(out TextBlock text, out Ellipse dot)
         {
-            var dot = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            dot = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             dot.SetResourceReference(Shape.FillProperty, "Success");
-            text = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220, VerticalAlignment = VerticalAlignment.Center }
+            text = new TextBlock { FontSize = Ui.Small, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220, VerticalAlignment = VerticalAlignment.Center }
                 .Themed(TextBlock.ForegroundProperty, "Muted");
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(dot);
             row.Children.Add(text);
-            return new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 11, 4), Child = row, VerticalAlignment = VerticalAlignment.Center }
-                .Themed(Border.BackgroundProperty, "Surface");
+            return new Border { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Padding = new Thickness(10, 3, 11, 3), Child = row, VerticalAlignment = VerticalAlignment.Center }
+                .Themed(Border.BorderBrushProperty, "Border");
         }
 
         private void ToggleSidebar()
         {
-            var show = _sidebarColumn.Width.Value <= 0;
-            _sidebarColumn.Width = show ? new GridLength(SidebarWidth) : new GridLength(0);
-            // Скрытый элемент закрывает и открытую подсказку списка: иначе она зависает над беседой.
-            _sidebar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            _sidebarUserSet = true;
+            _sidebarWanted = _sidebar.Visibility != Visibility.Visible;
+            ApplySidebar();
             // Подсказка, открытая над списком, сама не закрывается при скрытии (курсор не двигался): закрываем явно.
-            if (!show)
+            if (!_sidebarWanted)
                 CloseListToolTips();
+        }
+
+        /// <summary>
+        /// Ставит список чатов по ширине окна и выбору пользователя. В широком окне он стоит слева и занимает колонку. В узком (меньше
+        /// <see cref="SidebarOverlayBelow"/>) по умолчанию скрыт, а по кнопке открывается поверх беседы с тенью и закрывается после выбора чата:
+        /// иначе на беседу остаётся 200 px и ответ идёт по слову в строке.
+        /// </summary>
+        private void ApplySidebar()
+        {
+            if (_sidebar == null)
+                return;
+            var narrow = ActualWidth > 0 && ActualWidth < SidebarOverlayBelow;
+            if (!_sidebarUserSet)
+                _sidebarWanted = !narrow;
+            _sidebarOverlay = _sidebarWanted && narrow;
+            _sidebarColumn.Width = _sidebarWanted && !narrow ? new GridLength(SidebarWidth) : new GridLength(0);
+            _sidebar.Visibility = _sidebarWanted ? Visibility.Visible : Visibility.Collapsed;
+            SetColumnSpan(_sidebar, narrow ? 2 : 1);
+            _sidebar.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+            _sidebar.Width = narrow ? SidebarWidth : double.NaN;
+            _sidebar.Effect = _sidebarOverlay ? new DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Direction = 0, Opacity = 0.28, Color = Colors.Black } : null;
+            ApplyCompact();
+        }
+
+        /// <summary>Список открыт поверх беседы: после выбора чата или нового чата он закрывается и возвращается к выбору по ширине окна.</summary>
+        private void CloseSidebarOverlay()
+        {
+            if (!_sidebarOverlay)
+                return;
+            _sidebarUserSet = false;
+            ApplySidebar();
+            CloseListToolTips();
         }
 
         private void CloseListToolTips()
@@ -393,13 +497,13 @@ namespace NetIntelligentChat.Wpf
                 _chatList.SelectedItem = selected;
                 if (shown.Count == 0)
                 {
-                    var text = all.Count > 0 ? "Ничего не найдено." : _host.Settings.SaveHistory ? "Здесь появятся ваши чаты." : "История чатов выключена в настройках.";
+                    var text = all.Count > 0 ? Loc.T("Ничего не найдено.") : _host.Settings.SaveHistory ? Loc.T("Здесь появятся ваши чаты.") : Loc.T("История чатов выключена в настройках.");
                     var empty = new ListBoxItem
                     {
-                        Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6, 8, 6), FontSize = 12.5 }.Themed(TextBlock.ForegroundProperty, "Faint"),
+                        Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6, 8, 6), FontSize = Ui.Small }.Themed(TextBlock.ForegroundProperty, "Faint"),
                         IsEnabled = false,
                     };
-                    AutomationProperties.SetName(empty, all.Count > 0 ? "Ничего не найдено" : "Список чатов пуст");
+                    AutomationProperties.SetName(empty, all.Count > 0 ? Loc.T("Ничего не найдено") : Loc.T("Список чатов пуст"));
                     _chatList.Items.Add(empty);
                 }
             }
@@ -414,7 +518,7 @@ namespace NetIntelligentChat.Wpf
         {
             var item = new ListBoxItem
             {
-                Content = new TextBlock { Text = title, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 12, 8, 3) }.Themed(TextBlock.ForegroundProperty, "Faint"),
+                Content = new TextBlock { Text = title, FontSize = Ui.Caption, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 14, 8, 3) }.Themed(TextBlock.ForegroundProperty, "Faint"),
                 IsHitTestVisible = false,
                 Focusable = false,
             };
@@ -424,14 +528,14 @@ namespace NetIntelligentChat.Wpf
 
         private ListBoxItem BuildListItem(ChatSummary summary)
         {
-            var title = new TextBlock { Text = summary.Title, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13.5 }.Themed(TextBlock.ForegroundProperty, "Text");
+            var title = new TextBlock { Text = summary.Title, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = Ui.Body }.Themed(TextBlock.ForegroundProperty, "Text");
             var local = summary.UpdatedUtc.ToLocalTime();
             var when = local.Date == DateTime.Now.Date ? local.ToString("HH:mm") : local.ToString("dd.MM HH:mm");
             var sub = new TextBlock
             {
                 Text = when + (string.IsNullOrWhiteSpace(summary.Model) ? "" : " · " + summary.Model),
-                FontSize = 11.5,
-                Margin = new Thickness(0, 1, 0, 0),
+                FontSize = Ui.Caption,
+                Margin = new Thickness(0, 2, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             }.Themed(TextBlock.ForegroundProperty, "Faint");
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -439,10 +543,10 @@ namespace NetIntelligentChat.Wpf
             texts.Children.Add(sub);
 
             var menu = UiKit.Menu();
-            menu.Items.Add(UiKit.MenuItem("Переименовать…", (s, e) => RunGuarded(() => RenameChat(summary))));
-            menu.Items.Add(UiKit.MenuItem("Удалить", (s, e) => RunGuarded(() => DeleteChat(summary))));
+            menu.Items.Add(UiKit.MenuItem(Loc.T("Переименовать…"), (s, e) => RunGuarded(() => RenameChat(summary))));
+            menu.Items.Add(UiKit.MenuItem(Loc.T("Удалить"), (s, e) => RunGuarded(() => DeleteChat(summary))));
 
-            var more = new Button { Content = Icons.Create("dots", 15, "Muted"), Width = 26, Height = 26, Opacity = 0, VerticalAlignment = VerticalAlignment.Center, ToolTip = UiKit.Tip("Переименовать или удалить") }.Styled("IconButton");
+            var more = new Button { Content = Icons.Create("dots", 15, "Muted"), Width = 26, Height = 26, Opacity = 0, VerticalAlignment = VerticalAlignment.Center, ToolTip = UiKit.Tip(Loc.T("Переименовать или удалить")) }.Styled("IconButton");
             more.Click += (s, e) =>
             {
                 menu.PlacementTarget = more;
@@ -450,7 +554,7 @@ namespace NetIntelligentChat.Wpf
                 menu.IsOpen = true;
                 e.Handled = true;
             };
-            AutomationProperties.SetName(more, "Действия с чатом");
+            AutomationProperties.SetName(more, Loc.T("Действия с чатом"));
 
             var grid = new Grid { Margin = new Thickness(10, 7, 4, 7) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -471,7 +575,7 @@ namespace NetIntelligentChat.Wpf
         private void UpdateTitle()
         {
             var title = _record?.Title;
-            _title.Text = string.IsNullOrWhiteSpace(title) ? "Новый чат" : title;
+            _title.Text = string.IsNullOrWhiteSpace(title) ? Loc.T("Новый чат") : title;
         }
 
         private void OnChatSelected(object sender, SelectionChangedEventArgs e)
@@ -479,13 +583,17 @@ namespace NetIntelligentChat.Wpf
             if (_updatingList || !(_chatList.SelectedItem is ListBoxItem item) || !(item.Tag is string id))
                 return;
             if (_record != null && _record.Id == id)
+            {
+                CloseSidebarOverlay();
                 return;
+            }
             OpenChat(id);
+            CloseSidebarOverlay();
         }
 
         private void RenameChat(ChatSummary summary)
         {
-            var title = TextPrompt.Ask(OwnerWindow(), "Переименовать чат", "Название чата:", summary.Title);
+            var title = TextPrompt.Ask(OwnerWindow(), Loc.T("Переименовать чат"), Loc.T("Название чата:"), summary.Title);
             if (title == null)
                 return;
             _host.History.Rename(summary.Id, title);
@@ -496,7 +604,7 @@ namespace NetIntelligentChat.Wpf
 
         private void DeleteChat(ChatSummary summary)
         {
-            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, "Удалить чат «" + summary.Title + "»?", "Удалить", "Отмена", danger: true))
+            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, Loc.F("Удалить чат «{0}»?", summary.Title), Loc.T("Удалить"), Loc.T("Отмена"), danger: true))
                 return;
             _host.History.Delete(summary.Id);
             if (_record != null && _record.Id == summary.Id)
@@ -509,7 +617,7 @@ namespace NetIntelligentChat.Wpf
         {
             if (_host.History.List().Count == 0)
                 return;
-            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, "Удалить все сохранённые чаты? Это нельзя отменить.", "Удалить всё", "Отмена", danger: true))
+            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, Loc.T("Удалить все сохранённые чаты? Это нельзя отменить."), Loc.T("Удалить всё"), Loc.T("Отмена"), danger: true))
                 return;
             _host.History.Clear();
             StartNewChat();
@@ -522,7 +630,7 @@ namespace NetIntelligentChat.Wpf
             var record = _host.History.Load(id);
             if (record == null)
             {
-                Add(MessageFactory.Error("Не удалось прочитать чат: файл повреждён или удалён."));
+                Add(MessageFactory.Error(Loc.T("Не удалось прочитать чат: файл повреждён или удалён.")));
                 RefreshList();
                 return;
             }
@@ -531,7 +639,15 @@ namespace NetIntelligentChat.Wpf
             _record = record;
             _transcript.Children.Clear();
             _welcome = null;
-            Render(record);
+            _restoring = true; // сохранённая беседа появляется сразу целиком, без поочерёдного проявления сотни элементов
+            try
+            {
+                Render(record);
+            }
+            finally
+            {
+                _restoring = false;
+            }
 
             var current = _host.Settings.EngineId;
             if (record.EngineId == EngineIds.BuiltIn && current == EngineIds.BuiltIn && record.AgentHistory != null)
@@ -540,9 +656,9 @@ namespace NetIntelligentChat.Wpf
             }
             else
             {
-                Add(MessageFactory.Notice("Продолжение этого чата начнёт новую беседу без памяти о прежней: чат вёл другой агент («" + EngineIds.DisplayName(record.EngineId ?? current) + "») или контекст не сохранился."));
+                Add(MessageFactory.Notice(Loc.F("Продолжение начнёт новую беседу: этот чат вёл другой агент («{0}») или контекст не сохранился.", EngineIds.DisplayName(record.EngineId ?? current))));
             }
-            SetStatus("Открыт чат «" + record.Title + "».");
+            SetStatus(Loc.F("Открыт чат «{0}».", record.Title));
             UpdateTitle();
             _input.Focus();
         }
@@ -626,7 +742,7 @@ namespace NetIntelligentChat.Wpf
                 catch (Exception ex)
                 {
                     _host.Log.Write("send-crashed", ex.GetType().Name + ": " + ex.Message);
-                    Post(() => Add(MessageFactory.Error("Внутренняя ошибка чата: " + ex.Message)));
+                    Post(() => Add(MessageFactory.Error(Loc.F("Внутренняя ошибка чата: {0}", ex.Message))));
                 }
             });
         }
@@ -682,50 +798,113 @@ namespace NetIntelligentChat.Wpf
                 e.Handled = true;
                 _session?.CancelTurn();
             }
+            else if (e.Key == Key.Tab && Keyboard.Modifiers == ModifierKeys.Shift && _host.Profile.ShowWriteToggle)
+            {
+                // Shift+Tab в поле ввода переключает режим доступа по кругу (как в списке «Режим»). Tab вперёд по-прежнему уводит фокус из поля.
+                e.Handled = true;
+                OnModePicked(_modeMenu.Next());
+            }
         }
 
         private void UpdateSendEnabled() => _send.IsEnabled = !_busy && _input.Text.Trim().Length > 0;
 
-        // ---- режим записи ----
+        // ---- режим доступа ----
 
-        private void OnModeClicked(WriteMode mode)
+        private static AccessLevel LevelOf(string id) => id == "auto" ? AccessLevel.Auto : id == "ask" ? AccessLevel.Ask : AccessLevel.ReadOnly;
+
+        private static string IdOf(AccessLevel level) => level == AccessLevel.Auto ? "auto" : level == AccessLevel.Ask ? "ask" : "read";
+
+        /// <summary>Варианты списка «Режим»: что агент может делать с данными. Пункт «Без подтверждений» есть, только если его разрешили в настройках.</summary>
+        private List<ChoiceOption> ModeOptions()
         {
-            if (_updatingMode)
+            var options = new List<ChoiceOption>
+            {
+                new ChoiceOption("read", "eye", "Muted", Loc.T("Только чтение"),
+                    Loc.T("Агент смотрит и считает, но ничего не меняет. Инструменты записи ему не видны."), UiIds.ModeRead),
+                new ChoiceOption("ask", "shieldCheck", "Warn", Loc.T("С подтверждением"),
+                    Loc.T("Агент предлагает изменения, вы подтверждаете каждое карточкой в этом окне."), UiIds.ModeWrite),
+            };
+            if (_host.UnattendedWritesAvailable)
+            {
+                options.Add(new ChoiceOption("auto", "bolt", "Danger", Loc.T("Без подтверждений"),
+                    Loc.T("Агент меняет данные сразу, без карточек. Опасные действия приложение подтверждает всё равно. Не сохраняется: после перезапуска чат вернётся к обычному режиму."), UiIds.ModeAuto));
+            }
+            return options;
+        }
+
+        private void OnModePicked(string id)
+        {
+            var level = LevelOf(id);
+            if (level == _host.Mode.Level)
                 return;
-            _host.Mode.Set(mode);
-            _host.Log.Write("write-mode", mode.ToString());
-            UpdateModeButtons();
+            _host.Mode.Set(level);
+            _host.Log.Write("write-mode", level.ToString());
+            UpdateModeMenu();
             if (_welcome != null)
             {
                 RefreshWelcome();
                 return;
             }
-            Add(MessageFactory.Notice(mode == WriteMode.ReadWrite
-                ? _host.Profile.Branding.WriteOnNotice
-                : _host.Profile.Branding.WriteOffNotice));
+            var branding = _host.Profile.Branding;
+            Add(MessageFactory.Notice(level == AccessLevel.Auto
+                ? Loc.T("Режим «Без подтверждений»: агент меняет данные сразу, карточки не показываются (опасные действия приложение подтверждает всё равно). Вернуться к подтверждению можно в списке «Режим» или клавишей Shift+Tab.")
+                : level == AccessLevel.Ask ? Loc.T(branding.WriteOnNotice) : Loc.T(branding.WriteOffNotice)));
         }
 
-        private void KeepModeButtons()
+        private void OnModeChangedElsewhere(object sender, EventArgs e) => Post(UpdateModeMenu);
+
+        private void UpdateModeMenu()
         {
-            if (!_updatingMode)
-                UpdateModeButtons();
+            // Выбран «Без подтверждений», а пункт убрали из настроек: возвращаем подтверждение, иначе кнопка показывала бы режим, которого нет в списке.
+            if (_host.Mode.Level == AccessLevel.Auto && !_host.UnattendedWritesAvailable)
+                _host.Mode.Set(AccessLevel.Ask);
+            var level = _host.Mode.Level;
+            var options = ModeOptions();
+            _modeMenu.SetOptions(options, IdOf(level));
+            var current = options.First(o => o.Id == IdOf(level));
+            var hotkey = Loc.T("Shift+Tab: переключить режим.");
+            _modeMenu.Describe(Loc.T("Режим доступа") + ": " + current.Title, Loc.T("Режим доступа") + ": " + current.Title + ". " + current.Description + " " + hotkey);
         }
 
-        private void OnModeChangedElsewhere(object sender, EventArgs e) => Post(UpdateModeButtons);
+        // ---- рассуждение модели ----
 
-        private void UpdateModeButtons()
+        private List<ChoiceOption> EffortOptions() => new List<ChoiceOption>
         {
-            _updatingMode = true;
-            try
-            {
-                var write = _host.Mode.Mode == WriteMode.ReadWrite;
-                _modeRead.IsChecked = !write;
-                _modeWrite.IsChecked = write;
-            }
-            finally
-            {
-                _updatingMode = false;
-            }
+            new ChoiceOption(ReasoningEffort.Auto, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Auto), Loc.T("Как решит модель или провайдер: параметр не отправляется.")),
+            new ChoiceOption(ReasoningEffort.Low, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Low), Loc.T("Быстрее и дешевле: модель рассуждает коротко.")),
+            new ChoiceOption(ReasoningEffort.Medium, "gauge", "Muted", ReasoningEffort.Title(ReasoningEffort.Medium), Loc.T("Баланс скорости и качества.")),
+            new ChoiceOption(ReasoningEffort.High, "gauge", "Accent", ReasoningEffort.Title(ReasoningEffort.High), Loc.T("Дольше и дороже: для сложных вопросов и разбора данных.")),
+            new ChoiceOption(ReasoningEffort.Max, "gauge", "Accent", ReasoningEffort.Title(ReasoningEffort.Max), Loc.T("Самое долгое рассуждение. Принимают не все модели.")),
+        };
+
+        private void OnEffortPicked(string effort)
+        {
+            var settings = _host.Settings;
+            _host.SetEffort(settings.BuiltIn.Id, settings.ModelId, effort);
+            SetStatus(effort.Length == 0
+                ? Loc.T("Рассуждение: авто (параметр не отправляется).")
+                : Loc.F("Рассуждение: {0}. Применится к следующему ответу.", EffortOptions().First(o => o.Id == effort).Title.ToLowerInvariant()));
+        }
+
+        private void OnEffortChangedElsewhere(object sender, EventArgs e) => Post(UpdateEffortMenu);
+
+        /// <summary>
+        /// Кнопка рассуждения только у встроенного агента и только там, где выбор имеет смысл: модель похожа на рассуждающую, выбор уже сделан
+        /// или пользователь включил показ для всех моделей. Для внешних движков параметр не передаётся.
+        /// </summary>
+        private void UpdateEffortMenu()
+        {
+            var settings = _host.Settings;
+            var builtIn = settings.EngineId == EngineIds.BuiltIn;
+            var model = (settings.ModelId ?? "").Trim();
+            var chosen = settings.GetEffort(settings.BuiltIn.Id, model);
+            var show = builtIn && model.Length > 0 && (settings.AlwaysShowEffort || chosen.Length > 0 || ReasoningEffort.Likely(model));
+            _effortMenu.Chip.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            var options = EffortOptions();
+            _effortMenu.SetOptions(options, chosen);
+            var current = options.First(o => o.Id == chosen);
+            var label = Loc.T("Рассуждение") + ": " + current.Title.ToLowerInvariant();
+            _effortMenu.Describe(label, Loc.T("Сколько модель «думает» перед ответом (effort). Не все модели и провайдеры учитывают этот параметр: если провайдер его отклонит, чат отправит запрос без него.") + " " + current.Description, label);
         }
 
         // ---- провайдер, модель, настройки, тема ----
@@ -734,6 +913,8 @@ namespace NetIntelligentChat.Wpf
         {
             var interrupted = _busy;
             ChatTheme.Apply(_host.Settings.Theme);
+            if (_builtLanguage != Loc.Language)
+                Relocalize();
             UpdateHeader();
             RefreshList();
             if (_sessionEngine != null && _sessionEngine != _host.Settings.EngineId)
@@ -744,9 +925,9 @@ namespace NetIntelligentChat.Wpf
             // Тот же агент: беседа продолжается с новыми настройками, историю сообщений переносим в новое соединение.
             KeepHistoryAndReset();
             if (interrupted)
-                Add(MessageFactory.Notice("Ответ прерван: настройки изменены. Задайте вопрос ещё раз, чат продолжится с новыми настройками."));
+                Add(MessageFactory.Notice(Loc.T("Ответ прерван: настройки изменены. Задайте вопрос ещё раз, чат продолжится с новыми настройками.")));
             RefreshWelcome();
-            SetStatus("Настройки применены.");
+            SetStatus(Loc.T("Настройки применены."));
         });
 
         private void OnThemeChanged(object sender, EventArgs e) => Post(UpdateThemeToggle);
@@ -754,8 +935,8 @@ namespace NetIntelligentChat.Wpf
         private void UpdateThemeToggle()
         {
             var mode = _host.Settings.Theme;
-            var name = mode == ThemeModes.Dark ? "тёмная" : mode == ThemeModes.Light ? "светлая" : "как в " + _host.Profile.Branding.ThemeFollowName + " (" + (ChatTheme.IsDark ? "тёмная" : "светлая") + ")";
-            _themeToggle.ToolTip = UiKit.Tip("Тема: " + name + ". Нажмите, чтобы переключить на " + (ChatTheme.IsDark ? "светлую" : "тёмную") + ".");
+            var name = mode == ThemeModes.Dark ? Loc.T("тёмная") : mode == ThemeModes.Light ? Loc.T("светлая") : Loc.F("как в {0} ({1})", _host.Profile.Branding.ThemeFollowName, ChatTheme.IsDark ? Loc.T("тёмная") : Loc.T("светлая"));
+            _themeToggle.ToolTip = UiKit.Tip(Loc.F("Тема: {0}. Нажмите, чтобы переключить на {1}.", name, ChatTheme.IsDark ? Loc.T("светлую") : Loc.T("тёмную")));
         }
 
         /// <summary>Пользователь выбрал модель в окне выбора: другой провайдер делает активным, модель запоминает как последнюю.</summary>
@@ -772,18 +953,18 @@ namespace NetIntelligentChat.Wpf
         private async Task RefreshModelsAsync()
         {
             var providerId = _host.Settings.ActiveProviderId;
-            SetStatus("Запрашиваю список моделей…");
+            SetStatus(Loc.T("Запрашиваю список моделей…"));
             try
             {
                 var models = await Task.Run(() => _host.RefreshModelsAsync(providerId, CancellationToken.None));
                 UpdateHeader();
-                Add(MessageFactory.Notice("Моделей у провайдера: " + models.Count + (models.Count == 0 ? ". Введите имя модели вручную." : ". Выберите её в списке под полем ввода.")));
-                SetStatus("Готов к работе.");
+                Add(MessageFactory.Notice(Loc.F("Моделей у провайдера: {0}.", models.Count) + " " + (models.Count == 0 ? Loc.T("Введите имя модели вручную.") : Loc.T("Выберите её в списке под полем ввода."))));
+                SetStatus(IdleHint);
             }
             catch (AgentException ex)
             {
                 Add(MessageFactory.Error(ex.Message));
-                SetStatus("Список моделей получить не удалось.");
+                SetStatus(Loc.T("Список моделей получить не удалось."));
             }
         }
 
@@ -794,22 +975,26 @@ namespace NetIntelligentChat.Wpf
             _picker.Chip.Visibility = builtIn ? Visibility.Visible : Visibility.Collapsed;
             _engineChip.Visibility = builtIn ? Visibility.Collapsed : Visibility.Visible;
             _picker.Refresh();
+            UpdateModeMenu();
+            UpdateEffortMenu();
             if (!builtIn)
             {
                 var text = EngineIds.DisplayName(settings.EngineId);
                 if (!string.IsNullOrWhiteSpace(settings.ModelId))
                     text += " · " + settings.ModelId;
                 _engineText.Text = text;
-                AutomationProperties.SetName(_engineChip, "Движок: " + text);
-                _engineChip.ToolTip = UiKit.Tip("Внешний движок. Нажмите, чтобы открыть настройки.");
+                AutomationProperties.SetName(_engineChip, Loc.F("Движок: {0}", text));
+                _engineChip.ToolTip = UiKit.Tip(Loc.T("Внешний движок. Нажмите, чтобы открыть настройки."));
             }
 
             var branding = _host.Profile.Branding;
             _dbText.Text = string.IsNullOrWhiteSpace(_host.Context.Name) ? branding.ContextFallback : _host.Context.Name;
+            // Точка не «горит зелёным» по умолчанию: она говорит, разрешён ли чат в этом контексте (список разрешённых проектов в настройках).
+            _dbDot.SetResourceReference(Shape.FillProperty, _host.ContextAllowed ? "Success" : "Warn");
             _dbText.ToolTip = UiKit.Tip(branding.ContextLabel + ": " + _host.Context.Name + (string.IsNullOrWhiteSpace(_host.Context.Details) ? "" : " (" + _host.Context.Details + ")"));
             _accessText.Text = AccessSummary(settings);
             _accessChip.ToolTip = UiKit.Tip(AccessDetails(settings));
-            AutomationProperties.SetName(_accessChip, "Доступ агента: " + _accessText.Text);
+            AutomationProperties.SetName(_accessChip, Loc.F("Доступ агента: {0}", _accessText.Text));
             _accessChip.Visibility = builtIn ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -818,12 +1003,12 @@ namespace NetIntelligentChat.Wpf
         {
             var parts = new List<string> { _host.Profile.Branding.AccessHostName };
             if (settings.Files.Enabled && settings.Files.Folders.Any(f => !string.IsNullOrWhiteSpace(f.Path)))
-                parts.Add("файлы");
+                parts.Add(Loc.T("файлы"));
             if (settings.Web.Enabled)
-                parts.Add("сеть");
+                parts.Add(Loc.T("сеть"));
             var servers = settings.McpServers.Count(s => s.Enabled);
             if (servers > 0)
-                parts.Add("расширения " + servers);
+                parts.Add(Loc.F("расширения {0}", servers));
             return string.Join(" · ", parts);
         }
 
@@ -831,9 +1016,9 @@ namespace NetIntelligentChat.Wpf
         {
             var lines = new List<string> { _host.Profile.Branding.AccessHostLine };
             var folders = settings.Files.Enabled ? settings.Files.Folders.Where(f => !string.IsNullOrWhiteSpace(f.Path)).ToList() : new List<FolderGrant>();
-            lines.Add(folders.Count > 0 ? "Файлы: " + string.Join("; ", folders.Select(f => f.Path + (f.Write ? " (чтение и запись)" : " (чтение)"))) + "." : "Файлы компьютера выключены.");
-            lines.Add(settings.Web.Enabled ? "Сеть включена" + (string.IsNullOrWhiteSpace(settings.Web.AllowedHosts) ? ": каждый новый узел подтверждается." : ".") : "Сеть выключена.");
-            lines.Add("Нажмите, чтобы изменить доступ.");
+            lines.Add(folders.Count > 0 ? Loc.F("Файлы: {0}.", string.Join("; ", folders.Select(f => f.Write ? Loc.F("{0} (чтение и запись)", f.Path) : Loc.F("{0} (чтение)", f.Path)))) : Loc.T("Файлы компьютера выключены."));
+            lines.Add(settings.Web.Enabled ? (string.IsNullOrWhiteSpace(settings.Web.AllowedHosts) ? Loc.T("Сеть включена: каждый новый узел подтверждается.") : Loc.T("Сеть включена.")) : Loc.T("Сеть выключена."));
+            lines.Add(Loc.T("Нажмите, чтобы изменить доступ."));
             return string.Join("\n", lines);
         }
 
@@ -873,7 +1058,8 @@ namespace NetIntelligentChat.Wpf
             _welcome = null;
             ShowWelcome();
             RefreshList();
-            SetStatus("Новый чат.");
+            SetStatus(Loc.T("Новый чат."));
+            CloseSidebarOverlay();
             _input.Focus();
         }
 
@@ -909,6 +1095,7 @@ namespace NetIntelligentChat.Wpf
         {
             _welcome = BuildWelcome();
             _transcript.Children.Add(_welcome);
+            FitWelcome();
         }
 
         private void RemoveWelcome()
@@ -930,91 +1117,89 @@ namespace NetIntelligentChat.Wpf
             _transcript.Children.RemoveAt(index);
             _welcome = BuildWelcome();
             _transcript.Children.Insert(index, _welcome);
+            FitWelcome();
         }
 
+        /// <summary>
+        /// Пустой экран: заголовок, одно предложение о том, что делает агент, и несколько готовых вопросов строками. Без значка над заголовком,
+        /// без сетки одинаковых карточек и без плашек «база, модель, режим»: всё это уже видно в шапке и под полем ввода.
+        /// </summary>
         private FrameworkElement BuildWelcome()
         {
             var settings = _host.Settings;
             var branding = _host.Profile.Branding;
-            var root = new StackPanel { Margin = new Thickness(0, 40, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 640 };
+            var root = new StackPanel { Margin = new Thickness(4, 24, 4, 56), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center };
+            root.MaxWidth = 560;
 
-            var sparkIcon = Icons.Create("spark", 24, "Accent");
-            sparkIcon.HorizontalAlignment = HorizontalAlignment.Center;
-            sparkIcon.VerticalAlignment = VerticalAlignment.Center;
-            var mark = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(15), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 18), Child = sparkIcon }
-                .Themed(Border.BackgroundProperty, "AccentSoft");
-            root.Children.Add(mark);
-            root.Children.Add(new TextBlock { Text = branding.WelcomeTitle, FontSize = 26, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center }
+            root.Children.Add(new TextBlock { Text = branding.WelcomeTitle, FontSize = Ui.Display, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap }
                 .Themed(TextBlock.ForegroundProperty, "Text"));
             root.Children.Add(new TextBlock
             {
                 Text = branding.WelcomeSubtitle,
-                FontSize = 14,
+                FontSize = Ui.Message,
+                LineHeight = 22,
                 TextWrapping = TextWrapping.Wrap,
-                TextAlignment = TextAlignment.Center,
-                Margin = new Thickness(0, 8, 0, 22),
+                Margin = new Thickness(0, 8, 0, 24),
             }.Themed(TextBlock.ForegroundProperty, "Muted"));
-
-            // Что сейчас включено: база, модель и режим одной строкой значков.
-            var facts = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 22) };
-            facts.Children.Add(Fact(branding.ContextLabel, string.IsNullOrWhiteSpace(_host.Context.Name) ? "—" : _host.Context.Name));
-            facts.Children.Add(Fact(settings.EngineId == EngineIds.BuiltIn ? "Модель" : "Движок",
-                settings.EngineId == EngineIds.BuiltIn ? (string.IsNullOrWhiteSpace(settings.ModelId) ? "не выбрана" : settings.ModelId) : EngineIds.DisplayName(settings.EngineId)));
-            facts.Children.Add(Fact("Режим", _host.Mode.Mode == WriteMode.ReadWrite ? "запись с подтверждением" : "только чтение"));
-            root.Children.Add(facts);
 
             if (NeedsSetup(settings))
             {
-                var setupText = new TextBlock { Text = "Перед первым вопросом укажите провайдера и модель: адрес API, ключ и имя модели.", TextWrapping = TextWrapping.Wrap, FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center }
+                var setupText = new TextBlock { Text = Loc.T("Перед первым вопросом укажите провайдера и модель: адрес API, ключ и имя модели."), TextWrapping = TextWrapping.Wrap, FontSize = Ui.Body, VerticalAlignment = VerticalAlignment.Center }
                     .Themed(TextBlock.ForegroundProperty, "Text");
-                var setupButton = new Button { Content = "Открыть настройки", Margin = new Thickness(14, 0, 0, 0) }.Styled("PrimaryButton");
+                var setupButton = new Button { Content = Loc.T("Открыть настройки"), Margin = new Thickness(14, 0, 0, 0) }.Styled("PrimaryButton");
                 setupButton.Click += (s, e) => RunGuarded(() => OpenSettings("model"));
                 var setupRow = new DockPanel();
                 DockPanel.SetDock(setupButton, Dock.Right);
                 setupRow.Children.Add(setupButton);
                 setupRow.Children.Add(setupText);
-                root.Children.Add(new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 14, 12), Margin = new Thickness(0, 0, 0, 18), Child = setupRow }
+                root.Children.Add(new Border { CornerRadius = new CornerRadius(Ui.RadiusPanel), Padding = new Thickness(16, 12, 14, 12), Margin = new Thickness(0, 0, 0, 20), Child = setupRow }
                     .Themed(Border.BackgroundProperty, "WarnSoft"));
             }
 
             if (branding.Suggestions.Count > 0)
             {
-                var grid = new UniformGrid { Columns = 2 };
+                var list = new StackPanel { Margin = new Thickness(-12, 0, -12, 0) };
                 foreach (var suggestion in branding.Suggestions)
-                    grid.Children.Add(Suggestion(suggestion.Title, suggestion.Subtitle, suggestion.Prompt, suggestion.SendNow));
-                root.Children.Add(grid);
+                    list.Children.Add(Suggestion(suggestion.Title, suggestion.Subtitle, suggestion.Prompt, suggestion.SendNow));
+                root.Children.Add(list);
             }
 
             var note = new List<string>
             {
-                "Данные, которые запрашивает агент, уходят выбранной модели: " + Destination(settings) + ".",
+                Loc.F("Данные, которые запрашивает агент, уходят выбранной модели: {0}.", Destination(settings)),
                 branding.WriteConfirmationNote,
             };
             var extras = settings.EngineId == EngineIds.BuiltIn ? AccessSummary(settings) : null;
             if (extras != null && extras != branding.AccessHostName)
-                note.Add("Дополнительный доступ: " + extras.Replace(branding.AccessHostName + " · ", "") + ".");
+                note.Add(Loc.F("Дополнительный доступ: {0}.", extras.Replace(branding.AccessHostName + " · ", "")));
             if (!_host.ContextAllowed)
                 root.Children.Add(MessageFactory.Error(string.Format(branding.ContextDisabledFormat, _host.Context.Name, settings.AllowedDatabases)));
-            root.Children.Add(new TextBlock { Text = string.Join(" ", note), FontSize = 12, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 20, 0, 0) }
+            root.Children.Add(new TextBlock { Text = string.Join(" ", note), FontSize = Ui.Small, LineHeight = 18, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 24, 0, 0) }
                 .Themed(TextBlock.ForegroundProperty, "Faint"));
             return root;
         }
 
-        private static UIElement Fact(string label, string value)
+        /// <summary>Растягивает пустой экран на высоту видимой области, чтобы его содержимое стояло по центру, а не прижималось к верху.</summary>
+        private void FitWelcome()
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(new TextBlock { Text = label + "  ", FontSize = 12 }.Themed(TextBlock.ForegroundProperty, "Faint"));
-            row.Children.Add(new TextBlock { Text = value, FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 }.Themed(TextBlock.ForegroundProperty, "Text"));
-            return new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 5, 12, 5), Margin = new Thickness(4), Child = row }
-                .Themed(Border.BackgroundProperty, "Surface");
+            if (_welcome == null)
+                return;
+            _welcome.MinHeight = Math.Max(0, _scroll.ViewportHeight - _transcript.Margin.Top - _transcript.Margin.Bottom);
         }
 
         private Button Suggestion(string title, string description, string prompt, bool sendNow)
         {
-            var content = new StackPanel();
-            content.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, "Text"));
-            content.Children.Add(new TextBlock { Text = description, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) }.Themed(TextBlock.ForegroundProperty, "Muted"));
-            var button = new Button { Content = content, Margin = new Thickness(4), MinHeight = 66 }.Styled("SuggestionButton");
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = title, FontSize = Ui.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, "Text"));
+            text.Children.Add(new TextBlock { Text = description, FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) }.Themed(TextBlock.ForegroundProperty, "Muted"));
+            var arrow = Icons.Create("chevronRight", 13, "Faint");
+            arrow.VerticalAlignment = VerticalAlignment.Center;
+            arrow.Margin = new Thickness(12, 0, 0, 0);
+            var row = new DockPanel();
+            DockPanel.SetDock(arrow, Dock.Right);
+            row.Children.Add(arrow);
+            row.Children.Add(text);
+            var button = new Button { Content = row, Margin = new Thickness(0, 1, 0, 1) }.Styled("SuggestionButton");
             AutomationProperties.SetAutomationId(button, UiIds.Suggestion);
             AutomationProperties.SetName(button, title);
             button.Click += (s, e) =>
@@ -1034,8 +1219,8 @@ namespace NetIntelligentChat.Wpf
         private static string Destination(ChatSettings settings)
         {
             if (settings.EngineId == EngineIds.BuiltIn)
-                return Uri.TryCreate(settings.BuiltIn.BaseUrl, UriKind.Absolute, out var uri) ? uri.Host : "адрес API не задан";
-            return "через движок «" + EngineIds.DisplayName(settings.EngineId) + "» к провайдеру, указанному в его настройках";
+                return Uri.TryCreate(settings.BuiltIn.BaseUrl, UriKind.Absolute, out var uri) ? uri.Host : Loc.T("адрес API не задан");
+            return Loc.F("через движок «{0}» к провайдеру, указанному в его настройках", EngineIds.DisplayName(settings.EngineId));
         }
 
         // ---- IChatSink: события агента из фоновых потоков (через GatedSink) ----
@@ -1046,22 +1231,22 @@ namespace NetIntelligentChat.Wpf
             {
                 case ChatState.Starting:
                     SetBusy(true);
-                    SetStatus("Запуск: " + detail + "…");
+                    SetStatus(Loc.F("Запуск: {0}…", detail));
                     break;
                 case ChatState.Busy:
                     SetBusy(true);
-                    SetStatus("Агент отвечает…");
+                    SetStatus(Loc.T("Агент отвечает… Esc — остановить"));
                     break;
                 case ChatState.Failed:
                     SetBusy(false);
-                    SetStatus("Агент недоступен. Исправьте настройки или повторите сообщение.");
+                    SetStatus(Loc.T("Агент недоступен. Исправьте настройки или повторите сообщение."));
                     break;
                 case ChatState.Stopped:
                     SetBusy(false);
                     break;
                 default:
                     SetBusy(false);
-                    SetStatus("Готов к работе.");
+                    SetStatus(IdleHint);
                     break;
             }
         });
@@ -1179,16 +1364,16 @@ namespace NetIntelligentChat.Wpf
                 _assistant = null;
                 var lines = new List<string>();
                 if (!string.IsNullOrWhiteSpace(request.Kind))
-                    lines.Add("Тип: " + request.Kind);
+                    lines.Add(Loc.F("Тип: {0}", request.Kind));
                 if (!string.IsNullOrWhiteSpace(request.RawInput))
                     lines.Add(request.RawInput.Length > 600 ? request.RawInput.Substring(0, 600) + "…" : request.RawInput);
                 var buttons = request.Options.Select((o, i) => new CardButton(string.IsNullOrWhiteSpace(o.Name) ? o.OptionId : o.Name, UiIds.PermissionPrefix + i)).ToList();
-                var created = new DecisionCard("Движок «" + (request.Title ?? "инструмент") + "» просит разрешение", lines, buttons, "Accent");
+                var created = new DecisionCard(Loc.F("Движок «{0}» просит разрешение", request.Title ?? Loc.T("инструмент")), lines, buttons, "Accent");
                 AddCard(created);
                 return created;
             }).Task.ConfigureAwait(false);
 
-            using (cancellation.Register(() => Post(() => card.Resolve(-1, "отменено"))))
+            using (cancellation.Register(() => Post(() => card.Resolve(-1, Loc.T("отменено")))))
             {
                 var index = await card.Result.ConfigureAwait(false);
                 return index >= 0 && index < request.Options.Length ? request.Options[index].OptionId : null;
@@ -1203,21 +1388,21 @@ namespace NetIntelligentChat.Wpf
                 _assistant = null;
                 var lines = new List<string>(request.Lines ?? new string[0])
                 {
-                    "Ожидает вашего решения до " + DateTime.Now.Add(timeout).ToString("HH:mm:ss") + ".",
+                    Loc.F("Ожидает вашего решения до {0}.", DateTime.Now.Add(timeout).ToString("HH:mm:ss")),
                 };
-                var created = new DecisionCard("Агент просит: " + request.Title, lines,
-                    new[] { new CardButton("Подтвердить", UiIds.Approve), new CardButton("Отклонить", UiIds.Reject) }, "Warn", approveIndex: 0);
+                var created = new DecisionCard(Loc.F("Агент просит: {0}", request.Title), lines,
+                    new[] { new CardButton(Loc.T("Подтвердить"), UiIds.Approve), new CardButton(Loc.T("Отклонить"), UiIds.Reject) }, "Warn", approveIndex: 0, subject: request.Title);
                 AddCard(created);
-                SetStatus("Ожидается ваше решение.");
+                SetStatus(Loc.T("Ожидается ваше решение."));
                 return created;
             }).Task.ConfigureAwait(false);
 
-            using (cancellation.Register(() => Post(() => card.Resolve(-1, "отменено"))))
+            using (cancellation.Register(() => Post(() => card.Resolve(-1, Loc.T("отменено")))))
             {
                 var finished = await Task.WhenAny(card.Result, Task.Delay(timeout)).ConfigureAwait(false);
                 if (finished != card.Result)
                 {
-                    Post(() => card.Resolve(-1, "время ожидания вышло"));
+                    Post(() => card.Resolve(-1, Loc.T("время ожидания вышло")));
                     return ConfirmationDecision.TimedOut;
                 }
                 var index = await card.Result.ConfigureAwait(false);
@@ -1255,7 +1440,7 @@ namespace NetIntelligentChat.Wpf
         private void CancelOpenCards()
         {
             foreach (var card in _openCards.ToArray())
-                card.Resolve(-1, "отменено");
+                card.Resolve(-1, Loc.T("отменено"));
             _openCards.Clear();
         }
 
@@ -1265,9 +1450,21 @@ namespace NetIntelligentChat.Wpf
             if (_thinking != null)
                 _transcript.Children.Remove(_thinking);
             _transcript.Children.Add(element);
+            if (!_restoring)
+                Ui.Appear(element);
             UpdateThinking();
             if (atBottom)
                 _scroll.ScrollToEnd();
+        }
+
+        /// <summary>Узкое окно: подписи под полем ввода сворачиваются до значков, полный текст остаётся в подсказках.</summary>
+        private void ApplyCompact()
+        {
+            var compact = ActualWidth - (_sidebar.Visibility == Visibility.Visible && !_sidebarOverlay ? SidebarWidth : 0) < 640;
+            _accessText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            _picker.Compact(compact);
+            _modeMenu.Compact(compact);
+            _effortMenu.Compact(compact);
         }
 
         /// <summary>Мигающие точки под беседой, пока агент работает, а текста ответа ещё нет и вопроса к пользователю нет.</summary>
@@ -1285,6 +1482,15 @@ namespace NetIntelligentChat.Wpf
             }
             _thinking = new ThinkingDots();
             _transcript.Children.Add(_thinking);
+        }
+
+        private void OnTranscriptWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (e.Handled || (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                return;
+            var lines = SystemParameters.WheelScrollLines > 0 ? SystemParameters.WheelScrollLines : 3; // -1 в настройке Windows значит «страница за щелчок»: берём обычные 3 строки
+            _scroll.ScrollToVerticalOffset(_scroll.VerticalOffset - e.Delta / 120.0 * lines * 16);
+            e.Handled = true;
         }
 
         private bool IsAtBottom() => _scroll.ScrollableHeight - _scroll.VerticalOffset < 40;
@@ -1307,7 +1513,11 @@ namespace NetIntelligentChat.Wpf
             UpdateThinking();
         }
 
-        private void SetStatus(string text) => _status.Text = text;
+        private void SetStatus(string text)
+        {
+            _statusIdle = text == IdleHint;
+            _status.Text = text;
+        }
 
         private void Post(Action action)
         {
@@ -1340,9 +1550,40 @@ namespace NetIntelligentChat.Wpf
         /// <summary>Содержимое окна выбора модели для снимка.</summary>
         internal FrameworkElement PreviewModelPicker() => _picker.TakePanelForPreview();
 
+        /// <summary>Список режимов доступа для снимка.</summary>
+        internal FrameworkElement PreviewModeMenu() => _modeMenu.TakePanelForPreview();
+
+        /// <summary>Список усилия рассуждения для снимка.</summary>
+        internal FrameworkElement PreviewEffortMenu() => _effortMenu.TakePanelForPreview();
+
         internal void PreviewAdd(UIElement element) => Add(element);
 
+        /// <summary>Для снимков и проверок: «docked» список слева, «overlay» поверх беседы, «hidden» скрыт.</summary>
+        internal string PreviewSidebarMode() => !_sidebarWanted ? "hidden" : _sidebarOverlay ? "overlay" : "docked";
+
+        internal void PreviewToggleSidebar() => ToggleSidebar();
+
+        /// <summary>Помещается ли пустой экран в видимую ширину беседы (раньше он был фиксированной ширины и обрезался).</summary>
+        internal bool PreviewWelcomeFits() => _welcome == null || _welcome.ActualWidth <= _scroll.ViewportWidth - 56 + 0.5;
+
+        /// <summary>Ставит клавиатурный фокус на кнопку режима; возвращает, получилось ли (окно должно быть активным).</summary>
+        internal bool PreviewFocusModeChip()
+        {
+            _modeMenu.Chip.Focus();
+            return _modeMenu.Chip.IsKeyboardFocused;
+        }
+
         internal void PreviewSetInput(string text) => _input.Text = text;
+
+        internal string PreviewInput => _input.Text;
+
+        internal int PreviewTranscriptCount => _transcript.Children.Count;
+
+        /// <summary>Перерисовывает список чатов, чтобы открытый чат был в нём выбран (в живом окне это делает сам выбор пользователя).</summary>
+        internal void PreviewRefreshList() => RefreshList();
+
+        /// <summary>Прокручивает беседу к началу (для снимка ответа целиком).</summary>
+        internal void PreviewScrollTop() => _scroll.ScrollToHome();
 
         public void Dispose()
         {
@@ -1350,12 +1591,13 @@ namespace NetIntelligentChat.Wpf
                 return;
             _host.SettingsChanged -= OnSettingsChanged;
             _host.Mode.Changed -= OnModeChangedElsewhere;
+            _host.EffortChanged -= OnEffortChangedElsewhere;
             ChatTheme.Changed -= OnThemeChanged;
             var session = _session;
             _session = null;
             session?.Dispose();
             foreach (var card in _openCards.ToArray())
-                card.Resolve(-1, "отменено");
+                card.Resolve(-1, Loc.T("отменено"));
         }
     }
 }

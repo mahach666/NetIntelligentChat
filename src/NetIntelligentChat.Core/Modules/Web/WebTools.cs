@@ -11,6 +11,7 @@ using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Mcp;
 using NetIntelligentChat.Core.Host;
 using static NetIntelligentChat.Core.Tools.ToolArgs;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Tools
 {
@@ -58,7 +59,7 @@ namespace NetIntelligentChat.Core.Tools
 
         public IReadOnlyList<McpToolDefinition> ListTools() => _all;
 
-        public string Describe(string toolName, JObject arguments) => toolName == "web_fetch" ? "Сеть: " + (string)arguments?["url"] : null;
+        public string Describe(string toolName, JObject arguments) => toolName == "web_fetch" ? Loc.F("Сеть: {0}", (string)arguments?["url"]) : null;
 
         public async Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation)
         {
@@ -157,11 +158,11 @@ namespace NetIntelligentChat.Core.Tools
 
             var lines = new[]
             {
-                "Узел: " + uri.Host + (uri.IsDefaultPort ? "" : ":" + uri.Port),
-                "Адрес: " + (uri.ToString().Length > 300 ? uri.ToString().Substring(0, 300) + "…" : uri.ToString()),
-                "Сам адрес и параметры в нём уйдут на этот узел. Подтверждение действует на узел до конца чата.",
+                Loc.F("Узел: {0}", uri.Host + (uri.IsDefaultPort ? "" : ":" + uri.Port)),
+                Loc.F("Адрес: {0}", uri.ToString().Length > 300 ? uri.ToString().Substring(0, 300) + "…" : uri.ToString()),
+                Loc.T("Сам адрес и параметры в нём уйдут на этот узел. Подтверждение действует на узел до конца чата."),
             };
-            var decision = await _confirmations.RequestAsync(new ConfirmationRequest { Title = "Открыть адрес в сети", Lines = lines }, ConfirmTimeout, ct).ConfigureAwait(false);
+            var decision = await _confirmations.RequestAsync(new ConfirmationRequest { Title = Loc.T("Открыть адрес в сети"), Lines = lines }, ConfirmTimeout, ct).ConfigureAwait(false);
             _log?.Invoke("confirmation", new { tool = "web_fetch", host = uri.Host, decision = decision.ToString() });
             if (decision != ConfirmationDecision.Approved)
                 throw new ToolFailure(decision == ConfirmationDecision.Rejected

@@ -91,7 +91,7 @@ namespace NetIntelligentChat.Core.Tools
                         _log?.Invoke("write-refused", new { tool = name, reason = "read-only" });
                         return McpToolResult.Error(WriteModeSwitch.ReadOnlyRefusal);
                     }
-                    var decision = await _confirmations.RequestAsync(entry.Confirm(args), _confirmTimeout, cancellation).ConfigureAwait(false);
+                    var decision = await _mode.ConfirmWriteAsync(_confirmations, entry.Confirm(args), _confirmTimeout, cancellation, _log, name).ConfigureAwait(false);
                     if (decision != ConfirmationDecision.Approved)
                     {
                         _log?.Invoke("write-declined", new { tool = name, decision = decision.ToString() });

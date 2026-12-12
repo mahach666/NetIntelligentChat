@@ -14,6 +14,7 @@ using NetIntelligentChat.Core.Mcp;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Core.Tools;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Extensions
 {
@@ -86,7 +87,7 @@ namespace NetIntelligentChat.Core.Extensions
             var label = string.IsNullOrWhiteSpace(server.Name) ? prefix : server.Name;
             if (string.IsNullOrWhiteSpace(server.Url) && !_allowLocal)
             {
-                _notice?.Invoke("Расширение «" + label + "» пропущено: это локальная программа, а запуск локальных серверов выключен в настройках чата.");
+                _notice?.Invoke(Loc.F("Расширение «{0}» пропущено: это локальная программа, а запуск локальных серверов выключен в настройках чата.", label));
                 return;
             }
 
@@ -112,11 +113,11 @@ namespace NetIntelligentChat.Core.Extensions
             }
             catch (Exception ex) when (!(ex is OperationCanceledException) || !cancellation.IsCancellationRequested)
             {
-                var detail = ex is OperationCanceledException ? "не ответил за " + (int)timeout.TotalSeconds + " с" : ex.Message;
+                var detail = ex is OperationCanceledException ? Loc.F("не ответил за {0} с", (int)timeout.TotalSeconds) : ex.Message;
                 var stderr = client?.Diagnostics();
                 client?.Dispose();
                 _log?.Invoke("mcp-failed", new { server = label, detail });
-                _notice?.Invoke("Расширение «" + label + "» не подключилось: " + detail + (string.IsNullOrWhiteSpace(stderr) ? "" : "\n" + LastLines(stderr, 3)));
+                _notice?.Invoke(Loc.F("Расширение «{0}» не подключилось: {1}", label, detail) + (string.IsNullOrWhiteSpace(stderr) ? "" : "\n" + LastLines(stderr, 3)));
             }
         }
 
@@ -148,7 +149,7 @@ namespace NetIntelligentChat.Core.Extensions
         public string Describe(string toolName, JObject arguments)
         {
             var entry = Find(toolName);
-            return entry == null ? null : "Расширение " + (string.IsNullOrWhiteSpace(entry.Server.Name) ? entry.Prefix : entry.Server.Name) + ": " + entry.Remote.Name;
+            return entry == null ? null : Loc.F("Расширение {0}: {1}", string.IsNullOrWhiteSpace(entry.Server.Name) ? entry.Prefix : entry.Server.Name, entry.Remote.Name);
         }
 
         public async Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation)
@@ -161,13 +162,13 @@ namespace NetIntelligentChat.Core.Extensions
             {
                 var lines = new List<string>
                 {
-                    "Сервер: " + (string.IsNullOrWhiteSpace(entry.Server.Name) ? entry.Prefix : entry.Server.Name) + (string.IsNullOrWhiteSpace(entry.Server.Url) ? " (локальная программа)" : " (" + HostOf(entry.Server.Url) + ")"),
-                    "Инструмент: " + entry.Remote.Name,
+                    Loc.F("Сервер: {0}", string.IsNullOrWhiteSpace(entry.Server.Name) ? entry.Prefix : entry.Server.Name) + (string.IsNullOrWhiteSpace(entry.Server.Url) ? Loc.T(" (локальная программа)") : " (" + HostOf(entry.Server.Url) + ")"),
+                    Loc.F("Инструмент: {0}", entry.Remote.Name),
                 };
                 if (!string.IsNullOrWhiteSpace(entry.Remote.Description))
                     lines.Add(Truncate(entry.Remote.Description.Trim().Replace("\n", " "), 200));
-                lines.Add("Аргументы: " + Truncate((arguments ?? new JObject()).ToString(Formatting.None), 600));
-                var decision = await _confirmations.RequestAsync(new ConfirmationRequest { Title = "Вызвать инструмент расширения", Lines = lines.ToArray() }, ConfirmTimeout, cancellation).ConfigureAwait(false);
+                lines.Add(Loc.F("Аргументы: {0}", Truncate((arguments ?? new JObject()).ToString(Formatting.None), 600)));
+                var decision = await _confirmations.RequestAsync(new ConfirmationRequest { Title = Loc.T("Вызвать инструмент расширения"), Lines = lines.ToArray() }, ConfirmTimeout, cancellation).ConfigureAwait(false);
                 _log?.Invoke("confirmation", new { tool = name, decision = decision.ToString() });
                 if (decision == ConfirmationDecision.Rejected)
                     return McpToolResult.Refused("Пользователь отклонил вызов инструмента расширения. Не повторяй без новой просьбы.");

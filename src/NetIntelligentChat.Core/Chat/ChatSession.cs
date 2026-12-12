@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Chat
 {
@@ -188,7 +189,7 @@ namespace NetIntelligentChat.Core.Chat
             }
             catch (OperationCanceledException)
             {
-                Fail("«" + _agent.DisplayName + "» не ответил за " + (int)_startTimeout.TotalSeconds + " с. Проверьте настройки и ключи провайдера.");
+                Fail(Loc.F("«{0}» не ответил за {1} с. Проверьте настройки и ключи провайдера.", _agent.DisplayName, (int)_startTimeout.TotalSeconds));
                 return false;
             }
             catch (AgentException ex)

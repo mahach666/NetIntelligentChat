@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
@@ -29,34 +30,40 @@ namespace NetIntelligentChat.Wpf
         private readonly TaskCompletionSource<int> _result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly string _title;
         private readonly int _approveIndex;
+        private readonly string _subject;
 
-        /// <param name="accentKey">Ключ цвета палитры для полоски слева (Warn для записи, Accent для вопросов движка).</param>
+        /// <param name="accentKey">Ключ цвета палитры для значка и подложки заголовка (Warn для записи, Accent для вопросов движка).</param>
         /// <param name="approveIndex">Кнопка, которая означает «да»: после выбора в свёрнутой строке рядом с ней галочка. -1: без оценки.</param>
-        public DecisionCard(string title, IEnumerable<string> lines, IReadOnlyList<CardButton> buttons, string accentKey, int approveIndex = -1)
+        /// <param name="subject">Что решалось, коротко («добавить заметку»): после ответа свёрнутая строка читается как «Подтверждено · добавить заметку». Без него в строке заголовок карточки и название нажатой кнопки.</param>
+        public DecisionCard(string title, IEnumerable<string> lines, IReadOnlyList<CardButton> buttons, string accentKey, int approveIndex = -1, string subject = null)
         {
             _title = title;
+            _subject = subject;
             _approveIndex = approveIndex;
-            CornerRadius = new CornerRadius(12);
+            CornerRadius = new CornerRadius(Ui.RadiusPanel);
             BorderThickness = new Thickness(1);
             Padding = new Thickness(0);
-            Margin = new Thickness(0, 8, 0, 8);
-            this.Themed(BackgroundProperty, "Raised").Themed(BorderBrushProperty, accentKey);
+            Margin = new Thickness(0, 10, 0, 10);
+            this.Themed(BackgroundProperty, "Raised").Themed(BorderBrushProperty, "BorderStrong");
             AccentKey = accentKey;
 
-            var stripe = new Border { Width = 4, CornerRadius = new CornerRadius(11, 0, 0, 11) }.Themed(BackgroundProperty, accentKey);
-            var body = new StackPanel { Margin = new Thickness(14, 12, 14, 12) };
-
+            // Заголовок на подложке цвета вопроса: запись (Warn) и вопрос движка (Accent) различаются сразу. Цветной полоски слева нет.
             var header = new StackPanel { Orientation = Orientation.Horizontal };
             var icon = Icons.Create("lock", 15, accentKey);
-            icon.Margin = new Thickness(0, 1, 8, 0);
+            icon.Margin = new Thickness(0, 1, 9, 0);
+            icon.VerticalAlignment = VerticalAlignment.Top;
             header.Children.Add(icon);
-            header.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 14, TextWrapping = TextWrapping.Wrap, MaxWidth = 640 }.Themed(TextBlock.ForegroundProperty, "Text"));
-            body.Children.Add(header);
+            header.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = Ui.Message, TextWrapping = TextWrapping.Wrap, MaxWidth = 620 }.Themed(TextBlock.ForegroundProperty, "Text"));
+            var headerBand = new Border { Padding = new Thickness(14, 11, 14, 11), CornerRadius = new CornerRadius(Ui.RadiusPanel - 1, Ui.RadiusPanel - 1, 0, 0), Child = header }
+                .Themed(BackgroundProperty, accentKey + "Soft");
 
+            var details = new Grid { Margin = new Thickness(14, 10, 14, 0) };
+            details.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            details.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             foreach (var line in lines ?? new string[0])
-                body.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(23, 5, 0, 0) }.Themed(TextBlock.ForegroundProperty, "Muted"));
+                AddDetail(details, line);
 
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(23, 12, 0, 0) };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 12, 14, 14) };
             for (var i = 0; i < buttons.Count; i++)
             {
                 var index = i;
@@ -68,15 +75,41 @@ namespace NetIntelligentChat.Wpf
                 button.Click += (s, e) => Resolve(index, buttons[index].Text);
                 row.Children.Add(button);
             }
-            body.Children.Add(row);
 
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(body, 1);
-            grid.Children.Add(stripe);
-            grid.Children.Add(body);
-            Child = grid;
+            var body = new StackPanel();
+            body.Children.Add(headerBand);
+            body.Children.Add(details);
+            body.Children.Add(row);
+            Child = body;
+        }
+
+        /// <summary>
+        /// Строка вида «Тип: Папка проектов» раскладывается на подпись и значение в два столбца (так сверять запись с намерением быстрее),
+        /// остальные строки идут обычным текстом. Подпись узнаём по короткому началу до «: », JSON и длинные фразы не трогаем.
+        /// </summary>
+        private static void AddDetail(Grid grid, string line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                return;
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var row = grid.RowDefinitions.Count - 1;
+            var split = line.IndexOf(": ", StringComparison.Ordinal);
+            var key = split > 0 && split <= 28 ? line.Substring(0, split) : null;
+            if (key != null && key.IndexOfAny(new[] { '{', '}', '[', ']', '"', '\n' }) < 0)
+            {
+                var label = new TextBlock { Text = key, FontSize = Ui.Small, Margin = new Thickness(0, 3, 16, 3), VerticalAlignment = VerticalAlignment.Top }.Themed(TextBlock.ForegroundProperty, "Muted");
+                var value = new TextBlock { Text = line.Substring(split + 2), FontSize = Ui.Body, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }.Themed(TextBlock.ForegroundProperty, "Text");
+                Grid.SetRow(label, row);
+                Grid.SetRow(value, row);
+                Grid.SetColumn(value, 1);
+                grid.Children.Add(label);
+                grid.Children.Add(value);
+                return;
+            }
+            var plain = new TextBlock { Text = line, FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3) }.Themed(TextBlock.ForegroundProperty, "Muted");
+            Grid.SetRow(plain, row);
+            Grid.SetColumnSpan(plain, 2);
+            grid.Children.Add(plain);
         }
 
         public string AccentKey { get; }
@@ -88,10 +121,14 @@ namespace NetIntelligentChat.Wpf
         {
             if (!_result.TrySetResult(index))
                 return;
-            Collapse(index < 0 ? summary : _title + ": " + summary, index < 0 ? "faint" : index == _approveIndex ? "ok" : "no");
+            var verdict = index < 0 ? "faint" : index == _approveIndex ? "ok" : "no";
+            if (_subject != null)
+                Collapse(verdict == "ok" ? Loc.T("Подтверждено") : verdict == "no" ? Loc.T("Отклонено") : Loc.F("Без ответа ({0})", summary), _subject, verdict);
+            else
+                Collapse(index < 0 ? summary : _title + ": " + summary, null, verdict);
         }
 
-        private void Collapse(string text, string verdict)
+        private void Collapse(string text, string rest, string verdict)
         {
             BorderThickness = new Thickness(0);
             Padding = new Thickness(0);
@@ -104,7 +141,20 @@ namespace NetIntelligentChat.Wpf
             icon.VerticalAlignment = VerticalAlignment.Center;
             icon.Margin = new Thickness(0, 0, 8, 0);
             row.Children.Add(icon);
-            row.Children.Add(new TextBlock { Text = text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, MaxWidth = 700 }.Themed(TextBlock.ForegroundProperty, "Muted"));
+            var line = new TextBlock { FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, MaxWidth = 680 }.Themed(TextBlock.ForegroundProperty, "Muted");
+            if (rest == null)
+            {
+                line.Text = text;
+            }
+            else
+            {
+                // Решение заметнее предмета решения: «Подтверждено» вес и цвет текста, дальше «· добавить заметку» тише.
+                var verdictRun = new System.Windows.Documents.Run(text) { FontWeight = FontWeights.SemiBold };
+                verdictRun.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Text");
+                line.Inlines.Add(verdictRun);
+                line.Inlines.Add(new System.Windows.Documents.Run("  ·  " + rest));
+            }
+            row.Children.Add(line);
             Child = row;
         }
     }
