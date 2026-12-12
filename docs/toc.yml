@@ -6,6 +6,8 @@
   href: hosting.md
 - name: Extensibility
   href: extensibility.md
+- name: Connecting models
+  href: connections.md
 - name: Localization
   href: localization.md
 - name: Architecture

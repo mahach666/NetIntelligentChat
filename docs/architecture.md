@@ -8,7 +8,8 @@ Host (Pilot, Revit, …)                              NetIntelligentChat
 │ IChatSurface (a tab)      │                     │  ├─ BuiltInAgentConnection (over HTTP)  │
 │ IMcpToolProvider (ToolSet)│                     │  ├─ ChatSession, ChatRecorder, history  │
 └───────────────────────────┘                     │  └─ modules: files, web, mcp, content,  │
-                                                  │     datasets, toolsources, engines      │
+                                                  │     datasets, toolsources, accounts,    │
+                                                  │     engines                             │
                                                   └─────────────────────────────────────────┘
 ```
 

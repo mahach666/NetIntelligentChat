@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- Connecting models without an API key: sign-in with an OpenRouter account in the browser (the `accounts` module, part of `StandardModules()`) and a catalog of twelve command-line agents over ACP (Claude adapter, Codex, Gemini, Copilot, Qwen, Kimi, Cursor, Junie, Cline, Auggie, Kilo, Mistral Vibe) plus the user's own programs in `engines.json`. The programs do their own sign-in; every permission request becomes a confirmation card. See [Connecting models](docs/connections.md).
+- Settings of every external engine are kept separately; the window can check a program, list its models and start its sign-in.
+
 ## [0.1.0] - 2026-12-12
 
 First release.
