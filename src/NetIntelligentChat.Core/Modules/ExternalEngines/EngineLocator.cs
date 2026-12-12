@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace NetIntelligentChat.Core.Settings
 {
-    /// <summary>Поиск исполняемого файла движка: явный путь из настроек, затем PATH и привычные каталоги установки.</summary>
+    /// <summary>Finding an engine's executable: the explicit path from the settings, then PATH and the usual install directories.</summary>
     public static class EngineLocator
     {
         public static string[] ExecutableNames(string engineId)
@@ -18,9 +18,9 @@ namespace NetIntelligentChat.Core.Settings
             }
         }
 
-        /// <param name="explicitPath">Путь из настроек. Если задан, ищем только его.</param>
-        /// <param name="pathVariable">Значение переменной PATH.</param>
-        /// <param name="extraDirectories">Привычные каталоги установки (профиль пользователя, npm, scoop).</param>
+        /// <param name="explicitPath">The path from the settings. If set, only it is looked at.</param>
+        /// <param name="pathVariable">The value of the PATH variable.</param>
+        /// <param name="extraDirectories">The usual install directories (the user profile, npm, scoop).</param>
         public static string Find(string engineId, string explicitPath, string pathVariable, IEnumerable<string> extraDirectories) =>
             FindByNames(ExecutableNames(engineId), explicitPath, pathVariable, extraDirectories);
 
@@ -48,7 +48,7 @@ namespace NetIntelligentChat.Core.Settings
                     }
                     catch (ArgumentException)
                     {
-                        break; // в PATH встречаются каталоги с недопустимыми символами
+                        break; // PATH may contain directories with invalid characters
                     }
                     if (File.Exists(candidate))
                         return candidate;
@@ -57,7 +57,7 @@ namespace NetIntelligentChat.Core.Settings
             return null;
         }
 
-        /// <summary>Каталоги, где движки обычно оказываются после установки без правки PATH.</summary>
+        /// <summary>Directories where engines usually end up after an installation that does not edit PATH.</summary>
         public static IEnumerable<string> WellKnownDirectories(string userProfile, string appData, string localAppData, string productId = "NetIntelligentChat")
         {
             if (!string.IsNullOrEmpty(userProfile))

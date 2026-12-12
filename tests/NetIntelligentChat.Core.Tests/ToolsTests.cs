@@ -44,7 +44,7 @@ namespace NetIntelligentChat.Core.Tests
             {
                 var policy = new FolderPolicy(new[] { new FolderGrant { Path = dir.Path, Write = false } });
                 var ex = Assert.Throws<ToolFailure>(() => policy.Authorize("x.txt", write: true));
-                Assert.Contains("запись не разрешена", ex.Message);
+                Assert.Contains("Writing is not allowed", ex.Message);
             }
         }
 
@@ -76,12 +76,12 @@ namespace NetIntelligentChat.Core.Tests
                 }
                 catch (Exception)
                 {
-                    return; // нет прав на символьные ссылки в этой среде: проверять нечего
+                    return; // no permission for symbolic links in this environment: nothing to check
                 }
                 var policy = new FolderPolicy(new[] { new FolderGrant { Path = dir.Path } });
 
                 var ex = Assert.Throws<ToolFailure>(() => policy.Authorize(Path.Combine("link", "secret.txt"), false));
-                Assert.Contains("ссылк", ex.Message);
+                Assert.Contains("link", ex.Message);
             }
         }
 
@@ -167,11 +167,11 @@ namespace NetIntelligentChat.Core.Tests
         {
             using (var rig = new Rig())
             {
-                rig.File("a.txt", "один\nдва\nтри\nчетыре\n");
+                rig.File("a.txt", "one\ntwo\nthree\nfour\n");
 
                 var (_, json, _) = await rig.Call("fs_read", new { path = "a.txt", offset = 2, limit = 2 });
 
-                Assert.Equal("2\tдва\n3\tтри", (string)json["text"]);
+                Assert.Equal("2\ttwo\n3\tthree", (string)json["text"]);
                 Assert.Equal(2, (int)json["fromLine"]);
                 Assert.True((bool)json["truncated"]);
             }
@@ -189,9 +189,9 @@ namespace NetIntelligentChat.Core.Tests
                 var big = await rig.Call("fs_read", new { path = "big.txt" });
 
                 Assert.True(binary.IsError);
-                Assert.Contains("бинарный", binary.Text);
+                Assert.Contains("binary", binary.Text);
                 Assert.True((bool)big.Json["truncated"]);
-                Assert.Contains("лимита", (string)big.Json["note"]);
+                Assert.Contains("limit", (string)big.Json["note"]);
             }
         }
 
@@ -201,11 +201,11 @@ namespace NetIntelligentChat.Core.Tests
             using (var rig = new Rig())
             {
                 System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
-                File.WriteAllBytes(rig.File("old.txt"), Encoding.GetEncoding(1251).GetBytes("Привет, мир"));
+                File.WriteAllBytes(rig.File("old.txt"), Encoding.GetEncoding(1251).GetBytes("Hello, world"));
 
                 var (_, json, _) = await rig.Call("fs_read", new { path = "old.txt" });
 
-                Assert.Contains("Привет, мир", (string)json["text"]);
+                Assert.Contains("Hello, world", (string)json["text"]);
             }
         }
 
@@ -214,8 +214,8 @@ namespace NetIntelligentChat.Core.Tests
         {
             using (var rig = new Rig())
             {
-                rig.File("src/a.cs", "class A {}\n// TODO: проверить\n");
-                rig.File("src/b.txt", "todo в другом файле");
+                rig.File("src/a.cs", "class A {}\n// TODO: check\n");
+                rig.File("src/b.txt", "todo in another file");
                 rig.File(".git/config", "todo hidden");
                 rig.File("bin/x.txt", "todo bin");
 
@@ -237,7 +237,7 @@ namespace NetIntelligentChat.Core.Tests
             {
                 var result = await rig.Call("fs_search", new { pattern = "(", regex = true });
                 Assert.True(result.IsError);
-                Assert.Contains("регулярное", result.Text);
+                Assert.Contains("regular", result.Text);
             }
         }
 
@@ -262,16 +262,16 @@ namespace NetIntelligentChat.Core.Tests
             {
                 rig.Mode.Set(WriteMode.ReadWrite);
                 rig.Confirmations.Decision = ConfirmationDecision.Rejected;
-                var rejected = await rig.Call("fs_write", new { path = "docs/n.txt", content = "привет" });
+                var rejected = await rig.Call("fs_write", new { path = "docs/n.txt", content = "hello" });
                 Assert.True(rejected.IsError);
                 Assert.False(File.Exists(Path.Combine(rig.Dir.Path, "docs", "n.txt")));
 
                 rig.Confirmations.Decision = ConfirmationDecision.Approved;
-                var approved = await rig.Call("fs_write", new { path = "docs/n.txt", content = "привет" });
+                var approved = await rig.Call("fs_write", new { path = "docs/n.txt", content = "hello" });
 
                 Assert.False(approved.IsError);
-                Assert.Equal("привет", File.ReadAllText(Path.Combine(rig.Dir.Path, "docs", "n.txt")));
-                Assert.Contains(rig.Confirmations.Requests.Last().Lines, l => l.Contains("Новый файл"));
+                Assert.Equal("hello", File.ReadAllText(Path.Combine(rig.Dir.Path, "docs", "n.txt")));
+                Assert.Contains(rig.Confirmations.Requests.Last().Lines, l => l.Contains("New file"));
             }
         }
 
@@ -281,15 +281,15 @@ namespace NetIntelligentChat.Core.Tests
             using (var rig = new Rig())
             {
                 rig.Mode.Set(WriteMode.ReadWrite);
-                var path = rig.File("a.txt", "старое");
+                var path = rig.File("a.txt", "old");
 
-                var refused = await rig.Call("fs_write", new { path = "a.txt", content = "новое" });
+                var refused = await rig.Call("fs_write", new { path = "a.txt", content = "new" });
                 Assert.True(refused.IsError);
-                Assert.Equal("старое", File.ReadAllText(path));
+                Assert.Equal("old", File.ReadAllText(path));
 
-                var allowed = await rig.Call("fs_write", new { path = "a.txt", content = "новое", overwrite = true });
+                var allowed = await rig.Call("fs_write", new { path = "a.txt", content = "new", overwrite = true });
                 Assert.False(allowed.IsError);
-                Assert.Equal("новое", File.ReadAllText(path));
+                Assert.Equal("new", File.ReadAllText(path));
             }
         }
 
@@ -315,12 +315,12 @@ namespace NetIntelligentChat.Core.Tests
             {
                 rig.Mode.Set(WriteMode.ReadWrite);
                 var path = rig.File("a.txt");
-                File.WriteAllText(path, "строка 1\r\nстрока 2\r\nстрока 3\r\n");
+                File.WriteAllText(path, "line 1\r\nline 2\r\nline 3\r\n");
 
-                var result = await rig.Call("fs_edit", new { path = "a.txt", old = "строка 2", @new = "вторая" });
+                var result = await rig.Call("fs_edit", new { path = "a.txt", old = "line 2", @new = "second" });
 
                 Assert.False(result.IsError);
-                Assert.Equal("строка 1\r\nвторая\r\nстрока 3\r\n", File.ReadAllText(path));
+                Assert.Equal("line 1\r\nsecond\r\nline 3\r\n", File.ReadAllText(path));
                 var lines = rig.Confirmations.Requests.Single().Lines;
                 Assert.Contains("Before:", lines);
                 Assert.Contains("After:", lines);
@@ -338,7 +338,7 @@ namespace NetIntelligentChat.Core.Tests
                 var many = await rig.Call("fs_edit", new { path = "a.txt", old = "x", @new = "y" });
                 var none = await rig.Call("fs_edit", new { path = "a.txt", old = "z", @new = "y" });
                 Assert.True(many.IsError);
-                Assert.Contains("3 раз", many.Text);
+                Assert.Contains("3 times", many.Text);
                 Assert.True(none.IsError);
                 Assert.Equal("x x x", File.ReadAllText(path));
 
@@ -353,7 +353,7 @@ namespace NetIntelligentChat.Core.Tests
         {
             using (var rig = new Rig())
             {
-                Assert.Equal("Файлы: чтение a.txt", rig.Tools.Describe("fs_read", new JObject { ["path"] = "a.txt" }));
+                Assert.Equal("Files: read a.txt", rig.Tools.Describe("fs_read", new JObject { ["path"] = "a.txt" }));
                 Assert.Null(rig.Tools.Describe("whoami", new JObject()));
                 await Task.CompletedTask;
             }
@@ -371,7 +371,7 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public async Task Allowed_host_is_fetched_without_a_question_and_html_becomes_text()
         {
-            var handler = new FakeHandler((i, r, b) => Html("<html><head><title>Регламент</title><style>p{}</style></head><body><h1>Заголовок</h1><p>Первый &amp; второй</p><script>x()</script></body></html>"));
+            var handler = new FakeHandler((i, r, b) => Html("<html><head><title>Policy</title><style>p{}</style></head><body><h1>Heading</h1><p>First &amp; second</p><script>x()</script></body></html>"));
             var confirmations = new FakeConfirmations();
             var tools = new WebTools(new HttpClient(handler), confirmations, "wiki.corp.local");
 
@@ -379,8 +379,8 @@ namespace NetIntelligentChat.Core.Tests
 
             Assert.False(result.IsError);
             var json = JObject.Parse(result.Text);
-            Assert.Equal("Регламент", (string)json["title"]);
-            Assert.Contains("Первый & второй", (string)json["text"]);
+            Assert.Equal("Policy", (string)json["title"]);
+            Assert.Contains("First & second", (string)json["text"]);
             Assert.DoesNotContain("x()", (string)json["text"]);
             Assert.Empty(confirmations.Requests);
         }
@@ -436,7 +436,7 @@ namespace NetIntelligentChat.Core.Tests
                     redirect.Headers.Location = new Uri("https://b.test/final");
                     return redirect;
                 }
-                return Html("конец", "text/plain");
+                return Html("end", "text/plain");
             });
             var confirmations = new FakeConfirmations();
             var tools = new WebTools(new HttpClient(handler), confirmations, "a.test");
@@ -451,7 +451,7 @@ namespace NetIntelligentChat.Core.Tests
         [Theory]
         [InlineData("file:///etc/passwd")]
         [InlineData("ftp://x.test/a")]
-        [InlineData("не адрес")]
+        [InlineData("not an address")]
         [InlineData("http://user:pass@x.test/")]
         public async Task Unsafe_or_bad_addresses_are_refused(string url)
         {
@@ -481,7 +481,7 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public async Task Long_text_is_cut_to_the_requested_size()
         {
-            var tools = new WebTools(new HttpClient(new FakeHandler((i, r, b) => Html(new string('я', 5000), "text/plain"))), new FakeConfirmations(), "x.test");
+            var tools = new WebTools(new HttpClient(new FakeHandler((i, r, b) => Html(new string('x', 5000), "text/plain"))), new FakeConfirmations(), "x.test");
 
             var result = await tools.CallAsync("web_fetch", new JObject { ["url"] = "http://x.test/", ["maxChars"] = 1000 }, CancellationToken.None);
 
@@ -496,10 +496,10 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public void Tables_lists_and_entities_become_readable_text()
         {
-            var text = HtmlText.Convert("<ul><li>Один</li><li>Два&nbsp;три</li></ul><table><tr><td>a</td><td>b</td></tr></table><!-- скрыто -->");
-            Assert.Contains("Один\nДва три", text);
+            var text = HtmlText.Convert("<ul><li>One</li><li>Two&nbsp;three</li></ul><table><tr><td>a</td><td>b</td></tr></table><!-- hidden -->");
+            Assert.Contains("One\nTwo three", text);
             Assert.Contains("a\tb", text);
-            Assert.DoesNotContain("скрыто", text);
+            Assert.DoesNotContain("hidden", text);
         }
     }
 
@@ -535,9 +535,9 @@ namespace NetIntelligentChat.Core.Tests
                 case "initialize":
                     return JObject.Parse("{\"protocolVersion\":\"2025-03-26\",\"serverInfo\":{\"name\":\"rag\"},\"capabilities\":{}}");
                 case "tools/list":
-                    return JObject.Parse("{\"tools\":[{\"name\":\"search\",\"description\":\"Поиск\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\"}}},\"annotations\":{\"readOnlyHint\":true}},{\"name\":\"delete doc\",\"description\":\"Удаляет\"}]}");
+                    return JObject.Parse("{\"tools\":[{\"name\":\"search\",\"description\":\"Search\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\"}}},\"annotations\":{\"readOnlyHint\":true}},{\"name\":\"delete doc\",\"description\":\"Deletes\"}]}");
                 case "tools/call":
-                    return JObject.Parse("{\"content\":[{\"type\":\"text\",\"text\":\"найдено: " + (string)p["arguments"]["q"] + "\"},{\"type\":\"image\",\"data\":\"AAA\"}]}");
+                    return JObject.Parse("{\"content\":[{\"type\":\"text\",\"text\":\"found: " + (string)p["arguments"]["q"] + "\"},{\"type\":\"image\",\"data\":\"AAA\"}]}");
                 default:
                     return new JObject();
             }
@@ -551,7 +551,7 @@ namespace NetIntelligentChat.Core.Tests
 
             await client.InitializeAsync(CancellationToken.None);
             var tools = await client.ListToolsAsync(CancellationToken.None);
-            var result = await client.CallToolAsync("search", new JObject { ["q"] = "договор" }, CancellationToken.None);
+            var result = await client.CallToolAsync("search", new JObject { ["q"] = "contract" }, CancellationToken.None);
 
             Assert.Equal("2025-03-26", transport.ProtocolVersion);
             Assert.Contains("notify:notifications/initialized", transport.Calls);
@@ -559,19 +559,19 @@ namespace NetIntelligentChat.Core.Tests
             Assert.True(tools[0].ReadOnlyHint);
             Assert.False(tools[1].ReadOnlyHint);
             Assert.False(result.IsError);
-            Assert.Contains("найдено: договор", result.Text);
-            Assert.Contains("бинарное содержимое не передаётся", result.Text);
+            Assert.Contains("found: contract", result.Text);
+            Assert.Contains("binary content is not passed to the model", result.Text);
         }
 
         [Fact]
         public async Task Error_result_is_passed_to_the_model_as_an_error()
         {
-            var transport = new ScriptedTransport { Handler = (m, p) => JObject.Parse("{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"нет доступа\"}]}") };
+            var transport = new ScriptedTransport { Handler = (m, p) => JObject.Parse("{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"no access\"}]}") };
 
             var result = await new McpClient(transport, "x").CallToolAsync("t", null, CancellationToken.None);
 
             Assert.True(result.IsError);
-            Assert.Equal("нет доступа", result.Text);
+            Assert.Equal("no access", result.Text);
         }
 
         [Fact]
@@ -631,11 +631,11 @@ namespace NetIntelligentChat.Core.Tests
                 if (method == "initialize")
                 {
                     if (FailInit)
-                        throw new Rpc.JsonRpcException(-1, "сервер недоступен");
+                        throw new Rpc.JsonRpcException(-1, "server unavailable");
                     return Task.FromResult<JToken>(new JObject { ["protocolVersion"] = "2025-06-18" });
                 }
                 if (method == "tools/list")
-                    return Task.FromResult<JToken>(JObject.Parse("{\"tools\":[{\"name\":\"search\",\"description\":\"Поиск\",\"annotations\":{\"readOnlyHint\":true}},{\"name\":\"index.docs\",\"description\":\"Индексирует\"}]}"));
+                    return Task.FromResult<JToken>(JObject.Parse("{\"tools\":[{\"name\":\"search\",\"description\":\"Search\",\"annotations\":{\"readOnlyHint\":true}},{\"name\":\"index.docs\",\"description\":\"Indexes\"}]}"));
                 Calls.Add((JObject)parameters);
                 return Task.FromResult<JToken>(JObject.Parse("{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}"));
             }
@@ -651,11 +651,11 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public async Task Tools_get_the_server_prefix_and_valid_names()
         {
-            var extensions = Create(new[] { new McpServerSetting { Name = "RAG сервер", Url = "https://rag.test/mcp" } }, s => new FakeTransport(), new FakeConfirmations());
+            var extensions = Create(new[] { new McpServerSetting { Name = "RAG server", Url = "https://rag.test/mcp" } }, s => new FakeTransport(), new FakeConfirmations());
 
             await extensions.InitializeAsync(CancellationToken.None);
 
-            Assert.Equal(new[] { "RAG_search", "RAG_index_docs" }, extensions.ListTools().Select(t => t.Name).ToArray());
+            Assert.Equal(new[] { "RAG_server_search", "RAG_server_index_docs" }, extensions.ListTools().Select(t => t.Name).ToArray());
             Assert.All(extensions.ListTools(), t => Assert.Matches("^[A-Za-z0-9_-]{1,64}$", t.Name));
         }
 
@@ -687,7 +687,7 @@ namespace NetIntelligentChat.Core.Tests
 
             await extensions.InitializeAsync(CancellationToken.None);
 
-            Assert.Contains(notices, n => n.Contains("«bad»") && n.Contains("сервер недоступен"));
+            Assert.Contains(notices, n => n.Contains("“bad”") && n.Contains("server unavailable"));
             Assert.All(extensions.ListTools(), t => Assert.StartsWith("good_", t.Name));
         }
 
@@ -701,7 +701,7 @@ namespace NetIntelligentChat.Core.Tests
             var denied = Create(new[] { server }, s => { created++; return new FakeTransport(); }, new FakeConfirmations(), notices);
             await denied.InitializeAsync(CancellationToken.None);
             Assert.Equal(0, created);
-            Assert.Contains(notices, n => n.Contains("локальная программа"));
+            Assert.Contains(notices, n => n.Contains("local program"));
 
             var allowed = Create(new[] { server }, s => { created++; return new FakeTransport(); }, new FakeConfirmations(), allowLocal: true);
             await allowed.InitializeAsync(CancellationToken.None);
@@ -769,7 +769,7 @@ namespace NetIntelligentChat.Core.Tests
             await extensions.InitializeAsync(CancellationToken.None);
 
             Assert.All(extensions.ListTools(), t => Assert.StartsWith("rag_", t.Name));
-            Assert.Equal("Расширение rag: search", extensions.Describe("rag_search", new JObject()));
+            Assert.Equal("Extension rag: search", extensions.Describe("rag_search", new JObject()));
         }
 
         [Fact]
@@ -800,7 +800,7 @@ namespace NetIntelligentChat.Core.Tests
             public Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation) => Task.FromResult(McpToolResult.Ok(_name));
             public Task InitializeAsync(CancellationToken cancellation) { Initialized = true; return Task.CompletedTask; }
             public void Dispose() { Disposed = true; }
-            public string Describe(string toolName, JObject arguments) => "описание " + _name;
+            public string Describe(string toolName, JObject arguments) => "description " + _name;
         }
 
         [Fact]
@@ -816,7 +816,7 @@ namespace NetIntelligentChat.Core.Tests
 
             Assert.Equal(new[] { "same", "other" }, composite.ListTools().Select(t => t.Name).ToArray());
             Assert.Equal("same", (await composite.CallAsync("same", new JObject(), CancellationToken.None)).Text);
-            Assert.Equal("описание other", composite.Describe("other", new JObject()));
+            Assert.Equal("description other", composite.Describe("other", new JObject()));
             Assert.True(owned.Initialized);
             Assert.True(owned.Disposed);
             Assert.False(shared.Initialized);
@@ -832,25 +832,25 @@ namespace NetIntelligentChat.Core.Tests
         {
             using (var dir = new TempDirectory())
             {
-                File.WriteAllText(Path.Combine(dir.Path, "01-термины.md"), "ГИП — главный инженер проекта");
-                File.WriteAllText(Path.Combine(dir.Path, "02-правила.txt"), "Отвечай кратко");
-                File.WriteAllText(Path.Combine(dir.Path, "image.png"), "не текст");
-                File.WriteAllText(Path.Combine(dir.Path, "big.md"), new string('я', 20000));
+                File.WriteAllText(Path.Combine(dir.Path, "01-terms.md"), "CPE - chief project engineer");
+                File.WriteAllText(Path.Combine(dir.Path, "02-rules.txt"), "Answer briefly");
+                File.WriteAllText(Path.Combine(dir.Path, "image.png"), "not text");
+                File.WriteAllText(Path.Combine(dir.Path, "big.md"), new string('x', 20000));
 
                 var text = InstructionFiles.Load(dir.Path);
 
-                Assert.Contains("ГИП", text);
-                Assert.Contains("Отвечай кратко", text);
-                Assert.DoesNotContain("не текст", text);
+                Assert.Contains("CPE", text);
+                Assert.Contains("Answer briefly", text);
+                Assert.DoesNotContain("not text", text);
                 Assert.True(text.Length <= InstructionFiles.MaxTotalChars + 200);
-                Assert.Equal("", InstructionFiles.Load(Path.Combine(dir.Path, "нет")));
+                Assert.Equal("", InstructionFiles.Load(Path.Combine(dir.Path, "none")));
             }
         }
 
         private static IReadOnlyList<SlashCommand> Commands(TempDirectory dir)
         {
-            File.WriteAllText(Path.Combine(dir.Path, "резюме.md"), "# Кратко пересказать\nСделай резюме объекта: $ARGUMENTS");
-            File.WriteAllText(Path.Combine(dir.Path, "проверка.md"), "Проверь комплектность выбранного объекта.");
+            File.WriteAllText(Path.Combine(dir.Path, "summary.md"), "# Retell briefly\nSummarize the object: $ARGUMENTS");
+            File.WriteAllText(Path.Combine(dir.Path, "check.md"), "Check the completeness of the selected object.");
             return SlashCommands.Load(dir.Path);
         }
 
@@ -861,13 +861,13 @@ namespace NetIntelligentChat.Core.Tests
             {
                 var commands = Commands(dir);
 
-                var withPlaceholder = SlashCommands.Resolve("/резюме проект Альфа", commands);
-                var without = SlashCommands.Resolve("/проверка срочно", commands);
+                var withPlaceholder = SlashCommands.Resolve("/summary project Alpha", commands);
+                var without = SlashCommands.Resolve("/check urgent", commands);
 
                 Assert.Equal(SlashKind.Expanded, withPlaceholder.Kind);
-                Assert.Equal("Сделай резюме объекта: проект Альфа", withPlaceholder.Text);
-                Assert.Equal("Проверь комплектность выбранного объекта.\n\nсрочно", without.Text);
-                Assert.Equal("Кратко пересказать", commands.Single(c => c.Name == "резюме").Description);
+                Assert.Equal("Summarize the object: project Alpha", withPlaceholder.Text);
+                Assert.Equal("Check the completeness of the selected object.\n\nurgent", without.Text);
+                Assert.Equal("Retell briefly", commands.Single(c => c.Name == "summary").Description);
             }
         }
 
@@ -880,13 +880,13 @@ namespace NetIntelligentChat.Core.Tests
 
                 var help = SlashCommands.Resolve("/help", commands);
                 Assert.Equal(SlashKind.Local, help.Kind);
-                Assert.Contains("/резюме — Кратко пересказать", help.Text);
+                Assert.Contains("/summary — Retell briefly", help.Text);
 
-                Assert.Equal(SlashKind.Local, SlashCommands.Resolve("/нет", commands).Kind);
-                Assert.Equal(SlashKind.None, SlashCommands.Resolve("обычный вопрос", commands).Kind);
-                Assert.Equal(SlashKind.None, SlashCommands.Resolve("/home/user/file.txt покажи", commands).Kind);
-                Assert.Equal(SlashKind.None, SlashCommands.Resolve("// комментарий", commands).Kind);
-                Assert.Equal(SlashKind.None, SlashCommands.Resolve("/ пробел", commands).Kind);
+                Assert.Equal(SlashKind.Local, SlashCommands.Resolve("/none", commands).Kind);
+                Assert.Equal(SlashKind.None, SlashCommands.Resolve("an ordinary question", commands).Kind);
+                Assert.Equal(SlashKind.None, SlashCommands.Resolve("/home/user/file.txt show", commands).Kind);
+                Assert.Equal(SlashKind.None, SlashCommands.Resolve("// comment", commands).Kind);
+                Assert.Equal(SlashKind.None, SlashCommands.Resolve("/ space", commands).Kind);
             }
         }
     }
@@ -897,24 +897,24 @@ namespace NetIntelligentChat.Core.Tests
         public void Pilot_priority_block_appears_only_when_extra_capabilities_are_on()
         {
             var plain = ChatPrompts.System(TestProfiles.Pilotlike(), null);
-            Assert.DoesNotContain("Приоритет источников", plain);
+            Assert.DoesNotContain("Source priority", plain);
 
-            var full = ChatPrompts.System(TestProfiles.Pilotlike(), "Отвечай кратко", new PromptCapabilities
+            var full = ChatPrompts.System(TestProfiles.Pilotlike(), "Answer briefly", new PromptCapabilities
             {
                 FileFolders = new[] { "C:\\Work" },
                 Web = true,
                 Extensions = true,
-                UserInstructions = "ГИП — главный инженер проекта",
+                UserInstructions = "CPE - chief project engineer",
             });
 
-            Assert.Contains("Приоритет источников", full);
-            Assert.Contains("инструментами приложения", full);
-            Assert.Contains("(Pilot)", full);
+            Assert.Contains("Source priority", full);
+            Assert.Contains("with the tools of Pilot", full);
+            Assert.Contains("assistant inside Pilot", full);
             Assert.Contains("C:\\Work", full);
             Assert.Contains("web_fetch", full);
-            Assert.Contains("ГИП", full);
-            Assert.Contains("Отвечай кратко", full);
-            Assert.DoesNotContain("Приоритет источников", ChatPrompts.System(TestProfiles.Pilotlike(), null, new PromptCapabilities()));
+            Assert.Contains("CPE", full);
+            Assert.Contains("Answer briefly", full);
+            Assert.DoesNotContain("Source priority", ChatPrompts.System(TestProfiles.Pilotlike(), null, new PromptCapabilities()));
         }
     }
 
@@ -945,7 +945,7 @@ namespace NetIntelligentChat.Core.Tests
         [Fact]
         public async Task Missing_models_endpoint_gives_a_manual_entry_hint_without_leaking_the_key()
         {
-            var handler = new FakeHandler((i, r, b) => FakeHandler.Json(HttpStatusCode.NotFound, "{\"error\":\"нет такого адреса\"}"));
+            var handler = new FakeHandler((i, r, b) => FakeHandler.Json(HttpStatusCode.NotFound, "{\"error\":\"no such address\"}"));
 
             var ex = await Assert.ThrowsAsync<AgentException>(() => new OpenAiChatClient(new HttpClient(handler), Settings()).ListModelsAsync(CancellationToken.None));
 

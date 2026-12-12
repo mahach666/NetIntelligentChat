@@ -11,10 +11,10 @@ using NetIntelligentChat.Core.Settings;
 namespace NetIntelligentChat.Wpf
 {
     /// <summary>
-    /// Оформление окон модуля: палитра (светлая и тёмная) и стили элементов из Theme.xaml. Словарь один на весь модуль и подключается
-    /// только к окнам и вкладкам чата, а не к ресурсам приложения: стили клиента Pilot не затрагиваются.
-    /// Цвета лежат в словаре под ключами (Bg, Text, Accent…), стили ссылаются на них через DynamicResource, поэтому смена темы
-    /// применяется ко всем открытым окнам сразу.
+    /// The look of the module's windows: the palette (light and dark) and the element styles from Theme.xaml. One dictionary for the whole module, attached
+    /// only to the chat's windows and tabs and not to the application's resources: the host client's styles are not affected.
+    /// Colors are in the dictionary under keys (Bg, Text, Accent…), styles refer to them through DynamicResource, so a theme change
+    /// is applied to all open windows at once.
     /// </summary>
     internal static class ChatTheme
     {
@@ -25,19 +25,19 @@ namespace NetIntelligentChat.Wpf
         private static string _mode = ThemeModes.Auto;
 
         /// <summary>
-        /// Тема самого приложения-хозяина для режима «авто»: true тёмная, false светлая, null неизвестна (тогда берётся тема Windows).
-        /// Задаётся хозяином (ChatHostBuilder.HostTheme), например Pilot сообщает свою тему через IPilotDialogService.
+        /// The host application's own theme for the "auto" mode: true dark, false light, null unknown (then the Windows theme is used).
+        /// Set by the host (ChatHostBuilder.HostTheme), for example Pilot reports its theme through IPilotDialogService.
         /// </summary>
         public static Func<bool?> HostPrefersDark { get; set; }
 
-        /// <summary>Тема сменилась (пользователь выбрал другую или изменилась тема приложения при режиме «авто»).</summary>
+        /// <summary>The theme changed (the user chose another one or the application's theme changed in the "auto" mode).</summary>
         public static event EventHandler Changed;
 
         public static bool IsDark { get; private set; }
 
         public static string Mode => _mode;
 
-        /// <summary>Словарь с палитрой и стилями. Создаётся при первом обращении, в UI-потоке.</summary>
+        /// <summary>The dictionary with the palette and styles. Created on first access, on the UI thread.</summary>
         public static ResourceDictionary Resources
         {
             get
@@ -47,7 +47,7 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        /// <summary>Применяет режим: «auto» берёт тему приложения-хозяина (а если она неизвестна, тему Windows), «light» и «dark» задают её явно.</summary>
+        /// <summary>Applies a mode: "auto" takes the host application's theme (or the Windows theme if it is unknown), "light" and "dark" set it explicitly.</summary>
         public static void Apply(string mode)
         {
             EnsureCreated();
@@ -65,12 +65,12 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        /// <summary>Режим, который включит кнопка в шапке: светлая и тёмная по очереди относительно того, что видит пользователь.</summary>
+        /// <summary>The mode the header button will switch on: light and dark in turn, relative to what the user sees.</summary>
         public static string NextMode() => IsDark ? ThemeModes.Light : ThemeModes.Dark;
 
         public static Style Style(string key) => (Style)Resources[key];
 
-        /// <summary>Словарь для окон, всплывающих подсказок и меню: у них свои деревья, ресурсы чата туда сами не попадают.</summary>
+        /// <summary>A dictionary for windows, tooltips and menus: they have their own trees, the chat's resources do not get there by themselves.</summary>
         public static void Attach(FrameworkElement element)
         {
             if (!element.Resources.MergedDictionaries.Contains(Resources))
@@ -89,8 +89,8 @@ namespace NetIntelligentChat.Wpf
                 using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName))
                 {
                     if (stream == null)
-                        throw new InvalidOperationException("В сборке нет ресурса " + ResourceName);
-                    // Стили ссылаются на кисти палитры, поэтому палитру нужно положить до разбора стилей.
+                        throw new InvalidOperationException("The assembly has no resource " + ResourceName);
+                    // Styles refer to the palette brushes, so the palette must be put in before the styles are parsed.
                     var light = Light;
                     foreach (var pair in light)
                         dictionary[pair.Key] = Brush(pair.Value);
@@ -116,7 +116,7 @@ namespace NetIntelligentChat.Wpf
             return brush;
         }
 
-        /// <summary>Тема для режима «авто»: сначала тема хозяина, иначе Windows. Сбой запроса к хозяину не должен ломать окно.</summary>
+        /// <summary>The theme for the "auto" mode: first the host's theme, otherwise Windows. A failure of the request to the host must not break the window.</summary>
         internal static bool AutoPrefersDark()
         {
             try
@@ -127,12 +127,12 @@ namespace NetIntelligentChat.Wpf
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
-                // Хозяин не ответил (служба ещё не готова, объект уничтожен): остаётся тема Windows.
+                // The host did not answer (the service is not ready yet, the object is destroyed): the Windows theme stays.
             }
             return WindowsPrefersDark();
         }
 
-        /// <summary>Тема приложений Windows: 0 в AppsUseLightTheme значит тёмную. Если параметра нет, считаем тему светлой.</summary>
+        /// <summary>The Windows apps theme: 0 in AppsUseLightTheme means dark. If the value is missing, the theme counts as light.</summary>
         internal static bool WindowsPrefersDark()
         {
             try
@@ -149,13 +149,13 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        // ---- палитры ----
-        // Нейтральные серые с лёгким холодным оттенком (как у интерфейса Pilot) и один цвет акцента: он нужен только для действия, фокуса и выбранного.
-        // Чистых белого и чёрного нет: фон окна чуть тоньше «бумаги», поле ввода и всплывающие окна на ступень светлее.
-        // Контраст текста проверен: Text, Muted и Faint не ниже 4.5:1 на всех подложках обеих тем (Faint раньше давал 2.6:1 на светлой и 3.4:1 на тёмной).
-        // Прозрачные «мягкие» варианты (#AARRGGBB) нужны для подложек: предупреждение, ошибка, выбранное.
+        // ---- palettes ----
+        // Neutral grays with a slight cool tint (like the Pilot interface) and one accent color: it is needed only for an action, focus and the selected item.
+        // There is no pure white or black: the window background is slightly thinner than "paper", the input box and popups are a step lighter.
+        // The text contrast is verified: Text, Muted and Faint are not below 4.5:1 on all backgrounds of both themes (Faint used to give 2.6:1 on light and 3.4:1 on dark).
+        // The transparent "soft" variants (#AARRGGBB) are needed for backgrounds: warning, error, selected.
 
-        /// <summary>Палитры для проверки контраста в снимках интерфейса (UiPreview).</summary>
+        /// <summary>The palettes for the contrast check in interface snapshots (UiPreview).</summary>
         internal static IReadOnlyDictionary<string, string> LightPalette => Light;
 
         internal static IReadOnlyDictionary<string, string> DarkPalette => Dark;

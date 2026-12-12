@@ -9,19 +9,19 @@ using NetIntelligentChat.Core.Rpc;
 
 namespace NetIntelligentChat.Core.Acp
 {
-    /// <summary>Что клиент ACP делает с событиями движка.</summary>
+    /// <summary>What the ACP client does with the engine's events.</summary>
     public interface IAcpHandler
     {
-        /// <summary>session/update. Вызывается по порядку получения, должен быть быстрым.</summary>
+        /// <summary>session/update. Called in the order received, must be fast.</summary>
         void OnUpdate(string sessionId, AcpUpdate update);
 
-        /// <summary>session/request_permission: движок просит разрешение на вызов инструмента.</summary>
+        /// <summary>session/request_permission: the engine asks for permission to call a tool.</summary>
         Task<AcpPermissionDecision> OnPermissionAsync(AcpPermissionRequest request, CancellationToken cancellation);
     }
 
     /// <summary>
-    /// Клиент Agent Client Protocol (JSON-RPC по stdio). Файловые операции и терминал не предлагаются:
-    /// агент работает только с инструментами Pilot из MCP и ответами модели.
+    /// An Agent Client Protocol client (JSON-RPC over stdio). File operations and the terminal are not offered:
+    /// the agent works only with the application's tools from MCP and the model's answers.
     /// </summary>
     public sealed class AcpClient
     {
@@ -121,7 +121,7 @@ namespace NetIntelligentChat.Core.Acp
 
             var sessionId = (string)result["sessionId"];
             if (string.IsNullOrEmpty(sessionId))
-                throw new JsonRpcException(RpcCodes.InternalError, "Движок не вернул идентификатор сессии");
+                throw new JsonRpcException(RpcCodes.InternalError, "The engine did not return a session identifier");
 
             var models = result["models"];
             return new AcpSessionInfo
@@ -134,11 +134,11 @@ namespace NetIntelligentChat.Core.Acp
             };
         }
 
-        /// <summary>Выбор модели (нестабильный метод ACP session/set_model). Не все движки его знают.</summary>
+        /// <summary>Model selection (the unstable ACP method session/set_model). Not all engines know it.</summary>
         public Task SetModelAsync(string sessionId, string modelId, CancellationToken cancellation) =>
             _peer.SendRequestAsync("session/set_model", new JObject { ["sessionId"] = sessionId, ["modelId"] = modelId }, cancellation);
 
-        /// <summary>Один ход: возвращает stopReason (end_turn, max_tokens, max_turn_requests, refusal, cancelled).</summary>
+        /// <summary>One turn: returns stopReason (end_turn, max_tokens, max_turn_requests, refusal, cancelled).</summary>
         public async Task<string> PromptAsync(string sessionId, string text, CancellationToken cancellation)
         {
             var result = await _peer.SendRequestAsync("session/prompt", new JObject
@@ -157,7 +157,7 @@ namespace NetIntelligentChat.Core.Acp
             }
             catch (PeerClosedException)
             {
-                // Движок уже завершился.
+                // The engine has already ended.
             }
         }
 
@@ -171,7 +171,7 @@ namespace NetIntelligentChat.Core.Acp
         private async Task<JToken> OnAgentRequestAsync(string method, JToken parameters)
         {
             if (method != "session/request_permission")
-                throw new JsonRpcException(RpcCodes.MethodNotFound, "Метод не поддерживается этим клиентом: " + method);
+                throw new JsonRpcException(RpcCodes.MethodNotFound, "The method is not supported by this client: " + method);
 
             var toolCall = parameters?["toolCall"] as JObject ?? new JObject();
             var request = new AcpPermissionRequest
@@ -202,7 +202,7 @@ namespace NetIntelligentChat.Core.Acp
             return new JObject { ["outcome"] = outcome };
         }
 
-        /// <summary>Отменяет ожидающие решения пользователя (движок получит outcome=cancelled).</summary>
+        /// <summary>Cancels the pending user decisions (the engine gets outcome=cancelled).</summary>
         public void Shutdown() => _stop.Cancel();
     }
 }

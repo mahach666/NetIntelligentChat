@@ -15,8 +15,8 @@ using NetIntelligentChat.Core.Localization;
 namespace NetIntelligentChat.Wpf
 {
     /// <summary>
-    /// Выбор провайдера и модели одним окном, как в OpenCode: кнопка под полем ввода открывает список с поиском.
-    /// В списке модели всех провайдеров, активный провайдер первым. Введённое имя, которого в списке нет, можно использовать как свою модель.
+    /// Choosing a provider and a model in one window, as in OpenCode: the button under the input box opens a list with search.
+    /// The list has the models of all providers, the active provider first. A typed name that is not in the list can be used as your own model.
     /// </summary>
     internal sealed class ModelPicker
     {
@@ -41,8 +41,8 @@ namespace NetIntelligentChat.Wpf
             _refresh = refresh;
             _openSettings = openSettings;
 
-            // ---- кнопка под полем ввода ----
-            // Перед названием модели значка нет: блестящая «звёздочка ИИ» ничего не говорит, а название и провайдер говорят всё.
+            // ---- the button under the input box ----
+            // There is no icon before the model name: a shiny "AI sparkle" says nothing, while the name and the provider say it all.
             Chip = new Button { Padding = new Thickness(9, 5, 8, 5), Margin = new Thickness(0, 0, 4, 0) }.Styled("ChipButton");
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             _chipModel.SetResourceReference(TextBlock.ForegroundProperty, "Text");
@@ -57,7 +57,7 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(Chip, UiIds.Model);
             Chip.Click += (s, e) => Toggle();
 
-            // ---- окно выбора ----
+            // ---- the picker window ----
             _search = new TextBox { FontSize = Ui.Body, VerticalAlignment = VerticalAlignment.Center }.Styled("BareTextBox");
             AutomationProperties.SetAutomationId(_search, UiIds.ModelSearch);
             AutomationProperties.SetName(_search, Loc.T("Search models"));
@@ -103,7 +103,7 @@ namespace NetIntelligentChat.Wpf
                 Width = 400,
                 CornerRadius = new CornerRadius(Ui.RadiusComposer),
                 BorderThickness = new Thickness(1),
-                Margin = new Thickness(14, 14, 14, 10), // поля нужны для тени: окно списка прозрачное и без полей её обрежет
+                Margin = new Thickness(14, 14, 14, 10), // margins are needed for the shadow: the list window is transparent, and without margins it would be clipped
                 Child = stack,
                 Effect = new DropShadowEffect { BlurRadius = 20, ShadowDepth = 4, Direction = 270, Opacity = 0.3, Color = Colors.Black },
             }.Themed(Border.BackgroundProperty, "Raised").Themed(Border.BorderBrushProperty, "BorderStrong");
@@ -131,15 +131,15 @@ namespace NetIntelligentChat.Wpf
             Refresh();
         }
 
-        /// <summary>Кнопка в панели под полем ввода.</summary>
+        /// <summary>A button in the panel under the input box.</summary>
         public Button Chip { get; }
 
-        /// <summary>Окно списка. Его нужно положить в то же дерево, что и кнопка, чтобы оно получило оформление.</summary>
+        /// <summary>The list window. It has to be put into the same tree as the button so that it gets the styling.</summary>
         public Popup Popup => _popup;
 
         public bool IsOpen => _popup.IsOpen;
 
-        /// <summary>Подпись на кнопке по текущим настройкам.</summary>
+        /// <summary>The caption on the button from the current settings.</summary>
         public void Refresh()
         {
             var settings = _settings();
@@ -164,7 +164,7 @@ namespace NetIntelligentChat.Wpf
                 : Loc.F("Model “{0}”, provider “{1}”. Click to choose another.", model, provider));
         }
 
-        /// <summary>Содержимое окна выбора для снимков интерфейса: окно списка без вложенного дерева не рисуется.</summary>
+        /// <summary>The content of the picker window for interface snapshots: a list window without a nested tree is not drawn.</summary>
         public FrameworkElement TakePanelForPreview()
         {
             _popup.Child = null;
@@ -172,7 +172,7 @@ namespace NetIntelligentChat.Wpf
             return _panel;
         }
 
-        /// <summary>Узкое окно: название провайдера на кнопке прячется, остаётся модель.</summary>
+        /// <summary>A narrow window: the provider name on the button is hidden, the model stays.</summary>
         public void Compact(bool compact)
         {
             _compact = compact;
@@ -221,7 +221,7 @@ namespace NetIntelligentChat.Wpf
         private void Pick(string providerId, string model)
         {
             Close();
-            Chip.Focus(); // фокус был в закрывшемся окне: возвращаем на кнопку, иначе Tab продолжится «в никуда»
+            Chip.Focus(); // the focus was in the window that closed: return it to the button, otherwise Tab would continue "nowhere"
             _pick(providerId, model);
         }
 

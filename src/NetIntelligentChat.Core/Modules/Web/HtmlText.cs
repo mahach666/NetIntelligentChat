@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace NetIntelligentChat.Core.Tools
 {
-    /// <summary>Грубое превращение HTML в читаемый текст для модели: без скриптов, стилей и разметки, с абзацами.</summary>
+    /// <summary>A rough conversion of HTML into readable text for the model: no scripts, styles or markup, with paragraphs.</summary>
     public static class HtmlText
     {
         private static readonly Regex Comments = new Regex("<!--.*?-->", RegexOptions.Singleline | RegexOptions.Compiled);
@@ -25,7 +25,7 @@ namespace NetIntelligentChat.Core.Tools
         {
             var text = Comments.Replace(html ?? "", "");
             text = Hidden.Replace(text, "");
-            text = text.Replace('\t', ' '); // табуляции из исходной разметки — обычные пробелы, а «\t» ниже отделяет ячейки таблицы
+            text = text.Replace('\t', ' '); // tabs from the source markup are ordinary spaces, and the "\t" below separates table cells
             text = Cells.Replace(text, "\t");
             text = Breaks.Replace(text, "\n");
             text = Tags.Replace(text, "");

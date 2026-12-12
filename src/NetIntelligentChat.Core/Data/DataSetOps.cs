@@ -8,7 +8,7 @@ using NetIntelligentChat.Core.Tools;
 
 namespace NetIntelligentChat.Core.Data
 {
-    /// <summary>Цепочка преобразований набора: фильтр, колонки, сортировка, группировка, вычисляемые колонки, объединение наборов.</summary>
+    /// <summary>A chain of set transformations: filter, columns, sort, group, computed columns, combining sets.</summary>
     public static class DataSetOps
     {
         private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
@@ -22,23 +22,23 @@ namespace NetIntelligentChat.Core.Data
             {
                 var i = Array.FindIndex(Columns, c => string.Equals(c, name, StringComparison.OrdinalIgnoreCase));
                 if (i < 0)
-                    throw new ToolFailure("Нет колонки «" + name + "»" + (setHint != null ? " в " + setHint : " на этом шаге") + ". Есть: " + string.Join(", ", Columns) + ".");
+                    throw new ToolFailure("No column “" + name + "”" + (setHint != null ? " in " + setHint : " at this step") + ". Available: " + string.Join(", ", Columns) + ".");
                 return i;
             }
         }
 
-        /// <summary>Выполняет шаги по порядку над копией набора. Исходный набор не меняется.</summary>
+        /// <summary>Runs the steps in order on a copy of the set. The source set does not change.</summary>
         public static Table Run(DataSet source, JArray steps, Func<string, DataSet> lookup)
         {
             if (steps == null || steps.Count == 0)
-                throw new ToolFailure("Не указаны шаги (steps): например [{\"where\":[{\"column\":\"type\",\"op\":\"eq\",\"value\":\"Project\"}]},{\"sort\":[\"-modified\"]},{\"limit\":50}].");
+                throw new ToolFailure("No steps given (steps): for example [{\"where\":[{\"column\":\"type\",\"op\":\"eq\",\"value\":\"Project\"}]},{\"sort\":[\"-modified\"]},{\"limit\":50}].");
             var table = new Table { Columns = source.Columns.ToArray(), Rows = source.Rows.ToList() };
             var number = 0;
             foreach (var token in steps)
             {
                 number++;
                 if (!(token is JObject step) || step.Properties().Count() != 1)
-                    throw new ToolFailure("Шаг " + number + ": ожидается объект с одним действием (where, whereAny, select, rename, sort, limit, skip, distinct, group, derive, union, except, intersect, join).");
+                    throw new ToolFailure("Step " + number + ": expected an object with a single action (where, whereAny, select, rename, sort, limit, skip, distinct, group, derive, union, except, intersect, join).");
                 var property = step.Properties().First();
                 try
                 {
@@ -46,11 +46,11 @@ namespace NetIntelligentChat.Core.Data
                 }
                 catch (ToolFailure ex)
                 {
-                    throw new ToolFailure("Шаг " + number + " (" + property.Name + "): " + ex.Message);
+                    throw new ToolFailure("Step " + number + " (" + property.Name + "): " + ex.Message);
                 }
                 catch (RegexMatchTimeoutException)
                 {
-                    throw new ToolFailure("Шаг " + number + " (" + property.Name + "): регулярное выражение выполнялось слишком долго.");
+                    throw new ToolFailure("Step " + number + " (" + property.Name + "): the regular expression ran for too long.");
                 }
             }
             return table;
@@ -85,10 +85,10 @@ namespace NetIntelligentChat.Core.Data
                     Distinct(table, arg);
                     break;
                 case "group":
-                    Group(table, arg as JObject ?? throw new ToolFailure("Ожидается {\"by\":[...],\"aggs\":[...]}."));
+                    Group(table, arg as JObject ?? throw new ToolFailure("Expected {\"by\":[...],\"aggs\":[...]}."));
                     break;
                 case "derive":
-                    Derive(table, arg as JObject ?? throw new ToolFailure("Ожидается {\"as\":\"имя\",\"from\":\"колонка\",\"op\":\"lower|upper|trim|regex|replace|length|concat|date|month|year\"}."));
+                    Derive(table, arg as JObject ?? throw new ToolFailure("Expected {\"as\":\"name\",\"from\":\"column\",\"op\":\"lower|upper|trim|regex|replace|length|concat|date|month|year\"}."));
                     break;
                 case "union":
                     Union(table, lookup(Text(arg)));
@@ -100,16 +100,16 @@ namespace NetIntelligentChat.Core.Data
                     SetOp(table, arg, lookup, keepMatches: true);
                     break;
                 case "join":
-                    Join(table, arg as JObject ?? throw new ToolFailure("Ожидается {\"set\":\"s2\",\"on\":\"колонка\",\"select\":[...]}."), lookup);
+                    Join(table, arg as JObject ?? throw new ToolFailure("Expected {\"set\":\"s2\",\"on\":\"column\",\"select\":[...]}."), lookup);
                     break;
                 default:
-                    throw new ToolFailure("неизвестное действие. Доступны: where, whereAny, select, rename, sort, limit, skip, distinct, group, derive, union, except, intersect, join.");
+                    throw new ToolFailure("unknown action. Available: where, whereAny, select, rename, sort, limit, skip, distinct, group, derive, union, except, intersect, join.");
             }
         }
 
-        private static string Text(JToken token) => token.Type == JTokenType.String ? (string)token : throw new ToolFailure("Ожидается строка (id набора).");
+        private static string Text(JToken token) => token.Type == JTokenType.String ? (string)token : throw new ToolFailure("Expected a string (a set id).");
 
-        // ---- фильтр ----
+        // ---- filter ----
 
         private sealed class Condition
         {
@@ -123,12 +123,12 @@ namespace NetIntelligentChat.Core.Data
             var list = new List<Condition>();
             var items = arg is JArray array ? array.OfType<JObject>().ToList() : (arg is JObject single ? new List<JObject> { single } : null);
             if (items == null || items.Count == 0)
-                throw new ToolFailure("Ожидается список условий [{\"column\":\"...\",\"op\":\"eq\",\"value\":...}].");
+                throw new ToolFailure("Expected a list of conditions [{\"column\":\"...\",\"op\":\"eq\",\"value\":...}].");
             foreach (var item in items)
             {
                 var column = (string)item["column"];
                 if (string.IsNullOrWhiteSpace(column))
-                    throw new ToolFailure("В условии не указана column.");
+                    throw new ToolFailure("The condition has no column.");
                 list.Add(new Condition { Column = column, Op = ((string)item["op"] ?? "eq").Trim(), Value = item["value"] });
             }
             return list;
@@ -161,7 +161,7 @@ namespace NetIntelligentChat.Core.Data
                 }
                 case "in":
                 {
-                    var values = (c.Value as JArray ?? throw new ToolFailure("Для in нужен массив value.")).Select(Cells.FromToken).ToList();
+                    var values = (c.Value as JArray ?? throw new ToolFailure("\"in\" needs an array value.")).Select(Cells.FromToken).ToList();
                     return r => values.Any(v => Equal(r[index], v));
                 }
                 case "gt": return r => !Cells.IsEmpty(r[index]) && Cells.Compare(r[index], wanted) > 0;
@@ -169,7 +169,7 @@ namespace NetIntelligentChat.Core.Data
                 case "lt": return r => !Cells.IsEmpty(r[index]) && Cells.Compare(r[index], wanted) < 0;
                 case "le": return r => !Cells.IsEmpty(r[index]) && Cells.Compare(r[index], wanted) <= 0;
                 default:
-                    throw new ToolFailure("неизвестная операция «" + c.Op + "». Есть: eq, ne, contains, notContains, startsWith, endsWith, regex, in, gt, ge, lt, le, empty, notEmpty.");
+                    throw new ToolFailure("unknown operation “" + c.Op + "”. Available: eq, ne, contains, notContains, startsWith, endsWith, regex, in, gt, ge, lt, le, empty, notEmpty.");
             }
         }
 
@@ -190,17 +190,17 @@ namespace NetIntelligentChat.Core.Data
             }
             catch (ArgumentException ex)
             {
-                throw new ToolFailure("Некорректное регулярное выражение: " + ex.Message);
+                throw new ToolFailure("Invalid regular expression: " + ex.Message);
             }
         }
 
-        // ---- колонки ----
+        // ---- columns ----
 
         private static void Select(Table table, JToken arg)
         {
-            var names = (arg as JArray)?.Select(t => (string)t).ToList() ?? throw new ToolFailure("Ожидается список колонок.");
+            var names = (arg as JArray)?.Select(t => (string)t).ToList() ?? throw new ToolFailure("Expected a list of columns.");
             if (names.Count == 0)
-                throw new ToolFailure("Список колонок пуст.");
+                throw new ToolFailure("The list of columns is empty.");
             var indexes = names.Select(n => table.Index(n)).ToArray();
             table.Rows = table.Rows.Select(r => indexes.Select(i => r[i]).ToArray()).ToList();
             table.Columns = indexes.Select(i => table.Columns[i]).ToArray();
@@ -208,12 +208,12 @@ namespace NetIntelligentChat.Core.Data
 
         private static void Rename(Table table, JToken arg)
         {
-            var map = arg as JObject ?? throw new ToolFailure("Ожидается {\"старое\":\"новое\"}.");
+            var map = arg as JObject ?? throw new ToolFailure("Expected {\"old\":\"new\"}.");
             var columns = table.Columns.ToArray();
             foreach (var pair in map.Properties())
                 columns[table.Index(pair.Name)] = (string)pair.Value;
             if (columns.Distinct(StringComparer.OrdinalIgnoreCase).Count() != columns.Length)
-                throw new ToolFailure("После переименования имена колонок повторяются.");
+                throw new ToolFailure("After renaming, column names repeat.");
             table.Columns = columns;
         }
 
@@ -232,7 +232,7 @@ namespace NetIntelligentChat.Core.Data
                 }
             }
             if (keys.Count == 0)
-                throw new ToolFailure("Не указан порядок сортировки: [\"-modified\"] или [{\"column\":\"name\"}].");
+                throw new ToolFailure("No sort order given: [\"-modified\"] or [{\"column\":\"name\"}].");
 
             IOrderedEnumerable<object[]> ordered = null;
             foreach (var key in keys)
@@ -260,7 +260,7 @@ namespace NetIntelligentChat.Core.Data
             table.Columns = indexes.Select(i => table.Columns[i]).ToArray();
         }
 
-        // ---- группировка ----
+        // ---- grouping ----
 
         private static void Group(Table table, JObject arg)
         {
@@ -276,7 +276,7 @@ namespace NetIntelligentChat.Core.Data
                 var column = (string)a["column"];
                 var name = (string)a["as"] ?? (op == "count" || column == null ? op : op + "_" + column);
                 if (op != "count" && column == null)
-                    throw new ToolFailure("Для " + op + " нужна column.");
+                    throw new ToolFailure(op + " needs a column.");
                 return new { Op = op, Index = column == null ? -1 : table.Index(column), Name = name };
             }).ToList();
 
@@ -338,7 +338,7 @@ namespace NetIntelligentChat.Core.Data
                 case "list":
                     return string.Join("; ", rows.Select(r => Cells.Text(r[index])).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(20));
                 default:
-                    throw new ToolFailure("неизвестная агрегация «" + op + "». Есть: count, countDistinct, sum, avg, min, max, first, list.");
+                    throw new ToolFailure("unknown aggregation “" + op + "”. Available: count, countDistinct, sum, avg, min, max, first, list.");
             }
         }
 
@@ -357,15 +357,15 @@ namespace NetIntelligentChat.Core.Data
 
         private static object Round(double value) => Math.Round(value, 4);
 
-        // ---- вычисляемые колонки ----
+        // ---- computed columns ----
 
         private static void Derive(Table table, JObject arg)
         {
             var name = (string)arg["as"];
             if (string.IsNullOrWhiteSpace(name))
-                throw new ToolFailure("Не указано имя новой колонки (as).");
+                throw new ToolFailure("The name of the new column (as) is not set.");
             if (table.Columns.Any(c => string.Equals(c, name, StringComparison.OrdinalIgnoreCase)))
-                throw new ToolFailure("Колонка «" + name + "» уже есть.");
+                throw new ToolFailure("Column “" + name + "” already exists.");
             var op = ((string)arg["op"] ?? "").Trim();
             var param = (string)arg["arg"] ?? "";
             var param2 = (string)arg["arg2"] ?? "";
@@ -378,7 +378,7 @@ namespace NetIntelligentChat.Core.Data
             }
             else
             {
-                var index = table.Index((string)arg["from"] ?? throw new ToolFailure("Не указана колонка-источник (from)."));
+                var index = table.Index((string)arg["from"] ?? throw new ToolFailure("The source column (from) is not set."));
                 switch (op)
                 {
                     case "lower": compute = r => Cells.Text(r[index]).ToLowerInvariant(); break;
@@ -401,7 +401,7 @@ namespace NetIntelligentChat.Core.Data
                         break;
                     }
                     default:
-                        throw new ToolFailure("неизвестная операция «" + op + "». Есть: lower, upper, trim, length, date, month, year, replace, regex, concat.");
+                        throw new ToolFailure("unknown operation “" + op + "”. Available: lower, upper, trim, length, date, month, year, replace, regex, concat.");
                 }
             }
             table.Rows = table.Rows.Select(r => r.Concat(new[] { compute(r) }).ToArray()).ToList();
@@ -410,13 +410,13 @@ namespace NetIntelligentChat.Core.Data
 
         private static string Cut(string text, int length) => text.Length > length ? text.Substring(0, length) : text;
 
-        // ---- несколько наборов ----
+        // ---- several sets ----
 
         private static void Union(Table table, DataSet other)
         {
             var map = table.Columns.Select(c => other.TryColumnIndex(c)).ToArray();
             if (map.All(i => i < 0))
-                throw new ToolFailure("У набора " + other.Id + " нет ни одной общей колонки. Есть: " + string.Join(", ", other.Columns) + ".");
+                throw new ToolFailure("Set " + other.Id + " has no columns in common. Available: " + string.Join(", ", other.Columns) + ".");
             table.Rows = table.Rows.Concat(other.Rows.Select(r => map.Select(i => i < 0 ? null : r[i]).ToArray())).ToList();
         }
 
@@ -441,7 +441,7 @@ namespace NetIntelligentChat.Core.Data
         private static void Join(Table table, JObject arg, Func<string, DataSet> lookup)
         {
             var other = lookup((string)arg["set"]);
-            var onLeft = table.Index((string)arg["on"] ?? throw new ToolFailure("Не указана колонка on."));
+            var onLeft = table.Index((string)arg["on"] ?? throw new ToolFailure("The column \"on\" is not set."));
             var onRight = other.ColumnIndex((string)arg["onRight"] ?? (string)arg["on"]);
             var pick = (arg["select"] as JArray)?.Select(t => (string)t).ToList() ?? other.Columns.Where((c, i) => i != onRight).ToList();
             var pickIndexes = pick.Select(n => other.ColumnIndex(n)).ToArray();
@@ -456,7 +456,7 @@ namespace NetIntelligentChat.Core.Data
             }
             var newNames = pick.Select(n => prefix + n).ToArray();
             if (newNames.Any(n => table.Columns.Any(c => string.Equals(c, n, StringComparison.OrdinalIgnoreCase))))
-                throw new ToolFailure("Колонки присоединяемого набора совпадают с имеющимися: задай prefix или select.");
+                throw new ToolFailure("The columns of the joined set match existing ones: give prefix or select.");
             table.Rows = table.Rows.Select(r =>
             {
                 firstByKey.TryGetValue(Cells.Text(r[onLeft]), out var match);

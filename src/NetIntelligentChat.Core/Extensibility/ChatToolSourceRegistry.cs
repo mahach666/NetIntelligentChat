@@ -5,10 +5,10 @@ using System.Linq;
 namespace NetIntelligentChat.Core.Extensibility
 {
     /// <summary>
-    /// Реестр источников инструментов, который читает чат при создании беседы и при открытии настроек. Общий реестр (<see cref="Default"/>)
-    /// кроме своих источников видит и те, что опубликовали модули приложения через <see cref="ChatToolSources"/>: кто бы ни загрузился первым,
-    /// регистрация не теряется (см. <see cref="SharedToolSources"/>). Реестры, созданные конструктором, видят только то, что в них добавили
-    /// (для тестов и хозяев с особыми правилами).
+    /// The registry of tool sources that the chat reads when it creates a conversation and when it opens the settings. The shared registry (<see cref="Default"/>)
+    /// sees not only its own sources but also those published by the application's modules through <see cref="ChatToolSources"/>: whoever loads first,
+    /// the registration is not lost (see <see cref="SharedToolSources"/>). Registries created with the constructor see only what was added to them
+    /// (for tests and hosts with special rules).
     /// </summary>
     public sealed class ChatToolSourceRegistry
     {
@@ -16,22 +16,22 @@ namespace NetIntelligentChat.Core.Extensibility
         private readonly List<IChatToolSource> _sources = new List<IChatToolSource>();
         private readonly bool _includeShared;
 
-        /// <param name="includeShared">Видеть и источники, опубликованные модулями приложения (<see cref="SharedToolSources"/>).</param>
+        /// <param name="includeShared">Also see the sources published by the application's modules (<see cref="SharedToolSources"/>).</param>
         public ChatToolSourceRegistry(bool includeShared = false)
         {
             _includeShared = includeShared;
         }
 
-        /// <summary>Общий реестр процесса: его читает чат, а модули приложения публикуют источники через <see cref="ChatToolSources"/>.</summary>
+        /// <summary>The process-wide registry: the chat reads it, and the application's modules publish sources through <see cref="ChatToolSources"/>.</summary>
         public static ChatToolSourceRegistry Default { get; } = new ChatToolSourceRegistry(includeShared: true);
 
-        /// <summary>Набор источников изменился (регистрация, замена, снятие). Вызывается из потока регистрации.</summary>
+        /// <summary>The set of sources changed (registration, replacement, removal). Called from the registering thread.</summary>
         public event EventHandler Changed;
 
-        /// <summary>Допустимый ли идентификатор источника (<see cref="IChatToolSource.Id"/>).</summary>
+        /// <summary>Whether a source identifier (<see cref="IChatToolSource.Id"/>) is valid.</summary>
         public static bool IsValidId(string id) => SharedToolSources.IsValidId(id);
 
-        /// <summary>Текущие источники: сначала добавленные в этот реестр (в порядке регистрации), затем опубликованные модулями (по идентификатору).</summary>
+        /// <summary>The current sources: first those added to this registry (in registration order), then those published by modules (by identifier).</summary>
         public IReadOnlyList<IChatToolSource> Sources
         {
             get
@@ -48,19 +48,19 @@ namespace NetIntelligentChat.Core.Extensibility
         }
 
         /// <summary>
-        /// Регистрирует источник. Источник с тем же идентификатором заменяется (модуль перезагрузили). Включает источник не сам реестр:
-        /// пользователь включает его в настройках чата.
+        /// Registers a source. A source with the same identifier is replaced (the module was reloaded). The registry does not switch the source on itself:
+        /// the user switches it on in the chat settings.
         /// </summary>
-        /// <exception cref="ArgumentException">Пустой источник, недопустимый идентификатор или нет названия.</exception>
+        /// <exception cref="ArgumentException">An empty source, an invalid identifier or no title.</exception>
         public void Register(IChatToolSource source)
         {
             if (source == null)
                 throw new ArgumentNullException(nameof(source));
             var id = source.Id;
             if (!IsValidId(id))
-                throw new ArgumentException("Идентификатор источника «" + id + "» недопустим: латинские строчные буквы, цифры и «-», начинается с буквы, 2–20 знаков.", nameof(source));
+                throw new ArgumentException("The source identifier “" + id + "” is invalid: lowercase Latin letters, digits and \"-\", starting with a letter, 2–20 characters.", nameof(source));
             if (string.IsNullOrWhiteSpace(source.Title))
-                throw new ArgumentException("У источника «" + id + "» нет названия (Title).", nameof(source));
+                throw new ArgumentException("The source “" + id + "” has no title (Title).", nameof(source));
 
             lock (_gate)
             {
@@ -73,7 +73,7 @@ namespace NetIntelligentChat.Core.Extensibility
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
-        /// <summary>Снимает источник (модуль выгружается). false: такого источника не было.</summary>
+        /// <summary>Removes a source (the module is unloaded). false: there was no such source.</summary>
         public bool Unregister(string id)
         {
             bool removed;

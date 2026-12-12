@@ -14,26 +14,26 @@ using NetIntelligentChat.Core.Tools;
 namespace NetIntelligentChat.Core.Extensibility
 {
     /// <summary>
-    /// Связь между модулями приложения и чатом без общей сборки. Модули приложения (плагины клиента) грузятся по порядку имён и не могут ссылаться
-    /// на типы сборки, которая ещё не загружена: общая сборка контракта ломает загрузку модуля, если чат идёт позже. Поэтому связь устроена
-    /// через общий словарь домена приложения, в котором лежат только типы из mscorlib: идентификатор источника и обработчик
-    /// <c>Func&lt;string, CancellationToken, Task&lt;string&gt;&gt;</c>, который принимает запрос JSON и отвечает JSON. Кто бы ни загрузился первым, запись
-    /// не теряется; без чата словарь просто лежит без читателя.
+    /// The link between the application's modules and the chat without a shared assembly. The application's modules (client plugins) are loaded in name order and cannot reference
+    /// the types of an assembly that is not loaded yet: a shared contract assembly breaks the loading of a module if the chat comes later. So the link goes
+    /// through a shared dictionary of the application domain that holds only mscorlib types: the source identifier and a handler
+    /// <c>Func&lt;string, CancellationToken, Task&lt;string&gt;&gt;</c> that takes a JSON request and answers with JSON. Whoever loads first, the registration
+    /// is not lost; without a chat the dictionary just lies there with no reader.
     /// <para>
-    /// Исходники этого файла одинаковы у модуля (он их компилирует в свою сборку из пакета контракта) и у чата. Протокол: запросы
-    /// <c>describe</c> (идентификатор, название, описание), <c>tools</c> (описание инструментов), <c>confirm</c> (текст карточки для инструмента
-    /// записи), <c>call</c> (вызов). Версия протокола в имени ключа: новая версия получит новый ключ, старые модули продолжат работать.
+    /// The sources of this file are the same in the module (it compiles them into its own assembly from the contract package) and in the chat. The protocol: requests
+    /// <c>describe</c> (identifier, title, description), <c>tools</c> (tool descriptions), <c>confirm</c> (the card text for a write
+    /// tool), <c>call</c> (a call). The protocol version is in the key name: a new version gets a new key, old modules keep working.
     /// </para>
     /// </summary>
     public static class SharedToolSources
     {
-        /// <summary>Ключ данных домена приложения (<see cref="AppDomain.GetData"/>). Версия протокола входит в имя.</summary>
+        /// <summary>The key of the application domain data (<see cref="AppDomain.GetData"/>). The protocol version is part of the name.</summary>
         public const string DomainKey = "NetIntelligentChat.ToolSources.v1";
 
-        /// <summary>Сколько чат ждёт ответ на служебные запросы (описание, инструменты, текст карточки); вызов инструмента ограничивает <c>SourceTools</c>.</summary>
+        /// <summary>How long the chat waits for an answer to service requests (description, tools, card text); a tool call is limited by <c>SourceTools</c>.</summary>
         public static TimeSpan SetupTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
-        /// <summary>Как долго чат не повторяет описание источника, который не ответил или ответил мусором (окно настроек не должно зависать на каждом открытии).</summary>
+        /// <summary>How long the chat does not repeat the description of a source that did not answer or answered garbage (the settings window must not hang at every opening).</summary>
         public static TimeSpan RetryAfterFailure { get; set; } = TimeSpan.FromSeconds(60);
 
         private const int MaxMessageChars = 300;
@@ -41,7 +41,7 @@ namespace NetIntelligentChat.Core.Extensibility
 
         private static readonly JsonSerializerSettings ResultSettings = new JsonSerializerSettings
         {
-            // Те же правила, что у ToolJson чата: ответы инструментов приложения и модулей выглядят для модели одинаково.
+            // The same rules as the chat's ToolJson: the answers of the application's tools and of the modules look the same to the model.
             ContractResolver = new Newtonsoft.Json.Serialization.DefaultContractResolver
             {
                 NamingStrategy = new Newtonsoft.Json.Serialization.CamelCaseNamingStrategy { ProcessDictionaryKeys = false },
@@ -50,12 +50,12 @@ namespace NetIntelligentChat.Core.Extensibility
             Formatting = Formatting.None,
         };
 
-        /// <summary>Допустимый ли идентификатор источника: латинские строчные буквы, цифры и «-», начинается с буквы, 2–20 знаков.</summary>
+        /// <summary>Whether a source identifier is valid: lowercase Latin letters, digits and "-", starts with a letter, 2–20 characters.</summary>
         public static bool IsValidId(string id) => id != null && IdPattern.IsMatch(id);
 
         private static ConcurrentDictionary<string, Func<string, CancellationToken, Task<string>>> Table(bool create)
         {
-            // AppDomain.CurrentDomain один на все модули клиента, поэтому он же служит замком создания словаря.
+            // AppDomain.CurrentDomain is one for all modules of the host, so it also serves as the lock for creating the dictionary.
             lock (AppDomain.CurrentDomain)
             {
                 var table = AppDomain.CurrentDomain.GetData(DomainKey) as ConcurrentDictionary<string, Func<string, CancellationToken, Task<string>>>;
@@ -68,22 +68,22 @@ namespace NetIntelligentChat.Core.Extensibility
             }
         }
 
-        // ---- сторона модуля ----
+        // ---- the module side ----
 
-        /// <summary>Публикует источник для чата (заменяя источник с тем же идентификатором).</summary>
+        /// <summary>Publishes a source for the chat (replacing a source with the same identifier).</summary>
         public static void Publish(IChatToolSource source)
         {
             if (source == null)
                 throw new ArgumentNullException(nameof(source));
             var id = source.Id;
             if (!IsValidId(id))
-                throw new ArgumentException("Идентификатор источника «" + id + "» недопустим: латинские строчные буквы, цифры и «-», начинается с буквы, 2–20 знаков.", nameof(source));
+                throw new ArgumentException("The source identifier “" + id + "” is invalid: lowercase Latin letters, digits and \"-\", starting with a letter, 2–20 characters.", nameof(source));
             if (string.IsNullOrWhiteSpace(source.Title))
-                throw new ArgumentException("У источника «" + id + "» нет названия (Title).", nameof(source));
+                throw new ArgumentException("The source “" + id + "” has no title (Title).", nameof(source));
             Table(true)[id] = new ModuleSide(source).HandleAsync;
         }
 
-        /// <summary>Снимает публикацию. false: такого источника не было.</summary>
+        /// <summary>Withdraws the publication. false: there was no such source.</summary>
         public static bool Unpublish(string id)
         {
             var table = Table(false);
@@ -137,7 +137,7 @@ namespace NetIntelligentChat.Core.Extensibility
                 }
                 catch (JsonException)
                 {
-                    return new JObject { ["exception"] = "BadRequest", ["message"] = "Запрос не JSON." }.ToString(Formatting.None);
+                    return new JObject { ["exception"] = "BadRequest", ["message"] = "The request is not JSON." }.ToString(Formatting.None);
                 }
 
                 try
@@ -159,7 +159,7 @@ namespace NetIntelligentChat.Core.Extensibility
                         case "call":
                             return await CallAsync(message, cancellation).ConfigureAwait(false);
                         default:
-                            return new JObject { ["exception"] = "BadRequest", ["message"] = "Неизвестный запрос: " + (string)message["op"] }.ToString(Formatting.None);
+                            return new JObject { ["exception"] = "BadRequest", ["message"] = "Unknown request: " + (string)message["op"] }.ToString(Formatting.None);
                     }
                 }
                 catch (ToolFailure ex)
@@ -187,7 +187,7 @@ namespace NetIntelligentChat.Core.Extensibility
                     if (tool.Name == null || !tools.ContainsKey(tool.Name))
                         tools[tool.Name ?? ""] = tool;
                     else
-                        throw new ArgumentException("Инструмент «" + tool.Name + "» объявлен дважды.");
+                        throw new ArgumentException("The tool “" + tool.Name + "” is declared twice.");
                 }
                 lock (_gate)
                     _tools = tools;
@@ -211,14 +211,14 @@ namespace NetIntelligentChat.Core.Extensibility
                     if (name != null && _tools.TryGetValue(name, out var known))
                         return known;
                 }
-                // Модуль перезапустили или набор ещё не запрашивали: объявляем заново.
+                // The module was restarted or the set has not been requested yet: declare again.
                 Describe();
                 lock (_gate)
                 {
                     if (name != null && _tools.TryGetValue(name, out var found))
                         return found;
                 }
-                throw new ToolFailure("Инструмента «" + name + "» у модуля нет.");
+                throw new ToolFailure("The module has no tool “" + name + "”.");
             }
 
             private string Confirm(JObject message)
@@ -247,9 +247,9 @@ namespace NetIntelligentChat.Core.Extensibility
             }
         }
 
-        // ---- сторона чата ----
+        // ---- the chat side ----
 
-        /// <summary>Источники, которые опубликовали модули приложения: по одному на идентификатор, в порядке идентификаторов. Недоступный источник пропускается.</summary>
+        /// <summary>The sources published by the application's modules: one per identifier, in identifier order. An unavailable source is skipped.</summary>
         public static IReadOnlyList<IChatToolSource> Discover()
         {
             var table = Table(false);
@@ -287,7 +287,7 @@ namespace NetIntelligentChat.Core.Extensibility
             public DateTime FailedAt;
         }
 
-        // Один посредник на обработчик: описание запрашивается один раз, пока модуль не заменит обработчик; неудача помнится RetryAfterFailure.
+        // One intermediary per handler: the description is requested once until the module replaces the handler; a failure is remembered for RetryAfterFailure.
         private static readonly ConditionalWeakTable<Func<string, CancellationToken, Task<string>>, Entry> Bridges =
             new ConditionalWeakTable<Func<string, CancellationToken, Task<string>>, Entry>();
 
@@ -361,12 +361,12 @@ namespace NetIntelligentChat.Core.Extensibility
                 return response["json"]?.ToString(Formatting.None) ?? "";
             }
 
-            // Служебные запросы короткие и не касаются потока интерфейса: ждём их из любого потока, не дольше SetupTimeout.
+            // Service requests are short and do not touch the UI thread: wait for them from any thread, no longer than SetupTimeout.
             private JObject Ask(JObject request)
             {
                 var task = Task.Run(() => _handler(request.ToString(Formatting.None), CancellationToken.None));
                 if (!task.Wait(SetupTimeout))
-                    throw new TimeoutException("Модуль не ответил за " + (int)SetupTimeout.TotalSeconds + " с.");
+                    throw new TimeoutException("The module did not answer within " + (int)SetupTimeout.TotalSeconds + " s.");
                 return Parse(task.Result);
             }
 
@@ -379,7 +379,7 @@ namespace NetIntelligentChat.Core.Extensibility
                 }
                 catch (JsonException)
                 {
-                    throw new InvalidOperationException("Модуль ответил не JSON.");
+                    throw new InvalidOperationException("The module did not answer with JSON.");
                 }
                 if (response["failure"] != null)
                     throw new ToolFailure((string)response["failure"], (bool?)response["declined"] == true);

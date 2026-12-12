@@ -13,10 +13,10 @@ namespace NetIntelligentChat.Core.Chat
         Bullet,
         Numbered,
 
-        /// <summary>Код и таблицы без строки-разделителя заголовка: моноширинный текст без разбора внутри.</summary>
+        /// <summary>Code and tables without a header separator row: monospaced text, nothing is parsed inside.</summary>
         Preformatted,
 
-        /// <summary>Таблица разметки со строкой-разделителем: строки в <see cref="MdBlock.Rows"/>, выравнивание в <see cref="MdBlock.Alignments"/>.</summary>
+        /// <summary>A markup table with a separator row: rows in <see cref="MdBlock.Rows"/>, alignment in <see cref="MdBlock.Alignments"/>.</summary>
         Table,
     }
 
@@ -38,30 +38,30 @@ namespace NetIntelligentChat.Core.Chat
     {
         public MdBlockKind Kind { get; set; }
 
-        /// <summary>Уровень заголовка (1–6) или номер пункта нумерованного списка.</summary>
+        /// <summary>Heading level (1–6) or the number of a numbered list item.</summary>
         public int Number { get; set; }
 
         public List<MdInline> Inlines { get; } = new List<MdInline>();
 
-        /// <summary>Текст блока Preformatted.</summary>
+        /// <summary>Text of a Preformatted block.</summary>
         public string Text { get; set; }
 
-        /// <summary>Язык, указанный после открывающих ``` (например, json), или null. Только у блоков кода.</summary>
+        /// <summary>The language given after the opening ``` (for example json), or null. Only for code blocks.</summary>
         public string Language { get; set; }
 
-        /// <summary>Строки таблицы (первая строка заголовок, если <see cref="HasHeader"/>); все строки одной длины. Исходный текст лежит в <see cref="Text"/>.</summary>
+        /// <summary>Table rows (the first row is the header if <see cref="HasHeader"/>); all rows have the same length. The source text is in <see cref="Text"/>.</summary>
         public List<string[]> Rows { get; } = new List<string[]>();
 
         public bool HasHeader { get; set; }
 
-        /// <summary>Выравнивание столбцов таблицы: «left», «right» или «center».</summary>
+        /// <summary>Column alignment of the table: "left", "right" or "center".</summary>
         public string[] Alignments { get; set; } = new string[0];
     }
 
     /// <summary>
-    /// Минимальный разбор разметки ответов модели: абзацы, заголовки, списки, блоки кода и таблицы, **жирный** и `код`.
-    /// Ответ приходит потоком, поэтому незакрытый блок кода и недописанное выделение показываются как есть, без ошибок.
-    /// Ссылки и картинки не разворачиваются: текст ответа остаётся текстом.
+    /// Minimal parsing of the markup in model answers: paragraphs, headings, lists, code blocks and tables, **bold** and `code`.
+    /// An answer arrives as a stream, so an unclosed code block and an unfinished emphasis are shown as they are, without errors.
+    /// Links and images are not expanded: the text of the answer stays text.
     /// </summary>
     public static class MarkdownLite
     {
@@ -164,8 +164,8 @@ namespace NetIntelligentChat.Core.Chat
         private static readonly Regex SeparatorCell = new Regex(@"^:?-+:?$", RegexOptions.Compiled);
 
         /// <summary>
-        /// Строки с «|» становятся таблицей, если вторая из них разделитель заголовка (|---|---|). Без разделителя это не таблица разметки,
-        /// и строки остаются моноширинным текстом, как раньше. Ответ идёт потоком: недописанная последняя строка добивается пустыми ячейками.
+        /// Lines with "|" become a table if the second of them is a header separator (|---|---|). Without a separator it is not a markup table
+        /// and the lines stay monospaced text, as before. The answer is a stream: an unfinished last line is padded with empty cells.
         /// </summary>
         private static void FlushTable(List<MdBlock> blocks, List<string> table)
         {
@@ -200,7 +200,7 @@ namespace NetIntelligentChat.Core.Chat
             blocks.Add(block);
         }
 
-        /// <summary>Ячейки строки таблицы: без крайних «|», разделитель «|» экранируется как «\|».</summary>
+        /// <summary>Cells of a table row: without the outer "|"; the "|" separator is escaped as "\|".</summary>
         private static string[] SplitRow(string line)
         {
             var text = line.Trim();
@@ -231,7 +231,7 @@ namespace NetIntelligentChat.Core.Chat
             return cells.ToArray();
         }
 
-        /// <summary>**жирный** и `код`. Незакрытая пара остаётся обычным текстом.</summary>
+        /// <summary>**bold** and `code`. An unclosed pair stays plain text.</summary>
         public static List<MdInline> ParseInlines(string text)
         {
             var result = new List<MdInline>();

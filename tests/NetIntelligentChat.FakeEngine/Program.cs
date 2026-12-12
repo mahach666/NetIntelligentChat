@@ -4,15 +4,15 @@ using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
-// Поддельный ACP-движок. Сценарий выбирает первое слово текста запроса (после возможных инструкций в «[Запрос пользователя]»):
-//   echo     — отвечает «эхо: <текст>» двумя фрагментами и вызовом инструмента;
-//   ask      — просит разрешение (kind=other), отвечает «разрешено: <optionId>» или «отказано»;
-//   askfile  — просит разрешение с kind=edit;
-//   die      — завершается с кодом 3 и сообщением в stderr;
-//   slow     — ждёт отмены и отвечает stopReason=cancelled;
-//   env      — отвечает значением переменной окружения из аргумента командной строки;
-//   mcp      — отвечает описанием MCP-сервера из session/new.
-// Параметры командной строки: --fail-new-session, --no-set-model, --print-env NAME, --auth agent|terminal, --die-now.
+// Fake ACP engine. The scenario is chosen by the first word of the request text (after possible instructions in "[User request]"):
+//   echo     - answers "echo: <text>" in two fragments and a tool call;
+//   ask      - asks for permission (kind=other), answers "allowed: <optionId>" or "denied";
+//   askfile  - asks for permission with kind=edit;
+//   die      - exits with code 3 and a message on stderr;
+//   slow     - waits for cancellation and answers stopReason=cancelled;
+//   env      - answers with the value of the environment variable named on the command line;
+//   mcp      - answers with the description of the MCP server from session/new.
+// Command-line parameters: --fail-new-session, --no-set-model, --print-env NAME, --auth agent|terminal, --die-now.
 internal static class Program
 {
     private static readonly object Gate = new object();
@@ -166,19 +166,19 @@ internal static class Program
     {
         var sessionId = (string)p["sessionId"];
         var text = (string)p["prompt"]?[0]?["text"] ?? "";
-        var marker = "[Запрос пользователя]\n";
+        var marker = "[User request]\n";
         var at = text.IndexOf(marker, StringComparison.Ordinal);
         var userText = at >= 0 ? text.Substring(at + marker.Length) : text;
         var word = userText.Split(' ')[0];
-        var hadInstructions = at >= 0 ? "с инструкциями" : "без инструкций";
+        var hadInstructions = at >= 0 ? "with instructions" : "without instructions";
 
         switch (word)
         {
             case "echo":
-                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_thought_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "думаю" } });
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_thought_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "thinking" } });
                 Update(sessionId, new JObject { ["sessionUpdate"] = "tool_call", ["toolCallId"] = "t1", ["title"] = "pilot: whoami", ["kind"] = "other", ["status"] = "pending" });
                 Update(sessionId, new JObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "t1", ["status"] = "completed" });
-                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "эхо: " } });
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "echo: " } });
                 Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = userText + " (" + hadInstructions + ")" } });
                 Reply(id, new JObject { ["stopReason"] = "end_turn" });
                 break;
@@ -195,7 +195,7 @@ internal static class Program
                         new JObject { ["optionId"] = "reject", ["name"] = "Reject", ["kind"] = "reject_once" }),
                 });
                 var outcome = response["result"]?["outcome"];
-                var answer = (string)outcome?["outcome"] == "selected" ? "разрешено: " + (string)outcome["optionId"] : "отказано";
+                var answer = (string)outcome?["outcome"] == "selected" ? "allowed: " + (string)outcome["optionId"] : "denied";
                 Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = answer } });
                 Reply(id, new JObject { ["stopReason"] = "end_turn" });
                 break;
@@ -217,7 +217,7 @@ internal static class Program
             {
                 var name = userText.Split(' ').Length > 1 ? userText.Split(' ')[1] : "";
                 var value = Environment.GetEnvironmentVariable(name);
-                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = name + "=" + (value ?? "<нет>") } });
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = name + "=" + (value ?? "<none>") } });
                 Reply(id, new JObject { ["stopReason"] = "end_turn" });
                 break;
             }

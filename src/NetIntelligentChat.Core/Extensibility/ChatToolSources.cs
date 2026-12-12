@@ -1,17 +1,17 @@
 namespace NetIntelligentChat.Core.Extensibility
 {
     /// <summary>
-    /// Короткий путь для модулей приложения: <c>ChatToolSources.Register(new MyTools());</c> при запуске модуля.
-    /// Работает при любом порядке загрузки модулей и когда чата в приложении нет (запись просто никого не ждёт).
-    /// Источник становится виден чату через <see cref="SharedToolSources"/>: без общей сборки, только строки JSON.
+    /// A short path for the application's modules: <c>ChatToolSources.Register(new MyTools());</c> when the module starts.
+    /// Works in any module load order and when the application has no chat (the registration simply waits for nobody).
+    /// The source becomes visible to the chat through <see cref="SharedToolSources"/>: without a shared assembly, only JSON strings.
     /// </summary>
     public static class ChatToolSources
     {
-        /// <summary>Регистрирует (или заменяет) источник. Пользователь включает его в настройках чата.</summary>
-        /// <exception cref="System.ArgumentException">Недопустимый идентификатор или нет названия.</exception>
+        /// <summary>Registers (or replaces) a source. The user switches it on in the chat settings.</summary>
+        /// <exception cref="System.ArgumentException">An invalid identifier or no title.</exception>
         public static void Register(IChatToolSource source) => SharedToolSources.Publish(source);
 
-        /// <summary>Снимает источник (модуль выгружается). false: такого источника не было.</summary>
+        /// <summary>Removes a source (the module is unloaded). false: there was no such source.</summary>
         public static bool Unregister(string id) => SharedToolSources.Unpublish(id);
     }
 }

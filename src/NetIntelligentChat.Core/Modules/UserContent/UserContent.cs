@@ -1,4 +1,5 @@
 using System;
+using NetIntelligentChat.Core.Localization;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -7,8 +8,8 @@ using System.Text;
 namespace NetIntelligentChat.Core.Extensions
 {
     /// <summary>
-    /// Инструкции пользователя и компании: файлы .md и .txt в папке instructions добавляются к системному промпту (как AGENTS.md у OpenCode).
-    /// Так правила работы с терминологией и документами задаются файлами, без правки настроек.
+    /// Instructions from the user and the company: .md and .txt files in the instructions folder are added to the system prompt (like AGENTS.md in OpenCode).
+    /// That way rules about terminology and documents are set with files, without editing the settings.
     /// </summary>
     public static class InstructionFiles
     {
@@ -43,7 +44,7 @@ namespace NetIntelligentChat.Core.Extensions
                 if (content.Length == 0)
                     continue;
                 if (content.Length > MaxFileChars)
-                    content = content.Substring(0, MaxFileChars) + "\n…[файл обрезан]";
+                    content = content.Substring(0, MaxFileChars) + "\n…[file truncated]";
                 if (text.Length + content.Length > MaxTotalChars)
                     break;
                 text.AppendLine("### " + Path.GetFileNameWithoutExtension(file));
@@ -60,7 +61,7 @@ namespace NetIntelligentChat.Core.Extensions
         }
     }
 
-    /// <summary>Команда чата: шаблон запроса в файле папки commands. Вызывается как «/имя аргументы»; в шаблоне $ARGUMENTS заменяется аргументами.</summary>
+    /// <summary>A chat command: a request template in a file of the commands folder. Called as "/name arguments"; in the template $ARGUMENTS is replaced with the arguments.</summary>
     public sealed class SlashCommand
     {
         public string Name { get; set; }
@@ -70,13 +71,13 @@ namespace NetIntelligentChat.Core.Extensions
 
     public enum SlashKind
     {
-        /// <summary>Обычное сообщение, не команда.</summary>
+        /// <summary>An ordinary message, not a command.</summary>
         None,
 
-        /// <summary>Команда найдена: <see cref="SlashResult.Text"/> — готовый запрос к агенту.</summary>
+        /// <summary>The command was found: <see cref="SlashResult.Text"/> is the ready request to the agent.</summary>
         Expanded,
 
-        /// <summary>«/help» или неизвестная команда: <see cref="SlashResult.Text"/> — подсказка для пользователя, агенту ничего не уходит.</summary>
+        /// <summary>"/help" or an unknown command: <see cref="SlashResult.Text"/> is a hint for the user, nothing goes to the agent.</summary>
         Local,
     }
 
@@ -90,7 +91,7 @@ namespace NetIntelligentChat.Core.Extensions
     {
         public const string ArgumentsPlaceholder = "$ARGUMENTS";
 
-        /// <summary>Читает команды: имя файла без расширения, описание из первой строки вида «# описание», остальное шаблон.</summary>
+        /// <summary>Reads the commands: the file name without the extension, the description from the first line like "# description", the rest is the template.</summary>
         public static IReadOnlyList<SlashCommand> Load(string folder)
         {
             var result = new List<SlashCommand>();
@@ -117,7 +118,7 @@ namespace NetIntelligentChat.Core.Extensions
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                // Папка недоступна: команд нет.
+                // The folder is unavailable: there are no commands.
             }
             return result;
         }
@@ -138,9 +139,9 @@ namespace NetIntelligentChat.Core.Extensions
             var command = (commands ?? new SlashCommand[0]).FirstOrDefault(c => c.Name == name);
             if (command == null)
             {
-                // Путь вроде «/home/user» или «/ничего»: если такой команды нет, это просто текст пользователя.
+                // A path like "/home/user" or "/nothing": if there is no such command, it is just the user's text.
                 return name.All(c => char.IsLetterOrDigit(c) || c == '-')
-                    ? new SlashResult { Kind = SlashKind.Local, Text = "Команда «/" + name + "» не найдена.\n" + Help(commands) }
+                    ? new SlashResult { Kind = SlashKind.Local, Text = Loc.F("Command “/{0}” not found.", name) + "\n" + Help(commands) }
                     : new SlashResult { Kind = SlashKind.None, Text = input };
             }
 
@@ -152,11 +153,11 @@ namespace NetIntelligentChat.Core.Extensions
 
         public static string Help(IReadOnlyList<SlashCommand> commands)
         {
-            var text = new StringBuilder("Команды чата: /help — этот список.");
+            var text = new StringBuilder(Loc.T("Chat commands: /help — this list."));
             foreach (var command in commands ?? new SlashCommand[0])
                 text.Append("\n/").Append(command.Name).Append(command.Description.Length > 0 ? " — " + command.Description : "");
             if (commands == null || commands.Count == 0)
-                text.Append("\nСвои команды добавляются файлами .md в папку commands: имя файла становится именем команды, $ARGUMENTS в тексте заменяется аргументами.");
+                text.Append("\n" + Loc.T("Your own commands are added as .md files in the commands folder: the file name becomes the command name, $ARGUMENTS in the text is replaced with the arguments."));
             return text.ToString();
         }
     }

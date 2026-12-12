@@ -10,14 +10,14 @@ using NetIntelligentChat.Core.Mcp;
 namespace NetIntelligentChat.Core.Tools
 {
     /// <summary>
-    /// Готовый набор инструментов приложения из делегатов: хозяин описывает инструменты, а режим «только чтение», карточку
-    /// подтверждения записи, ошибки и сообщение об изменении набора набор берёт на себя. Для сложных случаев можно реализовать
-    /// <see cref="IMcpToolProvider"/> напрямую (так сделан набор Pilot).
+    /// A ready-made set of the application's tools built from delegates: the host describes the tools, and the set takes care of Read only mode, the write
+    /// confirmation card, errors and the notification about a change of the set. For complex cases you can implement
+    /// <see cref="IMcpToolProvider"/> directly (the host's own set does it that way).
     /// <code>
     /// var tools = new ToolSet(services.Mode, services.Confirmations, services.Log)
-    ///     .Read("get_time", "Текущее время", ToolArgs.Schema(new JObject()), (args, ct) => Task.FromResult&lt;object&gt;(DateTime.Now.ToString("s")))
-    ///     .Write("add_note", "Добавляет заметку", ToolArgs.Schema(new JObject { ["text"] = ToolArgs.Str("Текст") }, "text"),
-    ///            args => new ConfirmationRequest { Title = "добавить заметку", Lines = new[] { (string)args["text"] } },
+    ///     .Read("get_time", "Current time", ToolArgs.Schema(new JObject()), (args, ct) => Task.FromResult&lt;object&gt;(DateTime.Now.ToString("s")))
+    ///     .Write("add_note", "Adds a note", ToolArgs.Schema(new JObject { ["text"] = ToolArgs.Str("Text") }, "text"),
+    ///            args => new ConfirmationRequest { Title = "add a note", Lines = new[] { (string)args["text"] } },
     ///            (args, ct) => ...);
     /// </code>
     /// </summary>
@@ -50,7 +50,7 @@ namespace NetIntelligentChat.Core.Tools
 
         public event EventHandler ToolsChanged;
 
-        /// <summary>Инструмент только для чтения. <paramref name="describe"/>: подпись вызова для окна чата (необязательно).</summary>
+        /// <summary>A read-only tool. <paramref name="describe"/>: the call label for the chat window (optional).</summary>
         public ToolSet Read(string name, string description, JObject schema, Func<JObject, CancellationToken, Task<object>> run, Func<JObject, string> describe = null)
         {
             _entries.Add(new Entry { Definition = new McpToolDefinition(name, description, schema, true), Run = run, Describe = describe });
@@ -58,8 +58,8 @@ namespace NetIntelligentChat.Core.Tools
         }
 
         /// <summary>
-        /// Инструмент записи: скрыт в режиме «только чтение», а в режиме записи выполняется только после подтверждения карточкой.
-        /// <paramref name="confirm"/> описывает, что именно предлагается сделать.
+        /// A write tool: hidden in Read only mode, and in write mode it runs only after confirmation with a card.
+        /// <paramref name="confirm"/> describes what exactly is proposed.
         /// </summary>
         public ToolSet Write(string name, string description, JObject schema, Func<JObject, ConfirmationRequest> confirm,
             Func<JObject, CancellationToken, Task<object>> run, Func<JObject, string> describe = null)
@@ -80,7 +80,7 @@ namespace NetIntelligentChat.Core.Tools
         {
             var entry = _entries.FirstOrDefault(e => e.Definition.Name == name);
             if (entry == null)
-                return McpToolResult.Error("Неизвестный инструмент: " + name);
+                return McpToolResult.Error("Unknown tool: " + name);
             var args = arguments ?? new JObject();
             try
             {
@@ -95,7 +95,7 @@ namespace NetIntelligentChat.Core.Tools
                     if (decision != ConfirmationDecision.Approved)
                     {
                         _log?.Invoke("write-declined", new { tool = name, decision = decision.ToString() });
-                        return McpToolResult.Refused("Пользователь не подтвердил действие (" + decision + "). Не повторяй попытку без новой просьбы.");
+                        return McpToolResult.Refused("The user did not confirm the action (" + decision + "). Do not retry without a new request.");
                     }
                 }
                 var result = await entry.Run(args, cancellation).ConfigureAwait(false);

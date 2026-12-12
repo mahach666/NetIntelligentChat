@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Сборка и тесты (Windows)
+    name: Build and test (Windows)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,19 +30,19 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      - name: Сборка
+      - name: Build
         run: dotnet build NetIntelligentChat.sln -c Release -nologo -warnaserror
 
-      - name: Сборка без внешних движков
+      - name: Build without external engines
         run: dotnet build src/NetIntelligentChat.Demo/NetIntelligentChat.Demo.csproj -c Release -nologo -warnaserror -p:NicWithExternalEngines=false -p:OutDir=bin/NoEngines/
 
-      - name: Тесты
+      - name: Test
         run: dotnet test tests/NetIntelligentChat.Core.Tests -c Release --no-build -nologo --logger "trx;LogFileName=tests.trx"
 
-      - name: Снимки интерфейса
+      - name: UI snapshots
         shell: pwsh
         run: |
-          # Окна чата и настроек рисуются в картинки без приложения-хозяина: ошибка разбора стилей или построения окна роняет шаг.
+          # The chat and settings windows are rendered to images without a host application: a style parse or window build error fails the step.
           & "tests/NetIntelligentChat.UiPreview/bin/Release/net48/NetIntelligentChat.UiPreview.exe" ui-preview
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

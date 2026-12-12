@@ -5,7 +5,7 @@ using NetIntelligentChat.Core.Host;
 
 namespace NetIntelligentChat.Core.Modules
 {
-    /// <summary>Модуль «Расширения»: серверы MCP, которые подключил пользователь (HTTP или локальный процесс), становятся инструментами агента.</summary>
+    /// <summary>The Extensions module: MCP servers the user connected (HTTP or a local process) become tools of the agent.</summary>
     public sealed class McpExtensionsModule : IToolModule
     {
         public string Id => ModuleIds.McpExtensions;

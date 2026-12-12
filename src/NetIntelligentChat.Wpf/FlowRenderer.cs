@@ -10,7 +10,7 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
 {
-    /// <summary>Превращает разобранную разметку ответа в документ WPF. Документ только читается и выделяется, ссылок и картинок в нём нет.</summary>
+    /// <summary>Turns the parsed answer markup into a WPF document. The document is only read and selected; it has no links or images.</summary>
     internal static class FlowRenderer
     {
         public static FlowDocument Render(string markdown)
@@ -31,8 +31,8 @@ namespace NetIntelligentChat.Wpf
         }
 
         /// <summary>
-        /// Блок кода или таблицы: карточка с узкой шапкой (язык слева, «Копировать» справа) и моноширинным текстом под ней
-        /// (для «Копировать» нужен RichTextBox с IsDocumentEnabled). Шапка отделена тонкой линией и не наезжает на первую строку кода.
+        /// A code or table block: a card with a narrow header (the language on the left, "Copy" on the right) and monospaced text under it
+        /// ("Copy" needs a RichTextBox with IsDocumentEnabled). The header is separated by a thin line and does not overlap the first code line.
         /// </summary>
         private static BlockUIContainer CodeBlock(string text, string language)
         {
@@ -85,9 +85,9 @@ namespace NetIntelligentChat.Wpf
         }
 
         /// <summary>
-        /// Таблица ответа настоящей таблицей: заголовок тише данных, строки разделены тонкими линиями, числа по правому краю, если так указано.
-        /// Широкая таблица прокручивается по горизонтали внутри своей карточки, а не растягивает беседу. Значок копирования (в виде TSV, вставляется в Excel)
-        /// появляется при наведении и при работе с клавиатуры.
+        /// The answer's table as a real table: the header is quieter than the data, rows are separated by thin lines, numbers are right-aligned if so specified.
+        /// A wide table scrolls horizontally inside its card and does not stretch the conversation. The copy icon (as TSV, pastes into Excel)
+        /// appears on hover and when working with the keyboard.
         /// </summary>
         private static BlockUIContainer TableBlock(MdBlock block)
         {
@@ -150,7 +150,7 @@ namespace NetIntelligentChat.Wpf
             var block = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
-                MaxWidth = 320, // ячейка шире не растёт: длинный текст переносится (максимум ширины нужен самому блоку, колонка Auto его не ограничит)
+                MaxWidth = 320, // a cell does not grow wider: long text wraps (the block itself needs the maximum width, an Auto column would not limit it)
                 FontSize = header ? Ui.Small : Ui.Body,
                 LineHeight = 19,
                 TextAlignment = align == "right" ? TextAlignment.Right : align == "center" ? TextAlignment.Center : TextAlignment.Left,
@@ -176,7 +176,7 @@ namespace NetIntelligentChat.Wpf
                         break;
                 }
             }
-            // У последнего заголовка справа запас под значок копирования, чтобы он не лёг на текст.
+            // The last header has a margin on the right for the copy icon so that it does not lie over the text.
             var cell = new Border { Padding = new Thickness(12, 8, reserveCorner ? 36 : 12, 8), BorderThickness = new Thickness(0, 0, 0, last ? 0 : 1), Child = block };
             cell.SetResourceReference(Border.BorderBrushProperty, header ? "BorderStrong" : "Border");
             if (header)
@@ -228,7 +228,7 @@ namespace NetIntelligentChat.Wpf
             return paragraph;
         }
 
-        /// <summary>Маркер списка тише текста: пункты читаются по словам, а не по точкам.</summary>
+        /// <summary>The list marker is quieter than the text: items are read by words, not by dots.</summary>
         private static Run Marker(string text)
         {
             var run = new Run(text);
@@ -246,7 +246,7 @@ namespace NetIntelligentChat.Wpf
                         paragraph.Inlines.Add(new Run(inline.Text) { FontWeight = FontWeights.SemiBold });
                         break;
                     case MdInlineKind.Code:
-                        // Код в строке: цвет текста, а не акцента. Синий выглядел ссылкой, а ссылок в ответах нет.
+                        // Inline code: the text color, not the accent. Blue looked like a link, and there are no links in answers.
                         var code = new Run(inline.Text) { FontFamily = UiKit.Mono, FontSize = Ui.Code + 0.5 };
                         code.SetResourceReference(TextElement.BackgroundProperty, "CodeBg");
                         code.SetResourceReference(TextElement.ForegroundProperty, "Text");

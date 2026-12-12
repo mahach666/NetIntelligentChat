@@ -159,6 +159,8 @@ namespace NetIntelligentChat.Core.Localization
             { "Allow the “No confirmations” mode (writes without cards)", "Разрешить режим «Без подтверждений» (запись без карточек)" },
             { "Always show the effort picker under the input box", "Всегда показывать выбор рассуждения (effort) под полем ввода" },
             { "Then the Mode list under the input box gets a “No confirmations” item: the agent changes data right away, with no cards. Use it on test data. The mode itself is not kept between runs.", "Тогда в списке «Режим» под полем ввода появится пункт «Без подтверждений»: агент меняет данные сразу, без карточек. Включайте на тестовых данных. Сам режим между запусками не сохраняется." },
+            { "Connected modules", "Подключённые модули" },
+            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the model of the selected provider. Only switch on modules you trust. Writing, if the module can do it, goes through a card.", "Модуль работает внутри приложения с теми же правами, что и приложение; что он читает, уходит модели выбранного провайдера. Включайте только модули, которым доверяете. Запись, если модуль её умеет, идёт через карточку." },
 
             // Tool cards and confirmations
             { "Files: list {0}", "Файлы: список {0}" },
@@ -254,6 +256,11 @@ namespace NetIntelligentChat.Core.Localization
             { "OpenCode configuration overlay: invalid JSON ({0})", "Наложение конфигурации OpenCode: некорректный JSON ({0})" },
             { "For the “Custom engine” mode, set the path to the ACP engine executable in Settings.", "Для режима «Свой движок» укажите в настройках путь к исполняемому файлу ACP-движка." },
             { "Custom engine: file not found at the path from the settings: {0}", "Свой движок: файл не найден по пути из настроек: {0}" },
+            { "Module “{0}” is not connected: {1}", "Модуль «{0}» не подключён: {1}" },
+            { "Module “{0}”: {1}", "Модуль «{0}»: {1}" },
+            { "Command “/{0}” not found.", "Команда «/{0}» не найдена." },
+            { "Chat commands: /help — this list.", "Команды чата: /help — этот список." },
+            { "Your own commands are added as .md files in the commands folder: the file name becomes the command name, $ARGUMENTS in the text is replaced with the arguments.", "Свои команды добавляются файлами .md в папку commands: имя файла становится именем команды, $ARGUMENTS в тексте заменяется аргументами." },
 
             // Windows, menus and controls
             { "Show or hide the chat list", "Показать или скрыть список чатов" },

@@ -7,9 +7,9 @@ using System.Windows.Media;
 namespace NetIntelligentChat.Wpf
 {
     /// <summary>
-    /// Заголовок окон настроек и диалогов в цвет темы. Без этого в тёмной теме над тёмным окном остаётся белая системная полоса:
-    /// самый заметный признак «тёмная тема не доделана». На Windows 10 1809 и новее включается тёмный заголовок, на Windows 11 (сборка 22000+)
-    /// ещё и цвет полосы берётся из палитры чата. Старые версии и сбой вызова ничего не ломают: заголовок остаётся системным.
+    /// The title bar of the settings windows and dialogs in the theme's color. Without this, in the dark theme a white system strip stays above a dark window:
+    /// the most visible sign that "the dark theme is unfinished". On Windows 10 1809 and newer a dark title bar is turned on, on Windows 11 (build 22000+)
+    /// the strip's color is also taken from the chat's palette. Old versions and a failed call break nothing: the title bar stays the system one.
     /// </summary>
     internal static class TitleBar
     {
@@ -21,7 +21,7 @@ namespace NetIntelligentChat.Wpf
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-        /// <summary>Подключает окно к теме: при показе и при каждой смене темы заголовок перекрашивается.</summary>
+        /// <summary>Attaches a window to the theme: the title bar is recolored when shown and on every theme change.</summary>
         public static void Follow(Window window)
         {
             EventHandler changed = null;
@@ -55,7 +55,7 @@ namespace NetIntelligentChat.Wpf
             }
             catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException || ex is InvalidOperationException)
             {
-                // Нет dwmapi или окно уже закрыто: заголовок остаётся системным.
+                // There is no dwmapi or the window is already closed: the title bar stays the system one.
             }
         }
 

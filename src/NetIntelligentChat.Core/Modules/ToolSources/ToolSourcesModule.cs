@@ -1,4 +1,5 @@
 using System;
+using NetIntelligentChat.Core.Localization;
 using System.Collections.Generic;
 using NetIntelligentChat.Core.Extensibility;
 using NetIntelligentChat.Core.Host;
@@ -6,10 +7,10 @@ using NetIntelligentChat.Core.Host;
 namespace NetIntelligentChat.Core.Modules
 {
     /// <summary>
-    /// Модуль «Подключённые модули»: источники инструментов (<see cref="IChatToolSource"/>), которые зарегистрировали другие модули приложения,
-    /// становятся инструментами встроенного агента. Источник работает, только если пользователь включил его в настройках
-    /// (вкладка «Доступ», <see cref="Settings.ChatSettings.IsToolSourceEnabled"/>); новые источники по умолчанию выключены.
-    /// Внешние движки (OpenCode, Goose) эти инструменты не получают: мост передаёт им только инструменты приложения.
+    /// The Connected modules module: tool sources (<see cref="IChatToolSource"/>) that other modules of the application registered
+    /// become tools of the built-in agent. A source works only if the user switched it on in the settings
+    /// (the Access tab, <see cref="Settings.ChatSettings.IsToolSourceEnabled"/>); new sources are off by default.
+    /// External engines (OpenCode, Goose) do not get these tools: the bridge passes them only the application's tools.
     /// </summary>
     public sealed class ToolSourcesModule : IToolModule
     {
@@ -39,13 +40,13 @@ namespace NetIntelligentChat.Core.Modules
                     if (tools.AllTools.Count == 0)
                         continue;
                     context.Providers.Add(tools);
-                    described.Add("«" + title + "» (инструменты с префиксом " + id + "_)" + Describe(source));
+                    described.Add("“" + title + "” (tools with the prefix " + id + "_)" + Describe(source));
                     context.Log("tool-source", new { source = id, tools = tools.AllTools.Count });
                 }
                 catch (Exception ex)
                 {
                     context.Log("tool-source-failed", new { source = id, type = ex.GetType().Name, ex.Message });
-                    context.Sink?.Notice("Модуль «" + (title ?? id ?? "?") + "» не подключён: " + ex.Message);
+                    context.Sink?.Notice(Loc.F("Module “{0}” is not connected: {1}", title ?? id ?? "?", ex.Message));
                 }
             }
             if (described.Count > 0)

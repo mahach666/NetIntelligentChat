@@ -6,7 +6,7 @@ using System.Windows.Shapes;
 
 namespace NetIntelligentChat.Wpf
 {
-    /// <summary>Значки интерфейса: контурные рисунки в квадрате 16×16. Цвет берётся из палитры по ключу и меняется вместе с темой.</summary>
+    /// <summary>Interface icons: outline drawings in a 16×16 square. The color is taken from the palette by key and changes with the theme.</summary>
     internal static class Icons
     {
         private static readonly Dictionary<string, string> Outline = new Dictionary<string, string>
@@ -42,7 +42,7 @@ namespace NetIntelligentChat.Wpf
             ["dots"] = "M2,8 A1.25,1.25 0 1 0 4.5,8 A1.25,1.25 0 1 0 2,8 M6.75,8 A1.25,1.25 0 1 0 9.25,8 A1.25,1.25 0 1 0 6.75,8 M11.5,8 A1.25,1.25 0 1 0 14,8 A1.25,1.25 0 1 0 11.5,8",
         };
 
-        /// <summary>Значок по имени. <paramref name="brushKey"/> — ключ кисти палитры (Muted, Text, Accent, AccentText…).</summary>
+        /// <summary>An icon by name. <paramref name="brushKey"/> is the palette brush key (Muted, Text, Accent, AccentText…).</summary>
         public static FrameworkElement Create(string name, double size = 16, string brushKey = "Muted", double thickness = 1.6)
         {
             if (name == "theme")
@@ -57,7 +57,7 @@ namespace NetIntelligentChat.Wpf
             }
 
             path.Data = Geometry.Parse(Outline[name]);
-            path.StrokeThickness = thickness * 16 / size; // толщина линии не зависит от размера значка: рисунок масштабируется целиком
+            path.StrokeThickness = thickness * 16 / size; // the line thickness does not depend on the icon size: the drawing is scaled as a whole
             path.StrokeStartLineCap = PenLineCap.Round;
             path.StrokeEndLineCap = PenLineCap.Round;
             path.StrokeLineJoin = PenLineJoin.Round;
@@ -65,7 +65,7 @@ namespace NetIntelligentChat.Wpf
             return Box(path, size);
         }
 
-        /// <summary>Значок на прозрачной подложке 16×16, масштабируемый под нужный размер.</summary>
+        /// <summary>An icon on a transparent 16×16 background, scalable to the needed size.</summary>
         private static FrameworkElement Box(Path path, double size)
         {
             var viewbox = new Viewbox { Width = size, Height = size, Stretch = Stretch.Uniform, IsHitTestVisible = false };
@@ -76,7 +76,7 @@ namespace NetIntelligentChat.Wpf
             return viewbox;
         }
 
-        /// <summary>Круг, закрашенный наполовину: переключатель темы.</summary>
+        /// <summary>A circle filled halfway: the theme switch.</summary>
         private static FrameworkElement Contrast(double size, string brushKey, double thickness)
         {
             var ring = new Path

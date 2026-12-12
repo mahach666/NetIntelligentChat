@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Ядро чата без зависимостей от WPF и от приложения-хозяина: собирается и тестируется где угодно.
-       В приложение (net48 или net8.0-windows) попадает исходниками (build\NetIntelligentChat.props), чтобы у хозяина остался один файл сборки. -->
+  <!-- Chat core with no dependency on WPF or on the host application: builds and tests anywhere.
+       It reaches the application (net48 or net8.0-windows) as sources (build\NetIntelligentChat.props), so the host keeps a single assembly file. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>NetIntelligentChat.Core</RootNamespace>
@@ -12,7 +12,7 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
-  <!-- Таблицу английских текстов проверяет тест: ей нужен доступ к внутренней English. -->
+  <!-- The translation tables are checked by a test: it needs access to the internal Translations registry. -->
   <ItemGroup>
     <InternalsVisibleTo Include="NetIntelligentChat.Core.Tests" />
   </ItemGroup>

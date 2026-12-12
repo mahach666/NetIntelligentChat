@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace NetIntelligentChat.Core.Settings
 {
-    /// <summary>Модель в окне выбора: провайдер, имя и признак того, что она выбрана сейчас.</summary>
+    /// <summary>A model in the picker: provider, name and whether it is selected now.</summary>
     public sealed class ModelChoice
     {
         public string ProviderId { get; set; }
@@ -13,33 +13,33 @@ namespace NetIntelligentChat.Core.Settings
         public bool Active { get; set; }
     }
 
-    /// <summary>Провайдер в окне выбора модели с отфильтрованным списком его моделей.</summary>
+    /// <summary>A provider in the model picker with a filtered list of its models.</summary>
     public sealed class ProviderChoices
     {
         public string ProviderId { get; set; }
         public string ProviderName { get; set; }
         public bool ActiveProvider { get; set; }
 
-        /// <summary>У провайдера нет сохранённого списка моделей: пользователю предлагают его обновить.</summary>
+        /// <summary>The provider has no saved model list: the user is offered to refresh it.</summary>
         public bool NoModels { get; set; }
 
         public List<ModelChoice> Models { get; set; } = new List<ModelChoice>();
     }
 
     /// <summary>
-    /// Список провайдеров и моделей для окна выбора с поиском. Список провайдера — его сохранённые модели плюс последняя выбранная
-    /// (её могли ввести вручную). Активной считается пара «активный провайдер — модель из настроек».
+    /// The list of providers and models for the picker with search. A provider's list is its saved models plus the last selected one
+    /// (it may have been typed by hand). The active pair is "active provider - model from the settings".
     /// </summary>
     public static class ModelCatalog
     {
-        // Признаки моделей, которые не ведут беседу: векторы, речь, картинки, видео. У многих провайдеров они в том же списке /models.
+        // Markers of models that do not hold a conversation: embeddings, speech, images, video. At many providers they are in the same /models list.
         private static readonly string[] NotChatMarkers =
         {
             "embed", "embedding", "whisper", "tts", "dall-e", "image", "imagine", "video", "veo-", "seedance", "transcribe",
             "moderation", "rerank", "decision", "nano-banana", "bge-", "voyage-", "realtime", "-live-",
         };
 
-        /// <summary>Оставляет модели, пригодные для беседы. Если после отбора ничего не осталось, возвращает список как есть (имя всегда можно ввести вручную).</summary>
+        /// <summary>Keeps the models suitable for a conversation. If nothing is left after filtering, returns the list as is (a name can always be typed by hand).</summary>
         public static List<string> OnlyChatModels(IEnumerable<string> models)
         {
             var all = (models ?? Enumerable.Empty<string>()).ToList();
@@ -100,13 +100,13 @@ namespace NetIntelligentChat.Core.Settings
                 });
             }
 
-            // Активный провайдер всегда первым: чаще всего выбирают среди его моделей.
+            // The active provider always comes first: most often the choice is among its models.
             return result.OrderByDescending(p => p.ActiveProvider).ToList();
         }
 
         /// <summary>
-        /// Можно ли предложить введённый текст как имя своей модели: он непустой и не совпадает ни с одной из показанных моделей
-        /// активного провайдера.
+        /// Whether the typed text can be offered as the name of a custom model: it is not empty and matches none of the models shown
+        /// of the active provider.
         /// </summary>
         public static bool IsCustomModel(IEnumerable<ProviderChoices> providers, string typed)
         {

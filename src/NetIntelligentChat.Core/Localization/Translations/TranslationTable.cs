@@ -44,6 +44,14 @@ namespace NetIntelligentChat.Core.Localization
             switch (code)
             {
                 case LanguageCodes.Russian: return Russian.Build();
+                case LanguageCodes.Spanish: return Spanish.Build();
+                case LanguageCodes.Portuguese: return Portuguese.Build();
+                case LanguageCodes.French: return French.Build();
+                case LanguageCodes.German: return German.Build();
+                case LanguageCodes.Italian: return Italian.Build();
+                case LanguageCodes.ChineseSimplified: return ChineseSimplified.Build();
+                case LanguageCodes.Japanese: return Japanese.Build();
+                case LanguageCodes.Korean: return Korean.Build();
                 default: return null;
             }
         }

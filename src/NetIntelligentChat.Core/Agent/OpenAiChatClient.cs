@@ -23,25 +23,25 @@ namespace NetIntelligentChat.Core.Agent
         public string Arguments { get; set; }
     }
 
-    /// <summary>Ответ модели на один запрос chat/completions, собранный из потока или целого ответа.</summary>
+    /// <summary>The model's answer to one chat/completions request, assembled from a stream or a whole response.</summary>
     public sealed class ModelResponse
     {
         public string Content { get; set; } = "";
 
-        /// <summary>Рассуждения (поле reasoning_content или reasoning). Некоторые провайдеры требуют вернуть их в следующем запросе вместе с вызовами инструментов.</summary>
+        /// <summary>Reasoning (the field reasoning_content or reasoning). Some providers require it to be sent back in the next request together with the tool calls.</summary>
         public string Reasoning { get; set; } = "";
 
         public List<ModelToolCall> ToolCalls { get; } = new List<ModelToolCall>();
         public string FinishReason { get; set; }
 
-        /// <summary>Расход токенов, если провайдер его прислал (поле usage). Нужен только для журнала.</summary>
+        /// <summary>Token usage, if the provider sent it (the usage field). Needed only for the log.</summary>
         public int? PromptTokens { get; set; }
         public int? CompletionTokens { get; set; }
     }
 
     /// <summary>
-    /// Клиент OpenAI-совместимого API chat/completions: потоковый ответ (SSE) с разбором вызовов инструментов; если сервер
-    /// потоком не отвечает, читает обычный JSON. Ключ уходит только в заголовок Authorization, в тексты ошибок и журнал не попадает.
+    /// A client of an OpenAI-compatible chat/completions API: a streamed answer (SSE) with parsing of tool calls; if the server
+    /// does not answer with a stream, it reads plain JSON. The key goes only into the Authorization header and never into error texts or the log.
     /// </summary>
     public sealed class OpenAiChatClient
     {
@@ -69,7 +69,7 @@ namespace NetIntelligentChat.Core.Agent
             return uri;
         }
 
-        /// <summary>Адрес списка моделей: рядом с chat/completions, то есть {база}/models.</summary>
+        /// <summary>The address of the model list: next to chat/completions, that is {base}/models.</summary>
         public static Uri ModelsEndpointOf(string baseUrl)
         {
             var chat = EndpointOf(baseUrl).ToString();
@@ -85,16 +85,16 @@ namespace NetIntelligentChat.Core.Agent
                 if (!string.IsNullOrWhiteSpace(header?.Name) && header.Value != null)
                     request.Headers.TryAddWithoutValidation(header.Name.Trim(), header.Value);
             }
-            // Часть провайдеров (OpenCode) без идентификатора беседы отвечает 400: он один на всё время работы клиента, то есть на одну беседу.
-            // Свой заголовок с тем же именем из настроек важнее.
+            // Some providers (OpenCode) answer 400 without a conversation id: it is one for the whole run of the host, that is for one conversation.
+            // A header of the same name from the settings takes precedence.
             var sessionHeader = ProviderPreset.SessionHeaderFor(_settings.BaseUrl);
             if (sessionHeader != null && !request.Headers.Contains(sessionHeader))
                 request.Headers.TryAddWithoutValidation(sessionHeader, _sessionId);
         }
 
         /// <summary>
-        /// Список моделей провайдера (GET {база}/models). Не у всех провайдеров он есть: тогда бросает <see cref="AgentException"/>,
-        /// а пользователь вводит имя модели вручную. Понимает ответ OpenAI ({"data":[{"id":..}]}), массив и Ollama ({"models":[{"name":..}]}).
+        /// The provider's model list (GET {base}/models). Not every provider has one: then it throws <see cref="AgentException"/>
+        /// and the user types the model name by hand. Understands the OpenAI answer ({"data":[{"id":..}]}), an array and Ollama ({"models":[{"name":..}]}).
         /// </summary>
         public async Task<List<string>> ListModelsAsync(CancellationToken cancellation)
         {
@@ -154,7 +154,7 @@ namespace NetIntelligentChat.Core.Agent
                 .ToList();
         }
 
-        /// <param name="effort">Усилие рассуждения (поле запроса по провайдеру); null: не отправлять.</param>
+        /// <param name="effort">The reasoning effort (a request field that depends on the provider); null: do not send.</param>
         public async Task<ModelResponse> CompleteAsync(string model, IReadOnlyList<JObject> messages, IReadOnlyList<JObject> tools,
             Action<string> onText, Action<string> onReasoning, CancellationToken cancellation, EffortRequest effort = null)
         {
@@ -176,7 +176,7 @@ namespace NetIntelligentChat.Core.Agent
             };
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            request.Headers.ExpectContinue = false; // .NET Framework иначе шлёт Expect: 100-continue: лишний круг связи, а часть прокси отвечает 502
+            request.Headers.ExpectContinue = false; // otherwise .NET Framework sends Expect: 100-continue: an extra round trip, and some proxies answer 502
             ApplyAuthentication(request);
 
             var timeout = TimeSpan.FromSeconds(Math.Max(5, _settings.TimeoutSeconds));
@@ -251,7 +251,7 @@ namespace NetIntelligentChat.Core.Agent
                     }
                     catch (JsonException)
                     {
-                        continue; // служебная строка провайдера
+                        continue; // a service line of the provider
                     }
 
                     var error = chunk["error"];
@@ -394,7 +394,7 @@ namespace NetIntelligentChat.Core.Agent
                 }
                 catch (JsonException)
                 {
-                    // Не JSON: покажем начало тела как есть.
+                    // Not JSON: show the beginning of the body as is.
                 }
                 detail = detail ?? Truncate(body.Trim(), ErrorBodyLimit);
             }
@@ -425,7 +425,7 @@ namespace NetIntelligentChat.Core.Agent
             return new AgentException((Loc.F("The model API answered {0} {1}. {2}", (int)response.StatusCode, response.ReasonPhrase, hint) + (detail == null ? "" : "\n" + detail)).Trim(), false, null, (int)response.StatusCode);
         }
 
-        /// <summary>Текст ошибки из тела ответа: {"error":{"message":..}}, {"error":".."} или {"message":..}.</summary>
+        /// <summary>The error text from the response body: {"error":{"message":..}}, {"error":".."} or {"message":..}.</summary>
         private static string ErrorTextOf(JToken json)
         {
             var obj = json as JObject;

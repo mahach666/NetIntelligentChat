@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Поддельный ACP-движок для тестов чата: говорит JSON-RPC по stdio и ведёт себя по сценарию из первого слова запроса. -->
+  <!-- Fake ACP engine for chat tests: speaks JSON-RPC over stdio and behaves according to the script named by the first word of the request. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>

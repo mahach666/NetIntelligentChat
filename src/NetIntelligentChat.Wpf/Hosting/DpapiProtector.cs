@@ -5,13 +5,13 @@ using NetIntelligentChat.Core.Settings;
 
 namespace NetIntelligentChat.Wpf.Hosting
 {
-    /// <summary>Секреты настроек шифруются DPAPI на учётную запись Windows: файл settings.json не расшифровать на другом компьютере или под другим пользователем.</summary>
+    /// <summary>Settings secrets are encrypted with DPAPI for the Windows account: the settings.json file cannot be decrypted on another computer or under another user.</summary>
     internal sealed class DpapiProtector : ISecretProtector
     {
         private readonly byte[] _entropy;
 
-        /// <param name="entropy">Добавка к ключу: у каждого хозяина своя, чтобы данные одного приложения не читались другим.
-        /// Менять её у уже выпущенного хозяина нельзя: сохранённые секреты перестанут расшифровываться.</param>
+        /// <param name="entropy">An addition to the key: every host has its own, so that one application's data cannot be read by another.
+        /// It must not be changed for a host that has already been released: the saved secrets would stop decrypting.</param>
         public DpapiProtector(string entropy)
         {
             _entropy = Encoding.UTF8.GetBytes(entropy);

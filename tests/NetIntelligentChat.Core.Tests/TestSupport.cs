@@ -6,7 +6,7 @@ using NetIntelligentChat.Core.Host;
 
 namespace NetIntelligentChat.Core.Tests
 {
-    /// <summary>Профили хозяина для тестов: «Pilot-подобный» (имя набора pilot, переменные PILOT_*) проверяет, что профиль действительно управляет именами.</summary>
+    /// <summary>Host profiles for tests: a "Pilot-like" one (tool set name pilot, PILOT_* variables) checks that the profile really drives the names.</summary>
     internal static class TestProfiles
     {
         public static ChatProfile Pilotlike() => new ChatProfile
@@ -18,7 +18,7 @@ namespace NetIntelligentChat.Core.Tests
         };
     }
 
-    /// <summary>Два конца строкового канала в памяти процесса: что пишет A, читает B, и наоборот.</summary>
+    /// <summary>Two ends of a string channel inside the process: what A writes, B reads, and vice versa.</summary>
     internal sealed class DuplexPair : IDisposable
     {
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
@@ -53,7 +53,7 @@ namespace NetIntelligentChat.Core.Tests
                 }
                 catch (Exception)
                 {
-                    // Уже закрыт.
+                    // Already closed.
                 }
             }
         }

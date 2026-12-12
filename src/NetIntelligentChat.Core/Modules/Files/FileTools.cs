@@ -15,8 +15,8 @@ using NetIntelligentChat.Core.Localization;
 namespace NetIntelligentChat.Core.Tools
 {
     /// <summary>
-    /// Файловые инструменты агента: список, чтение, поиск, запись и правка текстовых файлов в разрешённых папках.
-    /// Запись идёт только в режиме «Запись с подтверждением», в папках с правом записи и после карточки с описанием изменения.
+    /// The agent's file tools: list, read, search, write and edit text files in the allowed folders.
+    /// Writing happens only in the "Ask first" mode, in folders with write permission and after a card that describes the change.
     /// </summary>
     public sealed class FileTools : IMcpToolProvider, IToolDescriber
     {
@@ -76,7 +76,7 @@ namespace NetIntelligentChat.Core.Tools
         {
             var definition = _all.FirstOrDefault(t => t.Name == name);
             if (definition == null)
-                return McpToolResult.Error("Неизвестный инструмент: " + name);
+                return McpToolResult.Error("Unknown tool: " + name);
             if (!definition.ReadOnly && _mode.Mode == WriteMode.ReadOnly)
             {
                 _log?.Invoke("write-refused", new { tool = name, reason = "read-only" });
@@ -93,7 +93,7 @@ namespace NetIntelligentChat.Core.Tools
                     case "fs_search": return McpToolResult.Ok(await Task.Run(() => Search(args, cancellation), cancellation).ConfigureAwait(false));
                     case "fs_write": return await WriteAsync(args, cancellation).ConfigureAwait(false);
                     case "fs_edit": return await EditAsync(args, cancellation).ConfigureAwait(false);
-                    default: return McpToolResult.Error("Неизвестный инструмент: " + name);
+                    default: return McpToolResult.Error("Unknown tool: " + name);
                 }
             }
             catch (ToolFailure ex)
@@ -102,27 +102,27 @@ namespace NetIntelligentChat.Core.Tools
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                return McpToolResult.Error("Ошибка файловой системы: " + ex.Message);
+                return McpToolResult.Error("File system error: " + ex.Message);
             }
         }
 
-        // ---- чтение ----
+        // ---- reading ----
 
         private object List(JObject args)
         {
             var path = _policy.Authorize(Optional(args, "path") ?? ".", write: false);
             var max = Int(args, "max", 100, 1, MaxListEntries);
             if (File.Exists(path))
-                throw new ToolFailure("Это файл, а не папка: " + path);
+                throw new ToolFailure("This is a file, not a folder: " + path);
             if (!Directory.Exists(path))
-                throw new ToolFailure("Папка не найдена: " + path);
+                throw new ToolFailure("Folder not found: " + path);
 
             var entries = new List<object>();
             var total = 0;
             foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos().OrderBy(e => !(e is DirectoryInfo)).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
             {
                 if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
-                    continue; // ссылки не показываем: по ним агент всё равно не пройдёт
+                    continue; // links are not shown: the agent cannot follow them anyway
                 total++;
                 if (entries.Count < max)
                 {
@@ -138,9 +138,9 @@ namespace NetIntelligentChat.Core.Tools
         {
             var path = _policy.Authorize(Required(args, "path"), write: false);
             if (Directory.Exists(path))
-                throw new ToolFailure("Это папка, а не файл. Используй fs_list: " + path);
+                throw new ToolFailure("This is a folder, not a file. Use fs_list: " + path);
             if (!File.Exists(path))
-                throw new ToolFailure("Файл не найден: " + path);
+                throw new ToolFailure("File not found: " + path);
 
             var offset = Int(args, "offset", 1, 1, int.MaxValue);
             var limit = Int(args, "limit", 2000, 1, 10000);
@@ -159,7 +159,7 @@ namespace NetIntelligentChat.Core.Tools
                     read += n;
                 }
                 if (IsBinary(buffer, read))
-                    throw new ToolFailure("Файл бинарный, прочитать его как текст нельзя: " + path + " (" + info.Length + " байт).");
+                    throw new ToolFailure("The file is binary and cannot be read as text: " + path + " (" + info.Length + " bytes).");
                 text = Decode(buffer, read);
             }
 
@@ -176,7 +176,7 @@ namespace NetIntelligentChat.Core.Tools
                 toLine = from + slice.Count - 1,
                 totalLinesInReadPart = lines.Length,
                 truncated = truncatedByBytes || from - 1 + slice.Count < lines.Length,
-                note = truncatedByBytes ? "Файл больше лимита чтения (" + _maxReadBytes / 1024 + " КБ): прочитано начало." : null,
+                note = truncatedByBytes ? "The file is larger than the read limit (" + _maxReadBytes / 1024 + " KB): the beginning was read." : null,
                 text = numbered,
             };
         }
@@ -198,14 +198,14 @@ namespace NetIntelligentChat.Core.Tools
             }
             catch (ArgumentException ex)
             {
-                throw new ToolFailure("Некорректное регулярное выражение: " + ex.Message);
+                throw new ToolFailure("Invalid regular expression: " + ex.Message);
             }
             var nameFilter = glob == null ? null : GlobToRegex(glob);
 
             if (File.Exists(root))
                 return new { path = root, matches = SearchFile(root, regex, max), scannedFiles = 1 };
             if (!Directory.Exists(root))
-                throw new ToolFailure("Папка не найдена: " + root);
+                throw new ToolFailure("Folder not found: " + root);
 
             var matches = new List<object>();
             var scanned = 0;
@@ -258,7 +258,7 @@ namespace NetIntelligentChat.Core.Tools
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                // Файл занят или недоступен: пропускаем.
+                // The file is busy or unavailable: skip it.
             }
             return result;
         }
@@ -317,21 +317,21 @@ namespace NetIntelligentChat.Core.Tools
             return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         }
 
-        // ---- запись ----
+        // ---- writing ----
 
         private async Task<McpToolResult> WriteAsync(JObject args, CancellationToken ct)
         {
             var path = _policy.Authorize(Required(args, "path"), write: true);
             var content = (string)args["content"];
             if (content == null)
-                throw new ToolFailure("Не указан аргумент «content».");
+                throw new ToolFailure("The argument \"content\" is not set.");
             if (Directory.Exists(path))
-                throw new ToolFailure("Это папка: " + path);
+                throw new ToolFailure("This is a folder: " + path);
 
             var exists = File.Exists(path);
             var overwrite = Bool(args, "overwrite");
             if (exists && !overwrite)
-                throw new ToolFailure("Файл уже существует: " + path + ". Чтобы заменить его целиком, передай overwrite=true; для небольшой правки используй fs_edit.");
+                throw new ToolFailure("The file already exists: " + path + ". To replace it entirely pass overwrite=true; for a small change use fs_edit.");
             var parent = Path.GetDirectoryName(path);
 
             var lines = new List<string>
@@ -359,18 +359,18 @@ namespace NetIntelligentChat.Core.Tools
             var oldText = (string)args["old"];
             var newText = (string)args["new"];
             if (string.IsNullOrEmpty(oldText))
-                throw new ToolFailure("Не указан аргумент «old»: текст, который нужно заменить.");
+                throw new ToolFailure("The argument \"old\" is not set: the text to be replaced.");
             if (newText == null)
-                throw new ToolFailure("Не указан аргумент «new».");
+                throw new ToolFailure("The argument \"new\" is not set.");
             if (!File.Exists(path))
-                throw new ToolFailure("Файл не найден: " + path);
+                throw new ToolFailure("File not found: " + path);
 
             var info = new FileInfo(path);
             if (info.Length > MaxSearchFileBytes * 4)
-                throw new ToolFailure("Файл слишком большой для правки через чат.");
+                throw new ToolFailure("The file is too large to edit through the chat.");
             var bytes = File.ReadAllBytes(path);
             if (IsBinary(bytes, bytes.Length))
-                throw new ToolFailure("Файл бинарный.");
+                throw new ToolFailure("The file is binary.");
             var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
             var original = Decode(bytes, bytes.Length);
             var crlf = original.Contains("\r\n");
@@ -380,9 +380,9 @@ namespace NetIntelligentChat.Core.Tools
 
             var count = CountOccurrences(normalized, search);
             if (count == 0)
-                throw new ToolFailure("Текст для замены не найден в файле. Прочитай файл заново (fs_read) и скопируй фрагмент точно, с пробелами и переносами.");
+                throw new ToolFailure("The text to replace was not found in the file. Read the file again (fs_read) and copy the fragment exactly, with spaces and line breaks.");
             if (count > 1 && !replaceAll)
-                throw new ToolFailure("Фрагмент встречается " + count + " раз. Добавь больше окружающего текста, чтобы он был единственным, или передай replaceAll=true.");
+                throw new ToolFailure("The fragment occurs " + count + " times. Add more surrounding text so that it is unique, or pass replaceAll=true.");
 
             var updated = normalized.Replace(search, newText.Replace("\r\n", "\n"));
             if (crlf)
@@ -406,9 +406,9 @@ namespace NetIntelligentChat.Core.Tools
             switch (decision)
             {
                 case ConfirmationDecision.Approved: return null;
-                case ConfirmationDecision.Rejected: return "Пользователь отклонил изменение файла. Не повторяй его без новой просьбы.";
-                case ConfirmationDecision.TimedOut: return "Пользователь не ответил на карточку вовремя, изменение не выполнено.";
-                default: return "Изменение отменено.";
+                case ConfirmationDecision.Rejected: return "The user declined the file change. Do not repeat it without a new request.";
+                case ConfirmationDecision.TimedOut: return "The user did not answer the card in time, the change was not made.";
+                default: return "The change was cancelled.";
             }
         }
 
@@ -430,7 +430,7 @@ namespace NetIntelligentChat.Core.Tools
             return count;
         }
 
-        // ---- кодировки ----
+        // ---- encodings ----
 
         private static bool IsBinary(byte[] buffer, int length)
         {
@@ -443,7 +443,7 @@ namespace NetIntelligentChat.Core.Tools
             return false;
         }
 
-        /// <summary>UTF-8 (с BOM или без); если не получилось, Windows-1251 (типичный для русских файлов), в крайнем случае Latin-1.</summary>
+        /// <summary>UTF-8 (with or without a BOM); if that fails, Windows-1251 (common for Cyrillic files), as a last resort Latin-1.</summary>
         private static string Decode(byte[] buffer, int length)
         {
             var start = length >= 3 && buffer[0] == 0xEF && buffer[1] == 0xBB && buffer[2] == 0xBF ? 3 : 0;
@@ -453,7 +453,7 @@ namespace NetIntelligentChat.Core.Tools
             }
             catch (DecoderFallbackException)
             {
-                // Файл мог оборваться на середине многобайтового символа из-за лимита чтения.
+                // The file may have been cut in the middle of a multi-byte character by the read limit.
                 for (var trim = 1; trim <= 3 && length - start - trim > 0; trim++)
                 {
                     try
@@ -475,28 +475,28 @@ namespace NetIntelligentChat.Core.Tools
             }
         }
 
-        // ---- описания ----
+        // ---- descriptions ----
 
         private static IReadOnlyList<McpToolDefinition> BuildDefinitions() => new[]
         {
-            new McpToolDefinition("fs_list", "Содержимое папки на компьютере пользователя (только разрешённые папки): имя, тип, размер.",
-                Schema(new JObject { ["path"] = Str("Папка; относительный путь считается от первой разрешённой папки"), ["max"] = Num("Сколько записей показать, до 300") }), true),
-            new McpToolDefinition("fs_read", "Читает текстовый файл с номерами строк. Для больших файлов используй offset и limit.",
-                Schema(new JObject { ["path"] = Str("Путь к файлу"), ["offset"] = Num("С какой строки читать, с 1"), ["limit"] = Num("Сколько строк, до 10000") }, "path"), true),
-            new McpToolDefinition("fs_search", "Ищет текст в файлах папки (рекурсивно) и показывает файл, номер строки и строку. Бинарные файлы и служебные папки (.git, bin, obj) пропускаются.",
+            new McpToolDefinition("fs_list", "The contents of a folder on the user's computer (allowed folders only): name, type, size.",
+                Schema(new JObject { ["path"] = Str("A folder; a relative path is counted from the first allowed folder"), ["max"] = Num("How many entries to show, up to 300") }), true),
+            new McpToolDefinition("fs_read", "Reads a text file with line numbers. For large files use offset and limit.",
+                Schema(new JObject { ["path"] = Str("Path to the file"), ["offset"] = Num("Which line to start from, 1-based"), ["limit"] = Num("How many lines, up to 10000") }, "path"), true),
+            new McpToolDefinition("fs_search", "Searches for text in the files of a folder (recursively) and shows the file, the line number and the line. Binary files and service folders (.git, bin, obj) are skipped.",
                 Schema(new JObject
                 {
-                    ["pattern"] = Str("Что искать: обычный текст или регулярное выражение, если regex=true"),
-                    ["path"] = Str("Папка или файл"),
-                    ["glob"] = Str("Фильтр по имени файла, например *.cs"),
-                    ["regex"] = Flag("Считать pattern регулярным выражением"),
-                    ["ignoreCase"] = Flag("Не различать регистр (по умолчанию да)"),
-                    ["max"] = Num("Сколько совпадений показать, до 100"),
+                    ["pattern"] = Str("What to look for: plain text, or a regular expression if regex=true"),
+                    ["path"] = Str("A folder or a file"),
+                    ["glob"] = Str("A file name filter, for example *.cs"),
+                    ["regex"] = Flag("Treat pattern as a regular expression"),
+                    ["ignoreCase"] = Flag("Ignore case (yes by default)"),
+                    ["max"] = Num("How many matches to show, up to 100"),
                 }, "pattern"), true),
-            new McpToolDefinition("fs_write", "Создаёт файл или целиком заменяет его (overwrite=true). Пользователь подтверждает запись карточкой. Для небольших правок используй fs_edit.",
-                Schema(new JObject { ["path"] = Str("Путь к файлу"), ["content"] = Str("Новое содержимое"), ["overwrite"] = Flag("Разрешить замену существующего файла") }, "path", "content"), false),
-            new McpToolDefinition("fs_edit", "Заменяет фрагмент текста в файле. Фрагмент old должен встречаться ровно один раз (или replaceAll=true). Пользователь подтверждает правку карточкой.",
-                Schema(new JObject { ["path"] = Str("Путь к файлу"), ["old"] = Str("Точный текст, который нужно заменить"), ["new"] = Str("Новый текст"), ["replaceAll"] = Flag("Заменить все вхождения") }, "path", "old", "new"), false),
+            new McpToolDefinition("fs_write", "Creates a file or replaces it entirely (overwrite=true). The user confirms the write with a card. For small changes use fs_edit.",
+                Schema(new JObject { ["path"] = Str("Path to the file"), ["content"] = Str("The new content"), ["overwrite"] = Flag("Allow replacing an existing file") }, "path", "content"), false),
+            new McpToolDefinition("fs_edit", "Replaces a fragment of text in a file. The fragment old must occur exactly once (or replaceAll=true). The user confirms the edit with a card.",
+                Schema(new JObject { ["path"] = Str("Path to the file"), ["old"] = Str("The exact text to replace"), ["new"] = Str("The new text"), ["replaceAll"] = Flag("Replace all occurrences") }, "path", "old", "new"), false),
         };
     }
 }
