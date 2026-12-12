@@ -21,6 +21,12 @@ namespace NetIntelligentChat.Core.Settings
         /// <summary>Любой ACP-движок: пользователь сам указывает команду запуска.</summary>
         public const string Custom = "custom";
 
+        /// <summary>
+        /// Names of engines that come from outside the core (the external engines module registers its CLI catalog here, so the
+        /// core still compiles when that module is left out of the build).
+        /// </summary>
+        public static Func<string, string> NameResolver { get; set; }
+
         public static string DisplayName(string engineId)
         {
             switch (engineId)
@@ -28,7 +34,7 @@ namespace NetIntelligentChat.Core.Settings
                 case BuiltIn: return Loc.T("Built-in agent");
                 case OpenCode: return "OpenCode";
                 case Goose: return "Goose";
-                default: return Loc.T("Custom engine");
+                default: return NameResolver?.Invoke(engineId) ?? Loc.T("Custom engine");
             }
         }
     }
@@ -168,6 +174,19 @@ namespace NetIntelligentChat.Core.Settings
         public string Confirm { get; set; } = McpConfirm.Ask;
     }
 
+    /// <summary>What the user typed for one external engine: path, arguments, model and environment. Kept per engine so switching engines does not mix them up.</summary>
+    public sealed class EngineUserSettings
+    {
+        public string ExecutablePath { get; set; }
+        public string ExtraArguments { get; set; }
+        public string ModelId { get; set; }
+        public List<EnvVarSetting> Environment { get; set; } = new List<EnvVarSetting>();
+
+        public bool IsEmpty =>
+            string.IsNullOrWhiteSpace(ExecutablePath) && string.IsNullOrWhiteSpace(ExtraArguments) && string.IsNullOrWhiteSpace(ModelId)
+            && (Environment == null || Environment.Count == 0);
+    }
+
     /// <summary>Настройки чата пользователя Windows. Хранятся вне базы Pilot, в %LocalAppData%\PilotIntelligentChat.</summary>
     public sealed class ChatSettings
     {
@@ -284,6 +303,51 @@ namespace NetIntelligentChat.Core.Settings
         public string OpenCodeConfigOverride { get; set; }
 
         public List<EnvVarSetting> Environment { get; set; } = new List<EnvVarSetting>();
+
+        /// <summary>
+        /// Per-engine copies of <see cref="ExecutablePath"/>, <see cref="ExtraArguments"/>, <see cref="ModelId"/> and <see cref="Environment"/>
+        /// (key: engine id). The flat fields above always hold the values of the engine that is selected now; this map remembers the others.
+        /// </summary>
+        public Dictionary<string, EngineUserSettings> EngineSettings { get; set; } = new Dictionary<string, EngineUserSettings>();
+
+        /// <summary>
+        /// Let the CLI engines that are not installed run through <c>npx -y package</c>. Off by default: it downloads and runs code
+        /// from the npm registry, which many companies do not allow.
+        /// </summary>
+        public bool AllowPackageRunners { get; set; }
+
+        /// <summary>Stores the flat engine fields under the selected engine's id (nothing for the built-in agent).</summary>
+        public void RememberEngine()
+        {
+            if (string.IsNullOrEmpty(EngineId) || EngineId == EngineIds.BuiltIn)
+                return;
+            EngineSettings = EngineSettings ?? new Dictionary<string, EngineUserSettings>();
+            EngineSettings[EngineId] = new EngineUserSettings
+            {
+                ExecutablePath = ExecutablePath,
+                ExtraArguments = ExtraArguments,
+                ModelId = ModelId,
+                Environment = (Environment ?? new List<EnvVarSetting>()).Select(e => new EnvVarSetting { Name = e.Name, Value = e.Value, Secret = e.Secret }).ToList(),
+            };
+        }
+
+        /// <summary>The remembered values of an engine, or empty ones when the user has not configured it yet.</summary>
+        public EngineUserSettings EngineValues(string engineId) =>
+            engineId != null && EngineSettings != null && EngineSettings.TryGetValue(engineId, out var values) && values != null ? values : new EngineUserSettings();
+
+        /// <summary>Selects another engine: remembers the current engine's fields and loads the new engine's fields into the flat ones.</summary>
+        public void ActivateEngine(string engineId)
+        {
+            RememberEngine();
+            EngineId = engineId;
+            if (engineId == EngineIds.BuiltIn)
+                return;
+            var values = EngineValues(engineId);
+            ExecutablePath = values.ExecutablePath;
+            ExtraArguments = values.ExtraArguments;
+            ModelId = values.ModelId;
+            Environment = (values.Environment ?? new List<EnvVarSetting>()).Select(e => new EnvVarSetting { Name = e.Name, Value = e.Value, Secret = e.Secret }).ToList();
+        }
 
         /// <summary>
         /// Базы Pilot, в которых чат разрешён: имена через запятую или точку с запятой. Пусто: любая база.
@@ -417,6 +481,7 @@ namespace NetIntelligentChat.Core.Settings
             settings.Environment = settings.Environment ?? new List<EnvVarSetting>();
             settings.Providers = settings.Providers ?? new List<BuiltInAgentSettings>();
             settings.McpServers = settings.McpServers ?? new List<McpServerSetting>();
+            NormalizeEngines(settings);
             MigrateSingleProvider(settings);
             settings.Files = settings.Files ?? new FileAccessSettings();
             settings.Files.Folders = settings.Files.Folders ?? new List<FolderGrant>();
@@ -432,6 +497,30 @@ namespace NetIntelligentChat.Core.Settings
                 server.Environment = server.Environment ?? new List<EnvVarSetting>();
             }
             _ = settings.BuiltIn; // гарантирует хотя бы одного провайдера
+        }
+
+        /// <summary>
+        /// Per-engine settings: a file written before they existed keeps the flat fields of the selected engine, so they become that engine's entry.
+        /// </summary>
+        private static void NormalizeEngines(ChatSettings settings)
+        {
+            settings.EngineSettings = settings.EngineSettings ?? new Dictionary<string, EngineUserSettings>();
+            foreach (var key in settings.EngineSettings.Where(p => p.Value == null).Select(p => p.Key).ToList())
+                settings.EngineSettings.Remove(key);
+            foreach (var values in settings.EngineSettings.Values)
+                values.Environment = values.Environment ?? new List<EnvVarSetting>();
+            if (settings.EngineId != EngineIds.BuiltIn && !settings.EngineSettings.ContainsKey(settings.EngineId ?? ""))
+            {
+                var legacy = new EngineUserSettings
+                {
+                    ExecutablePath = settings.ExecutablePath,
+                    ExtraArguments = settings.ExtraArguments,
+                    ModelId = settings.ModelId,
+                    Environment = settings.Environment ?? new List<EnvVarSetting>(),
+                };
+                if (!legacy.IsEmpty && !string.IsNullOrEmpty(settings.EngineId))
+                    settings.RememberEngine();
+            }
         }
 
         /// <summary>Перенос настроек первой версии: один блок «BuiltIn» (адрес, ключ, заголовки) становится первым провайдером.</summary>
@@ -474,6 +563,7 @@ namespace NetIntelligentChat.Core.Settings
 
         private static IEnumerable<EnvVarSetting> AllSecretItems(ChatSettings settings) =>
             settings.Environment
+                .Concat(settings.EngineSettings.Values.SelectMany(e => e.Environment ?? new List<EnvVarSetting>()))
                 .Concat(settings.Providers.SelectMany(p => p.Headers))
                 .Concat(settings.McpServers.SelectMany(m => m.Headers.Concat(m.Environment)));
 

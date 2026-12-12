@@ -98,6 +98,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             Module(new Core.Modules.FilesModule());
             Module(new Core.Modules.DataSetsModule());
             Module(new Core.Modules.WebModule());
+            Module(new Core.Modules.AccountsModule());
             Module(new Core.Modules.ToolSourcesModule());
             return Module(new Core.Modules.McpExtensionsModule());
         }

@@ -25,6 +25,9 @@ namespace NetIntelligentChat.Core.Host
         public const string UserContent = "content";
         public const string ExternalEngines = "engines";
         public const string DataSets = "datasets";
+
+        /// <summary>Sign in to a provider account (OAuth in the browser) instead of pasting an API key.</summary>
+        public const string Accounts = "accounts";
         public const string ToolSources = "toolsources";
     }
 

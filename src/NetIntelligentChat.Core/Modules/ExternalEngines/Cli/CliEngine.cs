@@ -1,0 +1,51 @@
+using System.Collections.Generic;
+
+namespace NetIntelligentChat.Core.Acp
+{
+    /// <summary>
+    /// A coding-agent CLI the chat can drive over the Agent Client Protocol (ACP, JSON-RPC on stdio).
+    /// The chat never touches the CLI's credentials: signing in is done by the CLI itself, with the user's own account or key.
+    /// All text fields are English and are translated at display time (<c>Loc.T(field)</c>).
+    /// </summary>
+    public sealed class CliEngine
+    {
+        /// <summary>Stable identifier stored in settings (<c>ChatSettings.EngineId</c>), lower case, e.g. <c>gemini</c>.</summary>
+        public string Id { get; set; }
+
+        /// <summary>Name shown in the engine list.</summary>
+        public string Name { get; set; }
+
+        /// <summary>Executable names to look for in PATH and well-known folders, most specific first (Windows shims first).</summary>
+        public string[] Executables { get; set; } = new string[0];
+
+        /// <summary>Arguments that switch the program into ACP mode (for example <c>--acp</c>); empty when the program speaks ACP by default.</summary>
+        public string[] Arguments { get; set; } = new string[0];
+
+        /// <summary>
+        /// npm package that provides the same program when it is not installed (run as <c>npx -y package</c>). Used only when the user
+        /// allowed package runners in the settings, because it downloads and runs code from the npm registry.
+        /// </summary>
+        public string NpxPackage { get; set; }
+
+        /// <summary>Environment variables the engine always gets (for example to switch off auto-update). Values from the user's settings win.</summary>
+        public IDictionary<string, string> Environment { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>How to install the program (English text).</summary>
+        public string InstallHint { get; set; }
+
+        /// <summary>How to sign in to the engine's service (English text). The engine does it itself; the chat only shows the instruction.</summary>
+        public string SignInHint { get; set; }
+
+        /// <summary>The provider's terms that matter for this connection (English text). Shown next to the engine so the user can decide.</summary>
+        public string Terms { get; set; }
+
+        /// <summary>Names of environment variables with which the engine uses an API key instead of an account (for the hint in the settings).</summary>
+        public string[] ApiKeyVariables { get; set; } = new string[0];
+
+        /// <summary>Project or documentation page.</summary>
+        public string HomePage { get; set; }
+
+        /// <summary>true: defined by the user's <c>engines.json</c> instead of the built-in list.</summary>
+        public bool FromUser { get; set; }
+    }
+}

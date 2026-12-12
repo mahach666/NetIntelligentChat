@@ -21,12 +21,16 @@ namespace NetIntelligentChat.Core.Settings
         /// <param name="explicitPath">Путь из настроек. Если задан, ищем только его.</param>
         /// <param name="pathVariable">Значение переменной PATH.</param>
         /// <param name="extraDirectories">Привычные каталоги установки (профиль пользователя, npm, scoop).</param>
-        public static string Find(string engineId, string explicitPath, string pathVariable, IEnumerable<string> extraDirectories)
+        public static string Find(string engineId, string explicitPath, string pathVariable, IEnumerable<string> extraDirectories) =>
+            FindByNames(ExecutableNames(engineId), explicitPath, pathVariable, extraDirectories);
+
+        /// <summary>Same search for an explicit list of file names (the CLI catalog gives them for engines that have no built-in profile).</summary>
+        public static string FindByNames(IEnumerable<string> executableNames, string explicitPath, string pathVariable, IEnumerable<string> extraDirectories)
         {
             if (!string.IsNullOrWhiteSpace(explicitPath))
                 return File.Exists(explicitPath) ? explicitPath : null;
 
-            var names = ExecutableNames(engineId);
+            var names = (executableNames ?? Enumerable.Empty<string>()).ToArray();
             var directories = (pathVariable ?? "").Split(Path.PathSeparator)
                 .Concat(extraDirectories ?? Enumerable.Empty<string>())
                 .Select(d => d.Trim().Trim('"'))
@@ -62,6 +66,8 @@ namespace NetIntelligentChat.Core.Settings
                 yield return Path.Combine(userProfile, ".local", "bin");
                 yield return Path.Combine(userProfile, "scoop", "shims");
                 yield return Path.Combine(userProfile, ".bun", "bin");
+                yield return Path.Combine(userProfile, ".cargo", "bin");
+                yield return Path.Combine(userProfile, ".volta", "bin");
             }
             if (!string.IsNullOrEmpty(appData))
                 yield return Path.Combine(appData, "npm");
@@ -69,6 +75,8 @@ namespace NetIntelligentChat.Core.Settings
             {
                 yield return Path.Combine(localAppData, "Programs", "opencode");
                 yield return Path.Combine(localAppData, "Programs", "goose");
+                yield return Path.Combine(localAppData, "Microsoft", "WinGet", "Links");
+                yield return Path.Combine(localAppData, "pnpm");
                 yield return Path.Combine(localAppData, productId, "engines", "bin");
             }
         }

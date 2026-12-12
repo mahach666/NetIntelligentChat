@@ -36,6 +36,9 @@ namespace NetIntelligentChat.Core.Acp
 
         /// <summary>Для тестов: подмена поиска исполняемого файла.</summary>
         public Func<string, string, string> Locate { get; set; }
+
+        /// <summary>Agent CLIs that can be selected besides OpenCode and Goose (built-in list plus the user's <c>engines.json</c>). Null: the built-in list.</summary>
+        public IReadOnlyList<CliEngine> Catalog { get; set; }
     }
 
     /// <summary>Собирает запуск встроенных профилей движков: OpenCode, Goose и «свой» ACP-движок.</summary>
@@ -57,6 +60,9 @@ namespace NetIntelligentChat.Core.Acp
                 case EngineIds.BuiltIn:
                     throw new EngineConfigurationException(Loc.T("The built-in agent runs inside the client and is not started as an external process."));
                 default:
+                    var cli = CliCatalog.Find(context.Catalog ?? CliCatalog.BuiltIn, settings.EngineId);
+                    if (cli != null)
+                        return CliProfile.Build(context, cli);
                     throw new EngineConfigurationException(Loc.F("Unknown engine in settings: {0}", settings.EngineId));
             }
         }
