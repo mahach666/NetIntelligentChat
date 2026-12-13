@@ -4,6 +4,30 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-13
+
+### Added
+- The **Install** button for command-line agents that are npm packages: shows the exact command, installs for the current user only into the chat's data folder and checks the program afterwards.
+- `tools/CliLive`, a console harness for live checks of the agent catalog (list, probe, a full chat turn with a tool call through the bridge, MCP servers over stdio and HTTP), and the PowerShell and Node scripts in `tools/cli-live`.
+- `engines.json` fields `loginArguments` (the program's own console sign-in) and `authMethods` (which ACP sign-in methods the chat may run).
+
+### Changed
+- **Check the program** and **Sign in** send a test message and report the answer. Programs that open a session without a sign-in (Claude adapter, Auggie) were reported as ready before.
+- The sign-in picks the method that can actually work (a browser method that needs no key, then a console method, then the catalog's console command, then a key) instead of the first one the program lists. Codex lists its API-key method first.
+- The reason a program keeps in the `data` of an error (“Internal error” plus the real cause) is shown.
+- Models are also read from the session option with the category `model` (Claude adapter, Kilo, Codex), and chosen with `session/set_config_option`.
+- Console sign-in works for `.cmd` programs (every npm CLI on Windows): the arguments must be plain, and the window stays open on an error.
+- A program that opens a session and then stays silent (Kilo without a sign-in) is reported as possibly waiting for a sign-in, and keeps the sign-in methods it announced, so **Sign in** works; before it was a plain failure that lost them.
+- Known start failures get a plain-language line after the program's own text: OpenCode 1 refusing the version 2 configuration, Goose without a provider (its `goose configure` settings are not read by the chat).
+- OpenCode 2 is looked for under the name `opencode2` too.
+- A program installed with the **Install** button is preferred to a copy installed elsewhere (it is searched before `PATH`).
+- When OpenCode is missing, the message says that the chat prepares its configuration for OpenCode 2 and where to download it (the npm package `opencode-ai` is version 1).
+- Claude adapter: only the Anthropic Console sign-in is offered; Kilo uses `kilo auth login`; Kimi needs Node.js 22; Qwen lists the OpenAI-compatible variables; Junie is found as `junie.bat`; the Cursor installer folder is searched.
+
+### Fixed
+- The desktop editions of Qwen Code and OpenCode were started instead of the command-line programs (found by the same file name, or typed into “Path to the program”) and opened a window instead of speaking ACP. The search now passes over Windows `.exe` files of the graphical subsystem, says when only a desktop application was found, and refuses such a path from the settings.
+- MCP servers started through `npx` on Windows: `npx.cmd` is preferred to the script without an extension that cannot be started.
+
 ## [0.1.1] - 2026-12-12
 
 ### Added
@@ -27,6 +51,7 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mahach666/NetIntelligentChat/releases/tag/v0.1.0

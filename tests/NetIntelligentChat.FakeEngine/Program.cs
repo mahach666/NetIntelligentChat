@@ -11,8 +11,12 @@ using Newtonsoft.Json.Linq;
 //   die      - exits with code 3 and a message on stderr;
 //   slow     - waits for cancellation and answers stopReason=cancelled;
 //   env      - answers with the value of the environment variable named on the command line;
-//   mcp      - answers with the description of the MCP server from session/new.
-// Command-line parameters: --fail-new-session, --no-set-model, --print-env NAME, --auth agent|terminal, --die-now.
+//   mcp      - answers with the description of the MCP server from session/new;
+//   noauth   - fails with -32603 "Internal error" whose data.details says that no API key was found (a program that opens a session without a sign-in);
+//   textauth - answers with the text "Authentication error: not signed in";
+//   silent   - ends the turn without any text;
+//   model    - answers with the model chosen through session/set_config_option (or "<none>").
+// Command-line parameters: --fail-new-session, --no-set-model, --print-env NAME, --auth agent|terminal|announce, --die-now, --hang, --hang-prompt, --config-options (models as a session option).
 internal static class Program
 {
     private static readonly object Gate = new object();
@@ -20,6 +24,7 @@ internal static class Program
     private static readonly Dictionary<string, TaskCompletionSource<bool>> Cancels = new Dictionary<string, TaskCompletionSource<bool>>();
     private static long _nextId = 1000;
     private static JObject _mcpServers;
+    private static string _chosenOption;
     private static string[] _args;
     private static volatile bool _authenticated;
 
@@ -41,6 +46,8 @@ internal static class Program
             Console.Error.WriteLine("boom: engine cannot start");
             Environment.Exit(3);
         }
+        if (Array.IndexOf(args, "--hang") >= 0)
+            await Task.Delay(System.Threading.Timeout.Infinite); // a program that never finishes (installer timeout and cancel tests)
         var stdout = new System.IO.StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         Console.SetOut(stdout);
         var stdin = new System.IO.StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
@@ -106,7 +113,7 @@ internal static class Program
                 }
                 break;
             case "session/new":
-                if (AuthMode != null && !_authenticated)
+                if (AuthMode != null && AuthMode != "announce" && !_authenticated)
                 {
                     Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32000, ["message"] = "auth_required" } });
                     break;
@@ -117,6 +124,23 @@ internal static class Program
                     break;
                 }
                 _mcpServers = new JObject { ["servers"] = p["mcpServers"] };
+                if (Array.IndexOf(_args, "--config-options") >= 0)
+                {
+                    Reply(id, new JObject
+                    {
+                        ["sessionId"] = "fake-1",
+                        ["configOptions"] = new JArray(new JObject
+                        {
+                            ["id"] = "model",
+                            ["name"] = "Model",
+                            ["category"] = "model",
+                            ["type"] = "select",
+                            ["currentValue"] = "m1",
+                            ["options"] = new JArray(new JObject { ["value"] = "m1", ["name"] = "M1" }, new JObject { ["value"] = "m2", ["name"] = "M2" }),
+                        }),
+                    });
+                    break;
+                }
                 Reply(id, new JObject
                 {
                     ["sessionId"] = "fake-1",
@@ -132,6 +156,10 @@ internal static class Program
                     Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32601, ["message"] = "Method not found" } });
                 else
                     Reply(id, new JObject());
+                break;
+            case "session/set_config_option":
+                _chosenOption = (string)p["configId"] + "=" + (string)p["value"];
+                Reply(id, new JObject { ["configOptions"] = new JArray() });
                 break;
             case "session/prompt":
                 await PromptAsync(id, p);
@@ -149,6 +177,7 @@ internal static class Program
             case "agent":
                 return new JArray(new JObject { ["id"] = "login", ["name"] = "Log in", ["description"] = "Fake login" });
             case "terminal":
+            case "announce": // lists a console sign-in but opens sessions without it (Kilo)
                 return new JArray(new JObject
                 {
                     ["id"] = "cli-login",
@@ -164,6 +193,8 @@ internal static class Program
 
     private static async Task PromptAsync(JToken id, JObject p)
     {
+        if (Array.IndexOf(_args, "--hang-prompt") >= 0)
+            await Task.Delay(System.Threading.Timeout.Infinite); // opens a session but never answers (Kilo without a sign-in)
         var sessionId = (string)p["sessionId"];
         var text = (string)p["prompt"]?[0]?["text"] ?? "";
         var marker = "[User request]\n";
@@ -200,6 +231,30 @@ internal static class Program
                 Reply(id, new JObject { ["stopReason"] = "end_turn" });
                 break;
             }
+            case "noauth":
+                Send(new JObject
+                {
+                    ["jsonrpc"] = "2.0",
+                    ["id"] = id,
+                    ["error"] = new JObject
+                    {
+                        ["code"] = -32603,
+                        ["message"] = "Internal error",
+                        ["data"] = new JObject { ["details"] = "No API key found for unknown. Use /login or set an API key environment variable." },
+                    },
+                });
+                break;
+            case "textauth":
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "Authentication error: not signed in" } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+            case "silent":
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+            case "model":
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = _chosenOption ?? "<none>" } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
             case "die":
                 Console.Error.WriteLine("fatal: provider key missing");
                 Environment.Exit(3);

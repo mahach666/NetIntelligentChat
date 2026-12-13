@@ -28,14 +28,27 @@ namespace NetIntelligentChat.Wpf.Modules
                 ReadTools = (readTools ?? new string[0]).ToArray(),
                 WriteTools = (writeTools ?? new string[0]).ToArray(),
                 HostEnvironment = environment,
-                PathVariable = Environment.GetEnvironmentVariable("PATH"),
+                // what the Install button put into the chat's own folder comes first: the person pressed it to get exactly that program, even when another copy is installed globally
+                PathVariable = string.Join(System.IO.Path.PathSeparator.ToString(), InstalledByChat(paths).Concat(new[] { Environment.GetEnvironmentVariable("PATH") }).Where(d => !string.IsNullOrEmpty(d))),
                 ExtraDirectories = EngineLocator.WellKnownDirectories(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    profile.ProductId),
+                    profile.ProductId)
+                    .Concat(InstalledByChat(paths))
+                    .ToArray(),
                 Catalog = CliCatalog.Current,
             };
+        }
+
+        /// <summary>Where the "Install" button puts npm-based CLIs: in the chat's own data folder, wherever the host keeps it.</summary>
+        private static IEnumerable<string> InstalledByChat(ChatPaths paths)
+        {
+            if (paths == null)
+                yield break;
+            var prefix = EngineInstaller.PrefixOf(paths);
+            yield return prefix;
+            yield return System.IO.Path.Combine(prefix, "bin");
         }
     }
 }

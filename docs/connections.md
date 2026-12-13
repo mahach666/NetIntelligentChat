@@ -49,11 +49,13 @@ If the browser cannot be opened, the authorization link is shown in a read-only 
 
 ### One-time setup
 
-1. Install the program (the settings page shows the install line for the chosen entry).
+1. Install the program. For entries that are npm packages the **Install** button does it: it shows the exact `npm install -g --prefix …` command, installs for the current user only into `<data folder>\engines\npm` (no administrator rights, nothing else on the computer changes) and checks the program afterwards. It needs Node.js (npm); the button says so when it is missing. For the other entries the settings page shows the install line.
 2. Choose it in the **Agent** list. A new **External engine** tab appears.
 3. The page shows whether the program was found (`PATH` and the usual install folders such as the npm, Cargo, Volta, WinGet and pnpm folders), how to sign in and the provider's terms.
-4. Press **Check the program**. The chat starts it, performs the ACP handshake and opens a test session without any tools. It reports one of: ready (with the number of models it offers), needs sign-in, failed (with the program's last stderr lines). The models it offers are listed in a drop-down that fills the **Model** field.
+4. Press **Check the program**. The chat starts it, performs the ACP handshake, opens a test session without any tools and sends it one short message (“Reply with the single word OK.”). Opening a session is not enough: several programs (Claude adapter, Auggie) open one without a sign-in and only fail on the first message. It reports one of: ready (it answered, with the time it took and the number of models it offers), needs sign-in, failed (with the reason the program put into the error, or its last stderr lines). The models it offers are listed in a drop-down that fills the **Model** field.
 5. If it needs a sign-in, press **Sign in** (below).
+
+A program must be the command-line one: the desktop editions of Qwen Code and OpenCode install an `.exe` with the same name and open a window instead of speaking ACP. The search passes over Windows `.exe` files of the graphical subsystem (and says that only a desktop application was found), and a path in the settings that points to one is refused with an explanation.
 
 Path, extra arguments, model and environment variables are remembered **per engine**: switching between Gemini and Codex in the list does not mix them up. Secret-looking variables (names with KEY, TOKEN, SECRET, PASSWORD) are encrypted like any other key.
 
@@ -61,11 +63,27 @@ Path, extra arguments, model and environment variables are remembered **per engi
 
 The program tells the chat how it can be signed in (`authMethods` in the ACP `initialize` answer):
 
-- **`agent` method.** The chat sends `authenticate`; the program opens its own browser page or window. The chat waits (up to 5 minutes) and checks that a session can then be opened.
-- **`terminal` method.** The program needs an interactive console. The chat first shows the exact command (file name and arguments) and the environment variables it will **not** apply, and starts the console only after the user confirms. It is never offered for `.cmd`/`.bat` shims, for more than 20 arguments or arguments over 200 characters, and variables that change program lookup, loading, proxy or TLS (`PATH`, `NODE_OPTIONS`, `*_PROXY`, `SSL_CERT_*`, `LD_*`, …) are skipped.
-- **No method.** The chat shows the entry's sign-in instruction.
+Programs list several methods and the first one is not always the usable one (Codex lists its API-key method first; Kilo's ACP login does nothing). The chat chooses in this order:
 
-When a chat conversation starts and the program answers `auth_required`, an `agent` method runs automatically (with a notice in the chat). A `terminal`-only program gets a message that points to the settings page instead of opening a console by itself.
+1. **An `agent` method that needs no key.** The chat sends `authenticate`; the program opens its own browser page or window. The chat waits (up to 5 minutes), checks that a session can then be opened and that the program answers a test message. A method that asks for a key (`_meta.api-key`, or an `…_API_KEY` variable in its description) is not run: the chat tells which variables to add to the engine's environment instead.
+2. **A `terminal` method.** The program needs an interactive console. The chat first shows the exact command and the environment variables it will **not** apply, and starts the console only after the user confirms. The program may name its own command (`_meta.terminal-auth`); it must be a file that exists on this computer. A `.cmd`/`.bat` shim (all npm programs on Windows) is started through the command processor only when every argument is plain (letters, digits and `_ . : = / \ @ + , -`); the console stays open at the end (`pause`) so an error can be read. More than 20 arguments or arguments over 200 characters are refused, and variables that change program lookup, loading, proxy or TLS (`PATH`, `NODE_OPTIONS`, `*_PROXY`, `SSL_CERT_*`, `LD_*`, …) are skipped.
+3. **The catalog's console command** (`loginArguments`, for example `kimi login`, `auggie login`, `cline auth`, `kilo auth login`), when the program has no usable method.
+4. **A key.** The chat shows the variables to add to the engine's environment and the entry's sign-in instruction.
+
+An entry can restrict the methods the chat may run with `authMethods` (an empty list: none). The Claude adapter offers a login with a claude.ai subscription and one with an Anthropic Console account; only the Console one (`console-login`) is allowed, because Anthropic does not allow other applications to sign in with a subscription.
+
+When a chat conversation starts and the program answers `auth_required`, a key-less `agent` method runs automatically (with a notice in the chat). A program that needs a console or a key gets a message that points to the settings page instead of opening a console by itself.
+
+### Programs that need a note
+
+- **OpenCode**: the chat writes the configuration of OpenCode **2**. The npm package `opencode-ai` is version 1 and refuses it (“V2 permissions are not supported by OpenCode V1”); download version 2 for Windows from [opencode.ai/v2/docs](https://opencode.ai/v2/docs) (a zip with `opencode.exe`) and put it into `%LocalAppData%\Programs\opencode` or set its path in the settings.
+- **Goose**: the chat gives it a profile of its own and does not read what `goose configure` saved. Type the model as `provider/model` and add the provider's key to the environment variables of the engine.
+- **Kilo**: without a sign-in it opens a session and then stays silent (its default model is a paid one). **Check the program** reports that it may be waiting for a sign-in; **Sign in** runs `kilo auth login`.
+- **Claude adapter**: only the Anthropic Console login is offered, not the one with a claude.ai subscription.
+
+### Models
+
+The list comes from the legacy `models.availableModels` of `session/new`, or from the session option with the category `model` (`configOptions`). Choosing a model uses `session/set_model` or `session/set_config_option` accordingly. Programs that offer neither are started with their default model.
 
 ### Not installed: running through npx
 
@@ -98,6 +116,8 @@ Any ACP-speaking command-line agent can be added without code. In the settings, 
       "signInHint": "How to sign in.",
       "terms": "Anything from the provider's terms the user should know.",
       "apiKeyVariables": ["MY_AGENT_API_KEY"],
+      "loginArguments": ["login"],
+      "authMethods": ["agent-login"],
       "homePage": "https://example.com/my-agent"
     }
   ]
@@ -112,6 +132,8 @@ Any ACP-speaking command-line agent can be added without code. In the settings, 
 | `npx` | An npm package name, optionally with `@version`. Used only when the user allows npx |
 | `env` | Variables the program always gets. Values the user types in the settings win |
 | `installHint`, `signInHint`, `terms`, `apiKeyVariables`, `homePage` | Shown on the settings page |
+| `loginArguments` | Arguments of the program's own console sign-in (`login`, `auth login`). **Sign in** offers it when the program has no usable ACP method. Plain arguments only |
+| `authMethods` | The ACP sign-in method ids the chat may run. Not set: all; an empty list: none (the console command above is used) |
 
 An entry with a problem is skipped and the reason is shown on the settings page; the other entries still load.
 
@@ -120,4 +142,5 @@ An entry with a problem is skipped and the reason is shown on the settings page;
 - `ChatHostBuilder.StandardModules()` includes the `accounts` module. If sign-in in a browser is not allowed in your product, register the modules you want one by one with `.Module(...)` instead of calling `StandardModules()`; without `accounts` the button does not appear and nothing listens on a local port.
 - Compile out the command-line agents entirely with `NicWithExternalEngines=false`; the settings window then shows only the built-in agent and no engine code is in the assembly.
 - All texts are English keys translated through `Loc`; the catalog hints are translated at display time. Entries from `engines.json` are shown as written.
-- Tests that cover this: `tests/NetIntelligentChat.Core.Tests/ConnectionsTests.cs` (catalog, launcher, profile, per-engine settings, ACP sign-in against the fake engine in `tests/NetIntelligentChat.FakeEngine`, the OpenRouter flow against a real loopback receiver).
+- Tests that cover this: `tests/NetIntelligentChat.Core.Tests/ConnectionsTests.cs` (catalog, launcher, profile, per-engine settings, ACP sign-in against the fake engine in `tests/NetIntelligentChat.FakeEngine`, the OpenRouter flow against a real loopback receiver), `LiveFindingsTests.cs` (what the real programs were found to do: their actual sign-in method lists, sessions that open without a sign-in, models as a session option, Windows launch details) and `EngineInstallerTests.cs`.
+- Live checks on a real computer: `tools/CliLive` (a console program built on the chat's own launcher, probe, sign-in and ACP connection: `list`, `probe`, `chat`, `mcp`) and the scripts in `tools/cli-live`. See [testing](testing.md).

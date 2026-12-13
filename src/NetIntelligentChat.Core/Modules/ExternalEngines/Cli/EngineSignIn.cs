@@ -18,15 +18,33 @@ namespace NetIntelligentChat.Core.Acp
         /// <summary>Why it is not allowed (batch-file shims re-parse arguments, odd arguments).</summary>
         public string Reason { get; set; }
 
+        /// <summary>The program that runs (a batch file shim, an executable, or the engine's own sign-in program).</summary>
         public string FileName { get; set; }
+
         public string[] Arguments { get; set; } = new string[0];
         public IDictionary<string, string> Environment { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>true: <see cref="FileName"/> is a batch file (npm shims are), so it runs through the command processor. Allowed only for plain arguments.</summary>
+        public bool ThroughShell { get; set; }
 
         /// <summary>Environment entries of the method that were not applied because they change how programs are found, loaded or trusted.</summary>
         public string[] SkippedEnvironment { get; set; } = new string[0];
 
         /// <summary>The command line for the confirmation text.</summary>
         public string CommandLine => (FileName == null ? "" : Path.GetFileName(FileName) + " ") + ArgumentQuoting.Join(Arguments);
+    }
+
+    /// <summary>What the Sign in button does for an engine.</summary>
+    public sealed class SignInChoice
+    {
+        /// <summary>The kind of sign-in to run; null: the chat cannot sign in for this engine (the user has to add a key, see <see cref="Variables"/>).</summary>
+        public AcpAuthKind? Kind { get; set; }
+
+        /// <summary>The method to run (for <see cref="AcpAuthKind.Browser"/> and <see cref="AcpAuthKind.Terminal"/>).</summary>
+        public AcpAuthMethod Method { get; set; }
+
+        /// <summary>When nothing can be run: names of the environment variables the engine reads a key from (may be empty).</summary>
+        public string[] Variables { get; set; } = new string[0];
     }
 
     /// <summary>
@@ -45,9 +63,47 @@ namespace NetIntelligentChat.Core.Acp
             "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
         };
 
+        /// <summary>
+        /// Picks how to sign in: the engine's own login page (an <c>agent</c> method that does not need a key) first, then a console sign-in the engine
+        /// describes, then the catalog's console command for programs that cannot sign in over ACP. Methods the catalog does not allow are left out.
+        /// </summary>
+        public static SignInChoice Choose(EngineLaunch launch, IEnumerable<AcpAuthMethod> methods)
+        {
+            var allowed = launch?.AllowedAuthMethods;
+            var usable = (methods ?? Enumerable.Empty<AcpAuthMethod>())
+                .Where(m => allowed == null || allowed.Contains(m.Id, StringComparer.Ordinal)).ToList();
+
+            var browser = AcpAuthChoice.Browser(usable);
+            if (browser != null)
+                return new SignInChoice { Kind = AcpAuthKind.Browser, Method = browser };
+
+            var terminal = AcpAuthChoice.Terminal(usable);
+            if (terminal != null)
+                return new SignInChoice { Kind = AcpAuthKind.Terminal, Method = terminal };
+
+            var console = launch?.ConsoleSignIn;
+            if (console != null && !string.IsNullOrEmpty(console.FileName))
+            {
+                return new SignInChoice
+                {
+                    Kind = AcpAuthKind.Terminal,
+                    Method = new AcpAuthMethod
+                    {
+                        Id = "console",
+                        Name = console.DisplayName,
+                        Type = AcpAuthMethod.TerminalType,
+                        Command = console.FileName,
+                        Args = console.Arguments ?? new string[0],
+                    },
+                };
+            }
+
+            return new SignInChoice { Variables = AcpAuthChoice.Keys(usable).SelectMany(m => m.Variables).Distinct().ToArray() };
+        }
+
         /// <summary>Runs the engine's own sign-in (method of type <c>agent</c>) and checks that a session can be opened afterwards.</summary>
         public static async Task<EngineProbeResult> RunAgentMethodAsync(
-            EngineLaunch launch, AcpAuthMethod method, string workingDirectory, TimeSpan timeout, CancellationToken cancellation)
+            EngineLaunch launch, AcpAuthMethod method, string workingDirectory, TimeSpan timeout, CancellationToken cancellation, string testMessage = null)
         {
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
             {
@@ -59,13 +115,14 @@ namespace NetIntelligentChat.Core.Acp
                 {
                     engine = EngineProcess.Start(launch);
                     peer = new JsonRpcPeer(engine.Output, engine.Input);
-                    acp = new AcpClient(peer, new RefusingAcpHandler());
+                    var handler = new RefusingAcpHandler();
+                    acp = new AcpClient(peer, handler);
                     peer.Start();
 
                     var initialized = await acp.InitializeAsync("NetIntelligentChat", "sign-in", limit.Token).ConfigureAwait(false);
                     await acp.AuthenticateAsync(method.Id, limit.Token).ConfigureAwait(false);
                     var info = await acp.NewSessionAsync(workingDirectory, new AcpMcpServer[0], limit.Token).ConfigureAwait(false);
-                    return new EngineProbeResult
+                    var result = new EngineProbeResult
                     {
                         Status = EngineProbeStatus.Ready,
                         AgentName = initialized.AgentName,
@@ -75,6 +132,9 @@ namespace NetIntelligentChat.Core.Acp
                         AuthMethods = initialized.AuthMethodDetails,
                         Message = Loc.F("Signed in to {0}.", launch.DisplayName),
                     };
+                    if (!string.IsNullOrEmpty(testMessage))
+                        await EngineProbe.AskAsync(acp, handler, info, launch, testMessage, result, limit.Token).ConfigureAwait(false);
+                    return result;
                 }
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
                 {
@@ -82,7 +142,7 @@ namespace NetIntelligentChat.Core.Acp
                 }
                 catch (Exception ex) when (ex is PeerClosedException || ex is JsonRpcException || ex is System.ComponentModel.Win32Exception || ex is System.IO.IOException)
                 {
-                    return Failed(Loc.F("Signing in to {0} failed: {1}", launch.DisplayName, ex.Message));
+                    return Failed(Loc.F("Signing in to {0} failed: {1}", launch.DisplayName, ex is JsonRpcException rpc ? AcpClient.Describe(rpc) : ex.Message));
                 }
                 finally
                 {
@@ -99,14 +159,18 @@ namespace NetIntelligentChat.Core.Acp
             }
         }
 
-        /// <summary>What a terminal method would start. Not allowed for batch-file shims, because cmd.exe re-parses their arguments.</summary>
+        /// <summary>
+        /// What a terminal method would start: the program of the method (when the engine names one) or the program the engine was started with,
+        /// and the method's arguments. A batch file (every npm-installed CLI is one on Windows) runs through the command processor, which re-parses
+        /// arguments, so it is allowed only when the file name and every argument are plain text without the characters cmd.exe treats specially.
+        /// </summary>
         public static TerminalSignInPlan PlanTerminal(EngineLaunch launch, AcpAuthMethod method)
         {
-            var plan = new TerminalSignInPlan { FileName = launch.FileName };
-            var extension = Path.GetExtension(launch.FileName ?? "")?.ToLowerInvariant();
-            if (extension == ".cmd" || extension == ".bat")
+            var own = !string.IsNullOrWhiteSpace(method.Command);
+            var plan = new TerminalSignInPlan { FileName = own ? method.Command : launch.FileName };
+            if (own && (!Path.IsPathRooted(method.Command) || !File.Exists(method.Command)))
             {
-                plan.Reason = Loc.F("{0} is started through a batch file, which a console sign-in cannot start safely. Run it yourself once in a terminal and sign in there.", launch.DisplayName);
+                plan.Reason = Loc.F("{0} named a program for the sign-in that is not on this computer: {1}", launch.DisplayName, method.Command);
                 return plan;
             }
 
@@ -117,7 +181,20 @@ namespace NetIntelligentChat.Core.Acp
                 return plan;
             }
 
-            plan.Arguments = (launch.Arguments ?? new string[0]).Concat(args).ToArray();
+            plan.Arguments = (own ? new string[0] : launch.Arguments ?? new string[0]).Concat(args).ToArray();
+            var extension = Path.GetExtension(plan.FileName ?? "")?.ToLowerInvariant();
+            plan.ThroughShell = extension == ".cmd" || extension == ".bat";
+            // On Windows the console window is started through the command processor (batch files need it; it also keeps the window open when
+            // the sign-in fails). cmd.exe re-parses its command line, so everything it would treat specially is refused.
+            if (IsWindows && (plan.FileName.IndexOfAny(ShellSpecial) >= 0 || plan.Arguments.Any(a => !PlainArgument.IsMatch(a))))
+            {
+                plan.Reason = plan.ThroughShell
+                    ? Loc.F("{0} is started through a batch file, and its sign-in arguments are not plain enough to pass through the command processor safely. Run it yourself once in a terminal and sign in there.", launch.DisplayName)
+                    : Loc.F("The sign-in arguments of {0} are not plain enough to start a console safely. Run it yourself once in a terminal and sign in there.", launch.DisplayName);
+                plan.ThroughShell = false;
+                return plan;
+            }
+
             var skipped = new List<string>();
             foreach (var pair in launch.Environment ?? new Dictionary<string, string>())
                 plan.Environment[pair.Key] = pair.Value;
@@ -133,16 +210,34 @@ namespace NetIntelligentChat.Core.Acp
             return plan;
         }
 
+        /// <summary>For tests: pretend to be (or not to be) Windows when checking the console sign-in plan.</summary>
+        internal static bool? WindowsRulesForTests { get; set; }
+
+        private static bool IsWindows => WindowsRulesForTests ?? System.Environment.OSVersion.Platform == PlatformID.Win32NT;
+
+        private static readonly char[] ShellSpecial = { '&', '|', '<', '>', '^', '%', '!', '"', '`' };
+        private static readonly System.Text.RegularExpressions.Regex PlainArgument = new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9_.:=/\\@+,-]+$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
         /// <summary>Starts the plan in a visible console window and waits for it to close. Returns the exit code (0: signed in).</summary>
         public static async Task<int> RunTerminalAsync(TerminalSignInPlan plan, string workingDirectory, TimeSpan timeout, CancellationToken cancellation)
         {
             if (!plan.Allowed)
                 throw new InvalidOperationException(plan.Reason);
 
+            var fileName = plan.FileName;
+            var arguments = ArgumentQuoting.Join(plan.Arguments);
+            if (System.Environment.OSVersion.Platform == PlatformID.Win32NT)
+            {
+                // Through the command processor: batch files need it, and a failed sign-in keeps its window open (pause) so that the user can read why.
+                var line = ArgumentQuoting.Join(new[] { plan.FileName }.Concat(plan.Arguments));
+                arguments = "/d /s /c \"" + line + " & if errorlevel 1 pause\"";
+                fileName = System.Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
+            }
+
             var info = new ProcessStartInfo
             {
-                FileName = plan.FileName,
-                Arguments = ArgumentQuoting.Join(plan.Arguments),
+                FileName = fileName,
+                Arguments = arguments,
                 WorkingDirectory = string.IsNullOrEmpty(workingDirectory) ? Directory.GetCurrentDirectory() : workingDirectory,
                 UseShellExecute = false,
                 CreateNoWindow = false,

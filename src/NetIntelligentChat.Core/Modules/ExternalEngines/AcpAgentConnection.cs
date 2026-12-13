@@ -89,7 +89,9 @@ namespace NetIntelligentChat.Core.Chat
             {
                 var detail = Diagnostics();
                 Stop();
-                throw new AgentException(Loc.F("Could not start the engine: {0}", ex.Message) + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6)), true, ex);
+                var reason = ex is JsonRpcException rpc ? AcpClient.Describe(rpc) : ex.Message;
+                var text = Loc.F("Could not start the engine: {0}", reason) + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6));
+                throw new AgentException(EngineHints.Add(text, detail), true, ex);
             }
 
             _hadEngineBefore = true;
@@ -124,7 +126,7 @@ namespace NetIntelligentChat.Core.Chat
             catch (JsonRpcException ex)
             {
                 _log?.Invoke("prompt-error", new { ex.Code, ex.Message });
-                throw new AgentException(Loc.F("The engine returned an error: {0}", ex.Message), false, ex);
+                throw new AgentException(Loc.F("The engine returned an error: {0}", AcpClient.Describe(ex)), false, ex);
             }
         }
 
@@ -238,7 +240,7 @@ namespace NetIntelligentChat.Core.Chat
             {
                 try
                 {
-                    await acp.SetModelAsync(info.SessionId, wanted, cancellation).ConfigureAwait(false);
+                    await acp.SelectModelAsync(info, wanted, cancellation).ConfigureAwait(false);
                 }
                 catch (JsonRpcException ex)
                 {
@@ -256,9 +258,19 @@ namespace NetIntelligentChat.Core.Chat
         private async Task SignInAsync(AcpClient acp, AcpInitializeResult initialized, JsonRpcException cause, CancellationToken cancellation)
         {
             var name = _launch.DisplayName;
-            var method = initialized.AuthMethodDetails.FirstOrDefault(m => m.IsAgent);
+            var choice = EngineSignIn.Choose(_launch, initialized.AuthMethodDetails);
+            var method = choice.Kind == AcpAuthKind.Browser ? choice.Method : null;
             if (method == null)
+            {
+                if (choice.Kind == null)
+                {
+                    var variables = string.Join(", ", choice.Variables);
+                    throw new AgentException(variables.Length > 0
+                        ? Loc.F("{0} needs a key: add {1} to the environment variables of this engine in the chat settings.", name, variables)
+                        : Loc.F("{0} needs you to sign in first. Open the chat settings, choose this engine and press Sign in.", name), true, cause);
+                }
                 throw new AgentException(Loc.F("{0} needs you to sign in first. Open the chat settings, choose this engine and press Sign in.", name), true, cause);
+            }
 
             _log?.Invoke("engine-auth", new { method.Id, method.Name });
             _sink.Notice(Loc.F("Signing in to {0}: finish the sign-in in the browser tab or window that the engine opened.", name));

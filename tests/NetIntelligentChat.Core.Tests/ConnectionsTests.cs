@@ -728,12 +728,23 @@ namespace NetIntelligentChat.Core.Tests
         [Theory]
         [InlineData("C:\\tools\\fake.cmd")]
         [InlineData("C:\\tools\\fake.BAT")]
-        public void Terminal_plan_is_refused_for_batch_files(string fileName)
+        public void Terminal_plan_for_batch_files_goes_through_the_command_processor_and_checks_arguments(string fileName)
         {
-            var plan = EngineSignIn.PlanTerminal(new EngineLaunch { DisplayName = "Fake", FileName = fileName }, new AcpAuthMethod { Id = "t", Type = "terminal" });
+            EngineSignIn.WindowsRulesForTests = true;
+            try
+            {
+                var allowed = EngineSignIn.PlanTerminal(new EngineLaunch { DisplayName = "Fake", FileName = fileName }, new AcpAuthMethod { Id = "t", Type = "terminal" });
+                Assert.True(allowed.Allowed);
+                Assert.True(allowed.ThroughShell);
 
-            Assert.False(plan.Allowed);
-            Assert.Contains("batch file", plan.Reason);
+                var refused = EngineSignIn.PlanTerminal(new EngineLaunch { DisplayName = "Fake", FileName = fileName }, new AcpAuthMethod { Id = "t", Type = "terminal", Args = new[] { "x&y" } });
+                Assert.False(refused.Allowed);
+                Assert.Contains("batch file", refused.Reason);
+            }
+            finally
+            {
+                EngineSignIn.WindowsRulesForTests = null;
+            }
         }
 
         [Fact]

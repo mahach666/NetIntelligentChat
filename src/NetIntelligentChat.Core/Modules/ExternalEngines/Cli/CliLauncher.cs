@@ -51,9 +51,15 @@ namespace NetIntelligentChat.Core.Acp
             Func<string, string, string> locate = null)
         {
             var explicitPath = settings.ExecutablePath;
+            string desktopApplication = null;
             var found = locate != null
                 ? locate(engine.Id, explicitPath)
-                : EngineLocator.FindByNames(engine.Executables, explicitPath, pathVariable, extraDirectories);
+                : EngineLocator.FindByNames(engine.Executables, explicitPath, pathVariable, extraDirectories, out desktopApplication);
+            if (found != null && !string.IsNullOrWhiteSpace(explicitPath) && EngineLocator.IsDesktopApplication(found))
+            {
+                var message = Loc.F("{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", engine.Name, found);
+                return new CliResolution { Availability = CliAvailability.Missing, Message = message, Summary = message };
+            }
             if (found != null)
             {
                 return new CliResolution
@@ -77,13 +83,16 @@ namespace NetIntelligentChat.Core.Acp
             }
 
             var install = string.IsNullOrWhiteSpace(engine.InstallHint) ? "" : " " + EndSentence(Loc.T(engine.InstallHint));
+            var notFound = desktopApplication == null
+                ? Loc.F("{0} was not found in PATH or the usual install folders.", engine.Name)
+                : Loc.F("{0}: only a desktop application was found ({1}), not the command-line program.", engine.Name, desktopApplication);
             if (string.IsNullOrWhiteSpace(engine.NpxPackage))
             {
                 return new CliResolution
                 {
                     Availability = CliAvailability.Missing,
-                    Message = Loc.F("{0} was not found in PATH or the usual install folders.", engine.Name) + install,
-                    Summary = Loc.F("{0} was not found in PATH or the usual install folders.", engine.Name),
+                    Message = notFound + install,
+                    Summary = notFound,
                 };
             }
 
@@ -93,8 +102,8 @@ namespace NetIntelligentChat.Core.Acp
                 return new CliResolution
                 {
                     Availability = CliAvailability.Missing,
-                    Message = Loc.F("{0} was not found in PATH or the usual install folders.", engine.Name) + install + " " + allowRunners,
-                    Summary = Loc.F("{0} was not found in PATH or the usual install folders.", engine.Name) + " " + allowRunners,
+                    Message = notFound + install + " " + allowRunners,
+                    Summary = notFound + " " + allowRunners,
                 };
             }
 
