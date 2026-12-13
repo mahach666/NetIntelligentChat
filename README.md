@@ -5,11 +5,12 @@
 [![CI](https://github.com/mahach666/NetIntelligentChat/actions/workflows/ci.yml/badge.svg)](https://github.com/mahach666/NetIntelligentChat/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/mahach666/NetIntelligentChat)](https://github.com/mahach666/NetIntelligentChat/releases/latest)
 [![NuGet](https://img.shields.io/nuget/v/NetIntelligentChat.Wpf)](https://www.nuget.org/packages/NetIntelligentChat.Wpf)
+[![Docs](https://github.com/mahach666/NetIntelligentChat/actions/workflows/docs.yml/badge.svg)](https://mahach666.github.io/NetIntelligentChat/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 A ready-made AI chat with an agent for desktop applications on .NET: Pilot, Revit and others. The window, the agent, the providers and models, the history, files, the network and MCP extensions are shared. Everything that belongs to your application (the tools, the texts, the name) you describe yourself, and the chat does the rest.
 
-[Getting started](docs/getting-started.md) · [Hosting guide](docs/hosting.md) · [Languages](docs/localization.md) · [Changelog](CHANGELOG.md)
+[**Documentation site**](https://mahach666.github.io/NetIntelligentChat/) · [Getting started](docs/getting-started.md) · [Hosting guide](docs/hosting.md) · [Languages](docs/localization.md) · [Changelog](CHANGELOG.md)
 
 ## What it does
 
@@ -89,6 +90,8 @@ The [hosting guide](docs/hosting.md) explains every part. A working sample with 
 `StandardModules()` adds `files`, `web`, `mcp`, `content`, `datasets`, `toolsources` and `accounts`. External engines are added separately: `.Module(new ExternalEnginesModule())`. You write your own module with `IToolModule`, `ICommandModule` or `IEngineModule` ([docs/architecture.md](docs/architecture.md)).
 
 ## Documentation
+
+The same pages are published as a searchable site: <https://mahach666.github.io/NetIntelligentChat/>.
 
 | | |
 |---|---|

@@ -4,21 +4,25 @@
   href: getting-started.md
 - name: Hosting guide
   href: hosting.md
-- name: Extensibility
-  href: extensibility.md
-- name: Connecting models
-  href: connections.md
-- name: Localization
-  href: localization.md
-- name: Architecture
-  href: architecture.md
-- name: Window design
-  href: design.md
-- name: Testing
-  href: testing.md
-- name: Development
-  href: development.md
-- name: Releasing
-  href: releasing.md
+- name: Guides
+  items:
+    - name: Extensibility
+      href: extensibility.md
+    - name: Connecting models
+      href: connections.md
+    - name: Localization
+      href: localization.md
+- name: Internals
+  items:
+    - name: Architecture
+      href: architecture.md
+    - name: Window design
+      href: design.md
+    - name: Testing
+      href: testing.md
+    - name: Development
+      href: development.md
+    - name: Releasing
+      href: releasing.md
 - name: GitHub
   href: https://github.com/mahach666/NetIntelligentChat

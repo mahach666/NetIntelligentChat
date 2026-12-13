@@ -40,7 +40,9 @@ var host = new ChatHostBuilder(profile, Dispatcher.CurrentDispatcher)
     .Build();
 ```
 
-The full guide, the architecture and how to add a language are in the repository:
-<https://github.com/mahach666/NetIntelligentChat>
+The full guide, the architecture and how to add a language are on the documentation site:
+<https://mahach666.github.io/NetIntelligentChat/>
+
+Source code: <https://github.com/mahach666/NetIntelligentChat>
 
 Licensed under the Apache License 2.0.
