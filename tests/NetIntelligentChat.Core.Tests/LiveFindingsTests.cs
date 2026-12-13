@@ -383,6 +383,71 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Equal(new[] { "auth", "login" }, choice.Method.Args);
         }
 
+        [Fact]
+        public void Qwen_signs_in_on_its_own_screen_in_a_console_window_because_ACP_offers_only_the_key()
+        {
+            var qwen = CliCatalog.Find(CliCatalog.BuiltIn, "qwen");
+            Assert.True(qwen.LoginInteractive);
+            Assert.Empty(qwen.LoginArguments);
+
+            using (var dir = new TempDirectory())
+            {
+                var program = Path.Combine(dir.Path, "qwen.cmd");
+                File.WriteAllText(program, "@echo off");
+                var launch = EngineProfiles.Build(new EngineBuildContext
+                {
+                    Settings = new ChatSettings { EngineId = "qwen" },
+                    Paths = new ChatPaths(Path.Combine(dir.Path, "root")),
+                    Profile = TestProfiles.Pilotlike(),
+                    BridgePath = "C:\\mod\\nic-bridge.exe",
+                    HostEnvironment = new Dictionary<string, string>(),
+                    Locate = (id, explicitPath) => program,
+                });
+                Assert.NotNull(launch.ConsoleSignIn);
+                Assert.Equal(program, launch.ConsoleSignIn.FileName);
+                Assert.Empty(launch.ConsoleSignIn.Arguments); // the program itself, with no --acp: its own screen opens
+
+                // what Qwen Code really answers: only the OpenAI key method, which needs a variable the user does not have
+                var methods = AcpClient.ParseAuthMethods(JArray.Parse(QwenMethods));
+                var choice = EngineSignIn.Choose(launch, methods);
+                Assert.Equal(AcpAuthKind.Terminal, choice.Kind);
+                var plan = EngineSignIn.PlanTerminal(launch, choice.Method);
+                Assert.True(plan.Allowed, plan.Reason);
+                Assert.True(plan.ThroughShell);
+                Assert.Empty(plan.Arguments);
+                Assert.StartsWith("qwen.cmd", plan.CommandLine);
+                Assert.Contains("/auth", plan.Note);
+                Assert.Contains("browser", plan.Note);
+            }
+        }
+
+        [Fact]
+        public void Only_the_catalog_console_sign_in_carries_a_note_for_the_confirmation()
+        {
+            var kimi = new EngineLaunch { DisplayName = "Kimi", FileName = "kimi", Arguments = new[] { "acp" } };
+            using (var dir = new TempDirectory())
+            {
+                var plain = new AcpAuthMethod { Id = "other", Type = AcpAuthMethod.TerminalType, Command = Path.Combine(dir.Path, "x"), Description = "An engine's own text" };
+                File.WriteAllText(plain.Command, "x");
+                Assert.Null(EngineSignIn.PlanTerminal(kimi, plain).Note);
+            }
+        }
+
+        [Fact]
+        public void A_user_entry_can_describe_an_interactive_sign_in_too()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var file = Path.Combine(dir.Path, "engines.json");
+                File.WriteAllText(file, "{ \"engines\": [ { \"id\": \"mine\", \"name\": \"Mine\", \"executables\": [\"mine\"], \"loginInteractive\": true, \"loginNote\": \"Type /login.\" } ] }");
+                var list = CliCatalog.Load(file, out var problems);
+                Assert.Empty(problems);
+                var mine = CliCatalog.Find(list, "mine");
+                Assert.True(mine.LoginInteractive);
+                Assert.Equal("Type /login.", mine.LoginNote);
+            }
+        }
+
         // ---- desktop editions installed next to (or before) the command-line program ----
 
         /// <summary>A minimal PE file: only the headers up to the Subsystem field.</summary>

@@ -32,7 +32,7 @@ namespace NetIntelligentChat.Core.Acp
             arguments.AddRange(ArgumentQuoting.Split(settings.ExtraArguments));
 
             EngineLaunch consoleSignIn = null;
-            if (engine.LoginArguments != null && engine.LoginArguments.Length > 0)
+            if ((engine.LoginArguments != null && engine.LoginArguments.Length > 0) || engine.LoginInteractive)
             {
                 // The npx part of the command line (-y package) comes before the program's own arguments; the ACP switch does not belong to a console sign-in.
                 var prefix = resolution.Availability == CliAvailability.PackageRunner ? new[] { "-y", engine.NpxPackage } : new string[0];
@@ -40,9 +40,10 @@ namespace NetIntelligentChat.Core.Acp
                 {
                     DisplayName = engine.Name,
                     FileName = resolution.FileName,
-                    Arguments = prefix.Concat(engine.LoginArguments).ToArray(),
+                    Arguments = prefix.Concat(engine.LoginArguments ?? new string[0]).ToArray(),
                     WorkingDirectory = context.Paths.Workspace,
                     Environment = environment,
+                    SignInNote = engine.LoginNote,
                 };
             }
 

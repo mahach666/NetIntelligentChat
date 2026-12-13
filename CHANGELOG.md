@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- **Sign in** for Qwen Code no longer ends with a request for an API key. Qwen Code offers only the key method over ACP and signs in through the browser on its own screen, so the button now opens the program in a console window (the confirmation says to type `/auth` and choose the browser sign-in). New `engines.json` fields `loginInteractive` and `loginNote` give other programs the same.
+
 ## [0.1.4] - 2026-12-13
 
 ### Fixed

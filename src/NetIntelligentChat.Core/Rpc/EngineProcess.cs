@@ -41,6 +41,9 @@ namespace NetIntelligentChat.Core.Rpc
         /// </summary>
         public EngineLaunch ConsoleSignIn { get; set; }
 
+        /// <summary>For a console sign-in launch: what the user has to do in the window that opens (English text, shown before it starts). Null: nothing to add.</summary>
+        public string SignInNote { get; set; }
+
         /// <summary>Identifiers of the ACP sign-in methods the chat may run; null: all. See <see cref="Acp.CliEngine.AuthMethods"/>.</summary>
         public string[] AllowedAuthMethods { get; set; }
     }
