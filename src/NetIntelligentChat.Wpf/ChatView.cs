@@ -1415,7 +1415,8 @@ namespace NetIntelligentChat.Wpf
                 if (!string.IsNullOrWhiteSpace(request.RememberLabel))
                     buttons.Add(new CardButton(request.RememberLabel, UiIds.ApproveAlways));
                 buttons.Add(new CardButton(Loc.T("Decline"), UiIds.Reject));
-                var created = new DecisionCard(Loc.F("The agent asks: {0}", request.Title), lines, buttons, "Warn", approveIndex: 0, subject: request.Title);
+                var created = new DecisionCard(Loc.F("The agent asks: {0}", request.Title), lines, buttons, "Warn", approveIndex: 0, subject: request.Title,
+                    approveAlwaysIndex: string.IsNullOrWhiteSpace(request.RememberLabel) ? -1 : 1);
                 AddCard(created);
                 SetStatus(Loc.T("Waiting for your decision."));
                 return created;

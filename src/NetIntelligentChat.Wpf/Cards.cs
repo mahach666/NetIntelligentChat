@@ -30,16 +30,19 @@ namespace NetIntelligentChat.Wpf
         private readonly TaskCompletionSource<int> _result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly string _title;
         private readonly int _approveIndex;
+        private readonly int _approveAlwaysIndex;
         private readonly string _subject;
 
         /// <param name="accentKey">The palette color key for the icon and the title background (Warn for writes, Accent for engine questions).</param>
         /// <param name="approveIndex">The button that means "yes": after the choice a check mark is shown next to it in the collapsed line. -1: no judgement.</param>
         /// <param name="subject">What was decided, briefly ("add a note"): after the answer the collapsed line reads like "Confirmed · add a note". Without it the line has the card title and the name of the pressed button.</param>
-        public DecisionCard(string title, IEnumerable<string> lines, IReadOnlyList<CardButton> buttons, string accentKey, int approveIndex = -1, string subject = null)
+        /// <param name="approveAlwaysIndex">A second "yes" button (“Always allow”) that counts as a confirmation too; -1: there is none.</param>
+        public DecisionCard(string title, IEnumerable<string> lines, IReadOnlyList<CardButton> buttons, string accentKey, int approveIndex = -1, string subject = null, int approveAlwaysIndex = -1)
         {
             _title = title;
             _subject = subject;
             _approveIndex = approveIndex;
+            _approveAlwaysIndex = approveAlwaysIndex;
             CornerRadius = new CornerRadius(Ui.RadiusPanel);
             BorderThickness = new Thickness(1);
             Padding = new Thickness(0);
@@ -121,7 +124,7 @@ namespace NetIntelligentChat.Wpf
         {
             if (!_result.TrySetResult(index))
                 return;
-            var verdict = index < 0 ? "faint" : index == _approveIndex ? "ok" : "no";
+            var verdict = index < 0 ? "faint" : index == _approveIndex || (_approveAlwaysIndex >= 0 && index == _approveAlwaysIndex) ? "ok" : "no";
             if (_subject != null)
                 Collapse(verdict == "ok" ? Loc.T("Confirmed") : verdict == "no" ? Loc.T("Declined") : Loc.F("No answer ({0})", summary), _subject, verdict);
             else
