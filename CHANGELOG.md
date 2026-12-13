@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- Answers show *italic* (`*text*`, `_text_`), `[text](address)` links and `>` quotes instead of raw markup. A link is shown as underlined text with its address in brackets and is not clickable (the chat does not open addresses on behalf of the model); a quote gets a bar on the left. Words with underscores (`snake_case`), a lone `*` and unfinished marks in a streaming answer stay plain text.
+
 ## [0.1.3] - 2026-12-13
 
 ### Added

@@ -107,11 +107,92 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public void Text_with_html_or_links_is_not_expanded()
+        public void Html_is_not_expanded_and_a_link_keeps_its_address_visible()
         {
             var blocks = MarkdownLite.Parse("<script>alert(1)</script> [x](http://e.com)");
 
-            Assert.Equal("<script>alert(1)</script> [x](http://e.com)", blocks[0].Inlines.Single().Text);
+            var inlines = blocks[0].Inlines;
+            Assert.Equal(2, inlines.Count);
+            Assert.Equal(MdInlineKind.Text, inlines[0].Kind);
+            Assert.Equal("<script>alert(1)</script> ", inlines[0].Text);
+            Assert.Equal(MdInlineKind.Link, inlines[1].Kind);
+            Assert.Equal("x", inlines[1].Text);
+            Assert.Equal("http://e.com", inlines[1].Url);
+        }
+
+        [Fact]
+        public void Italic_with_stars_and_underscores_is_split_out()
+        {
+            var inlines = MarkdownLite.ParseInlines("a *slanted* and _also slanted_ word");
+
+            Assert.Equal(new[] { MdInlineKind.Text, MdInlineKind.Italic, MdInlineKind.Text, MdInlineKind.Italic, MdInlineKind.Text }, inlines.Select(i => i.Kind).ToArray());
+            Assert.Equal("slanted", inlines[1].Text);
+            Assert.Equal("also slanted", inlines[3].Text);
+        }
+
+        [Theory]
+        [InlineData("my_variable_name stays text")]
+        [InlineData("2 * 3 * 4 is a product")]
+        [InlineData("unfinished *emphasis")]
+        [InlineData("a_b and c_d")]
+        public void Marks_that_are_not_emphasis_stay_text(string text)
+        {
+            var inlines = MarkdownLite.ParseInlines(text);
+
+            Assert.All(inlines, i => Assert.Equal(MdInlineKind.Text, i.Kind));
+            Assert.Equal(text, string.Concat(inlines.Select(i => i.Text)));
+        }
+
+        [Fact]
+        public void Bold_keeps_working_next_to_italic()
+        {
+            var inlines = MarkdownLite.ParseInlines("**bold** and *italic*");
+
+            Assert.Equal(new[] { MdInlineKind.Bold, MdInlineKind.Text, MdInlineKind.Italic }, inlines.Select(i => i.Kind).ToArray());
+        }
+
+        [Fact]
+        public void A_link_is_split_into_text_and_address()
+        {
+            var inlines = MarkdownLite.ParseInlines("see [the page](https://example.com/a?b=1) now");
+
+            Assert.Equal(new[] { MdInlineKind.Text, MdInlineKind.Link, MdInlineKind.Text }, inlines.Select(i => i.Kind).ToArray());
+            Assert.Equal("the page", inlines[1].Text);
+            Assert.Equal("https://example.com/a?b=1", inlines[1].Url);
+        }
+
+        [Theory]
+        [InlineData("[just brackets] text")]
+        [InlineData("[unfinished](https://example.com")]
+        [InlineData("array[0] and f(x)")]
+        public void Brackets_without_an_address_stay_text(string text)
+        {
+            Assert.All(MarkdownLite.ParseInlines(text), i => Assert.Equal(MdInlineKind.Text, i.Kind));
+        }
+
+        [Fact]
+        public void Lines_with_a_greater_sign_become_one_quote_block()
+        {
+            var blocks = MarkdownLite.Parse("before\n> first line\n> second **line**\nafter");
+
+            Assert.Equal(new[] { MdBlockKind.Paragraph, MdBlockKind.Quote, MdBlockKind.Paragraph }, blocks.Select(b => b.Kind).ToArray());
+            Assert.Equal(new[] { MdInlineKind.Text, MdInlineKind.LineBreak, MdInlineKind.Text, MdInlineKind.Bold }, blocks[1].Inlines.Select(i => i.Kind).ToArray());
+        }
+
+        [Fact]
+        public void A_quote_at_the_end_of_a_stream_is_kept()
+        {
+            var blocks = MarkdownLite.Parse("> only a quote");
+
+            Assert.Equal(MdBlockKind.Quote, Assert.Single(blocks).Kind);
+        }
+
+        [Fact]
+        public void A_greater_sign_inside_a_code_block_is_not_a_quote()
+        {
+            var blocks = MarkdownLite.Parse("```\n> not a quote\n```");
+
+            Assert.Equal(MdBlockKind.Preformatted, Assert.Single(blocks).Kind);
         }
     }
 }

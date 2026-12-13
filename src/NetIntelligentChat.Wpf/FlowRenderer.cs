@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -168,6 +169,12 @@ namespace NetIntelligentChat.Wpf
                     case MdInlineKind.Code:
                         block.Inlines.Add(new Run(inline.Text) { FontFamily = UiKit.Mono, FontSize = Ui.Code });
                         break;
+                    case MdInlineKind.Italic:
+                        block.Inlines.Add(new Run(inline.Text) { FontStyle = FontStyles.Italic });
+                        break;
+                    case MdInlineKind.Link:
+                        AddLink(block.Inlines, inline);
+                        break;
                     case MdInlineKind.LineBreak:
                         block.Inlines.Add(new LineBreak());
                         break;
@@ -208,6 +215,14 @@ namespace NetIntelligentChat.Wpf
                     paragraph.Inlines.Add(Marker(block.Number + ".  "));
                     AddInlines(paragraph, block.Inlines);
                     break;
+                case MdBlockKind.Quote:
+                    paragraph.Margin = new Thickness(2, 0, 0, 10);
+                    paragraph.Padding = new Thickness(10, 2, 0, 2);
+                    paragraph.BorderThickness = new Thickness(3, 0, 0, 0);
+                    paragraph.SetResourceReference(Block.BorderBrushProperty, "BorderStrong");
+                    paragraph.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+                    AddInlines(paragraph, block.Inlines);
+                    break;
                 case MdBlockKind.Preformatted:
                     paragraph.FontFamily = UiKit.Mono;
                     paragraph.FontSize = Ui.Code;
@@ -246,11 +261,17 @@ namespace NetIntelligentChat.Wpf
                         paragraph.Inlines.Add(new Run(inline.Text) { FontWeight = FontWeights.SemiBold });
                         break;
                     case MdInlineKind.Code:
-                        // Inline code: the text color, not the accent. Blue looked like a link, and there are no links in answers.
+                        // Inline code: the text color, not the accent. Blue looked like a link, and links in answers are plain underlined text.
                         var code = new Run(inline.Text) { FontFamily = UiKit.Mono, FontSize = Ui.Code + 0.5 };
                         code.SetResourceReference(TextElement.BackgroundProperty, "CodeBg");
                         code.SetResourceReference(TextElement.ForegroundProperty, "Text");
                         paragraph.Inlines.Add(code);
+                        break;
+                    case MdInlineKind.Italic:
+                        paragraph.Inlines.Add(new Run(inline.Text) { FontStyle = FontStyles.Italic });
+                        break;
+                    case MdInlineKind.Link:
+                        AddLink(paragraph.Inlines, inline);
                         break;
                     case MdInlineKind.LineBreak:
                         paragraph.Inlines.Add(new LineBreak());
@@ -259,6 +280,21 @@ namespace NetIntelligentChat.Wpf
                         paragraph.Inlines.Add(new Run(inline.Text));
                         break;
                 }
+            }
+        }
+
+        /// <summary>
+        /// A link is text with its address after it: the address is visible, so the text cannot hide where it leads, and the answer has no clickable links
+        /// (the chat does not open addresses on behalf of the model).
+        /// </summary>
+        private static void AddLink(InlineCollection inlines, MdInline link)
+        {
+            inlines.Add(new Run(link.Text) { TextDecorations = TextDecorations.Underline });
+            if (!string.Equals(link.Text, link.Url, StringComparison.OrdinalIgnoreCase))
+            {
+                var address = new Run(" (" + link.Url + ")");
+                address.SetResourceReference(TextElement.ForegroundProperty, "Faint");
+                inlines.Add(address);
             }
         }
     }
