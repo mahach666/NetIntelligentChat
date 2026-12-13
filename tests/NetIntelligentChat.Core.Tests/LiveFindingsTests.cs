@@ -8,6 +8,7 @@ using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Acp;
 using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.Extensions;
+using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Rpc;
 using NetIntelligentChat.Core.Settings;
 using Xunit;
@@ -380,6 +381,119 @@ namespace NetIntelligentChat.Core.Tests
             var choice = EngineSignIn.Choose(launch, new[] { new AcpAuthMethod { Id = "kilo-login", Name = "Login" } });
             Assert.Equal(AcpAuthKind.Terminal, choice.Kind);
             Assert.Equal(new[] { "auth", "login" }, choice.Method.Args);
+        }
+
+        // ---- desktop editions installed next to (or before) the command-line program ----
+
+        /// <summary>A minimal PE file: only the headers up to the Subsystem field.</summary>
+        private static void WriteExe(string path, ushort subsystem)
+        {
+            var bytes = new byte[0x200];
+            bytes[0] = (byte)'M';
+            bytes[1] = (byte)'Z';
+            BitConverter.GetBytes(0x80).CopyTo(bytes, 0x3C);
+            bytes[0x80] = (byte)'P';
+            bytes[0x81] = (byte)'E';
+            BitConverter.GetBytes((ushort)0x20B).CopyTo(bytes, 0x80 + 24); // PE32+
+            BitConverter.GetBytes(subsystem).CopyTo(bytes, 0x80 + 24 + 68);
+            File.WriteAllBytes(path, bytes);
+        }
+
+        [Fact]
+        public void A_window_program_is_a_desktop_application_a_console_program_is_not()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var gui = Path.Combine(dir.Path, "gui.exe");
+                var console = Path.Combine(dir.Path, "console.exe");
+                var text = Path.Combine(dir.Path, "text.exe");
+                var script = Path.Combine(dir.Path, "tool.cmd");
+                WriteExe(gui, 2);
+                WriteExe(console, 3);
+                File.WriteAllText(text, "not a program");
+                File.WriteAllText(script, "@echo off");
+
+                Assert.True(EngineLocator.IsDesktopApplication(gui));
+                Assert.False(EngineLocator.IsDesktopApplication(console));
+                Assert.False(EngineLocator.IsDesktopApplication(text));
+                Assert.False(EngineLocator.IsDesktopApplication(script));
+                Assert.False(EngineLocator.IsDesktopApplication(Path.Combine(dir.Path, "missing.exe")));
+            }
+        }
+
+        [Fact]
+        public void The_search_passes_over_a_desktop_application_and_reports_it()
+        {
+            using (var desktop = new TempDirectory())
+            using (var cli = new TempDirectory())
+            {
+                WriteExe(Path.Combine(desktop.Path, "qwen.exe"), 2);
+                File.WriteAllText(Path.Combine(cli.Path, "qwen.cmd"), "@echo off");
+                var path = desktop.Path + Path.PathSeparator + cli.Path;
+
+                var found = EngineLocator.FindByNames(new[] { "qwen.exe", "qwen.cmd" }, null, path, null, out var skipped);
+                Assert.Equal(Path.Combine(cli.Path, "qwen.cmd"), found);
+                Assert.Equal(Path.Combine(desktop.Path, "qwen.exe"), skipped);
+
+                // only the desktop edition is installed: nothing is found, and the file that was passed over is reported
+                Assert.Null(EngineLocator.FindByNames(new[] { "qwen.exe", "qwen.cmd" }, null, desktop.Path, null, out skipped));
+                Assert.Equal(Path.Combine(desktop.Path, "qwen.exe"), skipped);
+            }
+        }
+
+        [Fact]
+        public void A_catalog_program_that_is_only_a_desktop_application_is_reported_as_such()
+        {
+            using (var dir = new TempDirectory())
+            {
+                WriteExe(Path.Combine(dir.Path, "qwen.exe"), 2);
+                var qwen = CliCatalog.Find(CliCatalog.BuiltIn, "qwen");
+
+                var result = CliLauncher.Resolve(qwen, new ChatSettings(), dir.Path, null);
+
+                Assert.Equal(CliAvailability.Missing, result.Availability);
+                Assert.Contains("desktop application", result.Message);
+                Assert.Contains(Path.Combine(dir.Path, "qwen.exe"), result.Message);
+                Assert.Contains("npm install -g @qwen-code/qwen-code", result.Message);
+            }
+        }
+
+        [Fact]
+        public void A_path_in_the_settings_that_points_to_a_desktop_application_is_refused()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var exe = Path.Combine(dir.Path, "qwen.exe");
+                WriteExe(exe, 2);
+                var qwen = CliCatalog.Find(CliCatalog.BuiltIn, "qwen");
+
+                var result = CliLauncher.Resolve(qwen, new ChatSettings { ExecutablePath = exe }, "", null);
+
+                Assert.Equal(CliAvailability.Missing, result.Availability);
+                Assert.Contains("desktop application", result.Message);
+                Assert.Contains("Clear the path", result.Message);
+            }
+        }
+
+        [Fact]
+        public void OpenCode_desktop_is_not_started_and_the_message_names_the_command_line_package()
+        {
+            using (var dir = new TempDirectory())
+            {
+                WriteExe(Path.Combine(dir.Path, "opencode.exe"), 2);
+                var context = new EngineBuildContext
+                {
+                    Settings = new ChatSettings { EngineId = EngineIds.OpenCode },
+                    Paths = new ChatPaths(dir.Path),
+                    Profile = new ChatProfile(),
+                    PathVariable = dir.Path,
+                };
+
+                var error = Assert.Throws<EngineConfigurationException>(() => EngineProfiles.Build(context));
+
+                Assert.Contains("desktop application", error.Message);
+                Assert.Contains("npm install -g opencode-ai", error.Message);
+            }
         }
 
         private sealed class RecordingAnswer : IAcpHandler

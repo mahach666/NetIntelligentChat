@@ -55,6 +55,8 @@ If the browser cannot be opened, the authorization link is shown in a read-only 
 4. Press **Check the program**. The chat starts it, performs the ACP handshake, opens a test session without any tools and sends it one short message (“Reply with the single word OK.”). Opening a session is not enough: several programs (Claude adapter, Auggie) open one without a sign-in and only fail on the first message. It reports one of: ready (it answered, with the time it took and the number of models it offers), needs sign-in, failed (with the reason the program put into the error, or its last stderr lines). The models it offers are listed in a drop-down that fills the **Model** field.
 5. If it needs a sign-in, press **Sign in** (below).
 
+A program must be the command-line one: the desktop editions of Qwen Code and OpenCode install an `.exe` with the same name and open a window instead of speaking ACP. The search passes over Windows `.exe` files of the graphical subsystem (and says that only a desktop application was found), and a path in the settings that points to one is refused with an explanation.
+
 Path, extra arguments, model and environment variables are remembered **per engine**: switching between Gemini and Codex in the list does not mix them up. Secret-looking variables (names with KEY, TOKEN, SECRET, PASSWORD) are encrypted like any other key.
 
 ### Sign in

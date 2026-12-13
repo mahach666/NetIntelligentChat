@@ -497,6 +497,9 @@ namespace NetIntelligentChat.Core.Localization
             { "{0} named a program for the sign-in that is not on this computer: {1}", "{0} 为登录指定了一个不在这台电脑上的程序：{1}" },
             { "{0} is started through a batch file, and its sign-in arguments are not plain enough to pass through the command processor safely. Run it yourself once in a terminal and sign in there.", "{0} 通过批处理文件启动，其登录参数不够简单，无法安全地通过命令处理器传递。请自行在终端中运行一次并在那里登录。" },
             { "The sign-in arguments of {0} are not plain enough to start a console safely. Run it yourself once in a terminal and sign in there.", "{0} 的登录参数不够简单，无法安全地启动控制台。请自行在终端中运行一次并在那里登录。" },
+            { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}：设置中的路径指向桌面应用程序，而不是命令行程序：{1}。请清除该路径，或改为指向命令行程序。" },
+            { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}：只找到了桌面应用程序（{1}），没有找到命令行程序。" },
+            { "OpenCode, the command-line program: npm install -g opencode-ai (needs Node.js).", "OpenCode 命令行程序：npm install -g opencode-ai（需要 Node.js）。" },
         };
     }
 }

@@ -47,14 +47,16 @@ namespace NetIntelligentChat.Core.Acp
         public static EngineLaunch Build(EngineBuildContext context)
         {
             var settings = context.Settings ?? new ChatSettings();
-            var executable = (context.Locate ?? ((id, explicitPath) => EngineLocator.Find(id, explicitPath, context.PathVariable, context.ExtraDirectories)))
+            string desktopApplication = null;
+            var executable = (context.Locate ?? ((id, explicitPath) => EngineLocator.FindByNames(
+                EngineLocator.ExecutableNames(id), explicitPath, context.PathVariable, context.ExtraDirectories, out desktopApplication)))
                 (settings.EngineId, settings.ExecutablePath);
             switch (settings.EngineId)
             {
                 case EngineIds.OpenCode:
-                    return OpenCodeProfile.Build(context, Require(executable, "OpenCode", settings.ExecutablePath));
+                    return OpenCodeProfile.Build(context, Require(executable, "OpenCode", settings.ExecutablePath, desktopApplication));
                 case EngineIds.Goose:
-                    return GooseProfile.Build(context, Require(executable, "Goose", settings.ExecutablePath));
+                    return GooseProfile.Build(context, Require(executable, "Goose", settings.ExecutablePath, desktopApplication));
                 case EngineIds.Custom:
                     return CustomProfile.Build(context, executable);
                 case EngineIds.BuiltIn:
@@ -69,14 +71,21 @@ namespace NetIntelligentChat.Core.Acp
 
         public static string DisplayName(string engineId) => EngineIds.DisplayName(engineId);
 
-        internal static string Require(string path, string name, string configured)
+        internal static string Require(string path, string name, string configured, string desktopApplication = null)
         {
+            if (path != null && !string.IsNullOrWhiteSpace(configured) && EngineLocator.IsDesktopApplication(path))
+                throw new EngineConfigurationException(Loc.F("{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", name, path));
             if (path != null)
                 return path;
+            if (desktopApplication != null)
+                throw new EngineConfigurationException((Loc.F("{0}: only a desktop application was found ({1}), not the command-line program.", name, desktopApplication) + " " + InstallLine(name)).TrimEnd());
             throw new EngineConfigurationException(string.IsNullOrWhiteSpace(configured)
-                ? Loc.F("{0} was not found in PATH or the usual install folders. Install the engine and set its path in the chat settings.", name)
+                ? (Loc.F("{0} was not found in PATH or the usual install folders. Install the engine and set its path in the chat settings.", name) + " " + InstallLine(name)).TrimEnd()
                 : Loc.F("{0}: file not found at the path from the settings: {1}", name, configured));
         }
+
+        private static string InstallLine(string name) =>
+            name == "OpenCode" ? Loc.T("OpenCode, the command-line program: npm install -g opencode-ai (needs Node.js).") : "";
 
         /// <summary>The user's variables from the settings and the list of secret values for the log.</summary>
         internal static void ApplyUserEnvironment(ChatSettings settings, IDictionary<string, string> environment, IList<string> secrets)

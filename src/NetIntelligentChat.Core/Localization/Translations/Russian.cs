@@ -497,6 +497,9 @@ namespace NetIntelligentChat.Core.Localization
             { "{0} named a program for the sign-in that is not on this computer: {1}", "Для входа в {0} указана программа, которой нет на этом компьютере: {1}" },
             { "{0} is started through a batch file, and its sign-in arguments are not plain enough to pass through the command processor safely. Run it yourself once in a terminal and sign in there.", "{0} запускается через пакетный файл, а аргументы входа недостаточно простые, чтобы безопасно передать их через командный процессор. Запустите программу сами один раз в терминале и войдите там." },
             { "The sign-in arguments of {0} are not plain enough to start a console safely. Run it yourself once in a terminal and sign in there.", "Аргументы входа для {0} недостаточно простые, чтобы безопасно запустить консоль. Запустите программу сами один раз в терминале и войдите там." },
+            { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}: путь из настроек указывает на настольное приложение, а не на консольную программу: {1}. Очистите путь или укажите консольную программу." },
+            { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}: найдено только настольное приложение ({1}), а не консольная программа." },
+            { "OpenCode, the command-line program: npm install -g opencode-ai (needs Node.js).", "OpenCode в консольном виде: npm install -g opencode-ai (нужен Node.js)." },
         };
     }
 }

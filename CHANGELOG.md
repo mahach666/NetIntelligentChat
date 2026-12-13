@@ -18,6 +18,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Claude adapter: only the Anthropic Console sign-in is offered; Kilo uses `kilo auth login`; Kimi needs Node.js 22; Qwen lists the OpenAI-compatible variables; Junie is found as `junie.bat`; the Cursor installer folder is searched.
 
 ### Fixed
+- The desktop editions of Qwen Code and OpenCode were started instead of the command-line programs (found by the same file name, or typed into “Path to the program”) and opened a window instead of speaking ACP. The search now passes over Windows `.exe` files of the graphical subsystem, says when only a desktop application was found, and refuses such a path from the settings.
 - MCP servers started through `npx` on Windows: `npx.cmd` is preferred to the script without an extension that cannot be started.
 
 ## [0.1.1] - 2026-12-12

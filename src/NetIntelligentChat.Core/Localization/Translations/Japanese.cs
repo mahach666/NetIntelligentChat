@@ -497,6 +497,9 @@ namespace NetIntelligentChat.Core.Localization
             { "{0} named a program for the sign-in that is not on this computer: {1}", "{0} はサインイン用に、このコンピューターにないプログラムを指定しました: {1}" },
             { "{0} is started through a batch file, and its sign-in arguments are not plain enough to pass through the command processor safely. Run it yourself once in a terminal and sign in there.", "{0} はバッチ ファイル経由で起動され、サインイン引数がコマンド プロセッサーに安全に渡せるほど単純ではありません。ターミナルで一度自分で実行し、そこでサインインしてください。" },
             { "The sign-in arguments of {0} are not plain enough to start a console safely. Run it yourself once in a terminal and sign in there.", "{0} のサインイン引数は、コンソールを安全に起動できるほど単純ではありません。ターミナルで一度自分で実行し、そこでサインインしてください。" },
+            { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}: 設定のパスはコマンドライン プログラムではなくデスクトップ アプリケーションを指しています: {1}。パスを空にするか、コマンドライン プログラムを指定してください。" },
+            { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}: デスクトップ アプリケーション ({1}) だけが見つかり、コマンドライン プログラムは見つかりませんでした。" },
+            { "OpenCode, the command-line program: npm install -g opencode-ai (needs Node.js).", "OpenCode のコマンドライン プログラム: npm install -g opencode-ai (Node.js が必要です)。" },
         };
     }
 }
