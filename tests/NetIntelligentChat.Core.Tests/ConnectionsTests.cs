@@ -54,12 +54,18 @@ namespace NetIntelligentChat.Core.Tests
         [Theory]
         [InlineData("gemini", "--acp")]
         [InlineData("copilot", "--acp")]
-        [InlineData("qwen", "--acp")]
         [InlineData("kimi", "acp")]
         [InlineData("cursor", "acp")]
         public void Well_known_launch_lines_match_the_acp_registry(string id, string argument)
         {
             Assert.Equal(new[] { argument }, CliCatalog.Find(CliCatalog.BuiltIn, id).Arguments);
+        }
+
+        [Fact]
+        public void Qwen_starts_in_its_ask_mode_because_its_own_default_approves_actions_without_the_chat_cards()
+        {
+            // Qwen Code defaults to "auto" (its model approves what it judges safe): the chat's confirmation cards would be skipped.
+            Assert.Equal(new[] { "--acp", "--approval-mode", "default" }, CliCatalog.Find(CliCatalog.BuiltIn, "qwen").Arguments);
         }
 
         [Fact]

@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- **Sign in** for Qwen Code no longer ends with a request for an API key. Qwen Code offers only the key method over ACP and signs in through the browser on its own screen, so the button now opens the program in a console window (the confirmation says to choose the Qwen account sign-in in its menu, or type `/auth`, and finish it in the browser). New `engines.json` fields `loginInteractive` and `loginNote` give other programs the same.
+- Qwen Code is started with `--approval-mode default`. Its own default is `auto` (its model approves the actions it judges safe), which skipped the chat's confirmation cards for file edits and commands.
+
 ## [0.1.4] - 2026-12-13
 
 ### Fixed

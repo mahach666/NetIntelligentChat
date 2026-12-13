@@ -22,7 +22,7 @@ The catalog is `CliCatalog.BuiltIn`. Every entry can be replaced or extended by 
 | Codex (OpenAI) | `codex-acp` (npm `@agentclientprotocol/codex-acp`) | **Sign in** opens the Codex program's own ChatGPT login in the browser, or `OPENAI_API_KEY` | The sign-in belongs to the Codex program on this computer |
 | Gemini | `gemini --acp` | Run `gemini` once in a terminal (Google account or API key), or `GEMINI_API_KEY` | The unmodified Gemini CLI does the sign-in |
 | GitHub Copilot | `copilot --acp` | Run `copilot` once and `/login`; a Copilot subscription is required | The chat never handles a Copilot token; it starts GitHub's official CLI |
-| Qwen Code | `qwen --acp` | Run `qwen` once, or the provider's API key | |
+| Qwen Code | `qwen --acp --approval-mode default` | Run `qwen` once, or the provider's API key | The mode keeps its own approval of actions off, so every file edit and command comes to the chat as a confirmation card (Qwen Code itself defaults to `auto`, where its model approves what it judges safe) |
 | Kimi | `kimi acp` | Run `kimi` once and sign in | |
 | Cursor | `cursor-agent acp` | `cursor-agent login` once | |
 | Junie (JetBrains) | `junie --acp=true` | JetBrains account in the Junie CLI, or `JUNIE_API_KEY` | |
@@ -72,7 +72,7 @@ Programs list several methods and the first one is not always the usable one (Co
 
 1. **An `agent` method that needs no key.** The chat sends `authenticate`; the program opens its own browser page or window. The chat waits (up to 5 minutes), checks that a session can then be opened and that the program answers a test message. A method that asks for a key (`_meta.api-key`, or an `…_API_KEY` variable in its description) is not run: the chat tells which variables to add to the engine's environment instead.
 2. **A `terminal` method.** The program needs an interactive console. The chat first shows the exact command and the environment variables it will **not** apply, and starts the console only after the user confirms. The program may name its own command (`_meta.terminal-auth`); it must be a file that exists on this computer. A `.cmd`/`.bat` shim (all npm programs on Windows) is started through the command processor only when every argument is plain (letters, digits and `_ . : = / \ @ + , -`); the console stays open at the end (`pause`) so an error can be read. More than 20 arguments or arguments over 200 characters are refused, and variables that change program lookup, loading, proxy or TLS (`PATH`, `NODE_OPTIONS`, `*_PROXY`, `SSL_CERT_*`, `LD_*`, …) are skipped.
-3. **The catalog's console command** (`loginArguments`, for example `kimi login`, `auggie login`, `cline auth`, `kilo auth login`), when the program has no usable method.
+3. **The catalog's console command** (`loginArguments`, for example `kimi login`, `auggie login`, `cline auth`, `kilo auth login`), when the program has no usable method. For a program that has no login command and signs the user in on its own screen (`loginInteractive`, Qwen Code) the chat starts the program without arguments in the console window, after the confirmation has told the user what to do there (`loginNote`).
 4. **A key.** The chat shows the variables to add to the engine's environment and the entry's sign-in instruction.
 
 An entry can restrict the methods the chat may run with `authMethods` (an empty list: none). The Claude adapter offers a login with a claude.ai subscription and one with an Anthropic Console account; only the Console one (`console-login`) is allowed, because Anthropic does not allow other applications to sign in with a subscription.
@@ -83,6 +83,7 @@ When a chat conversation starts and the program answers `auth_required`, a key-l
 
 - **OpenCode**: the chat writes the configuration of OpenCode **2**. The npm package `opencode-ai` is version 1 and refuses it (“V2 permissions are not supported by OpenCode V1”); download version 2 for Windows from [opencode.ai/v2/docs](https://opencode.ai/v2/docs) (a zip with `opencode.exe`) and put it into `%LocalAppData%\Programs\opencode` or set its path in the settings.
 - **Goose**: the chat gives it a profile of its own and does not read what `goose configure` saved. Type the model as `provider/model` and add the provider's key to the environment variables of the engine.
+- **Qwen Code**: over ACP it lists only the “OpenAI key” method, so the chat cannot open its browser sign-in (Qwen OAuth) itself. **Sign in** opens a console window with Qwen Code (the confirmation says what to do): choose the Qwen account sign-in in its menu (if the menu is not shown, type `/auth`), finish it in the browser, close the window and press **Check the program**. A key in `OPENAI_API_KEY` works without any of that.
 - **Kilo**: without a sign-in it opens a session and then stays silent (its default model is a paid one). **Check the program** reports that it may be waiting for a sign-in; **Sign in** runs `kilo auth login`.
 - **Claude adapter**: only the Anthropic Console login is offered, not the one with a claude.ai subscription.
 
@@ -138,6 +139,8 @@ Any ACP-speaking command-line agent can be added without code. In the settings, 
 | `env` | Variables the program always gets. Values the user types in the settings win |
 | `installHint`, `signInHint`, `terms`, `apiKeyVariables`, `homePage` | Shown on the settings page |
 | `loginArguments` | Arguments of the program's own console sign-in (`login`, `auth login`). **Sign in** offers it when the program has no usable ACP method. Plain arguments only |
+| `loginInteractive` | `true`: the program has no login command; **Sign in** starts it without arguments in a console window (its own screen signs the user in) |
+| `loginNote` | What to do in that window (shown in the confirmation before it opens) |
 | `authMethods` | The ACP sign-in method ids the chat may run. Not set: all; an empty list: none (the console command above is used) |
 
 An entry with a problem is skipped and the reason is shown on the settings page; the other entries still load.
