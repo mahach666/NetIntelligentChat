@@ -326,6 +326,8 @@ namespace NetIntelligentChat.Core.Extensions
 
         private static async Task<string> SafeReadAsync(HttpResponseMessage response)
         {
+            // On .NET Framework a response built by a test handler or a proxy can come without any content.
+            if (response.Content == null) return "";
             try
             {
                 return (await response.Content.ReadAsStringAsync().ConfigureAwait(false)).Trim();

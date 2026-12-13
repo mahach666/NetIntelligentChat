@@ -360,7 +360,7 @@ namespace NetIntelligentChat.UiPreview
             protected override System.Threading.Tasks.Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 if (!_accept)
-                    return System.Threading.Tasks.Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
+                    return System.Threading.Tasks.Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized) { Content = new StringContent("") });
                 var body = request.Content == null ? "" : request.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 var message = string.IsNullOrWhiteSpace(body) ? new JObject() : JObject.Parse(body);
                 var method = (string)message["method"];
@@ -370,7 +370,7 @@ namespace NetIntelligentChat.UiPreview
                 else if (method == "tools/list")
                     result = JObject.Parse("{\"tools\":[{\"name\":\"search\"},{\"name\":\"read_file\"},{\"name\":\"list_files\"},{\"name\":\"get_image\"}]}");
                 if (result == null)
-                    return System.Threading.Tasks.Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Accepted));
+                    return System.Threading.Tasks.Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Accepted) { Content = new StringContent("") });
                 var json = new JObject { ["jsonrpc"] = "2.0", ["id"] = message["id"], ["result"] = result }.ToString(Newtonsoft.Json.Formatting.None);
                 return System.Threading.Tasks.Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
                 {
