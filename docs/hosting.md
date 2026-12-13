@@ -54,7 +54,11 @@ The `datasets` module keeps up to 12 tables per chat (up to 20,000 rows in one, 
 
 ### Files for the host's tools
 
-`services.FilePolicy()` returns the rules for the folders the user allowed to the agent (`FolderPolicy`), or `null` when file access is off. A host tool that reads or writes files of the computer (downloading attachments, uploading files into the application) must check every path: `policy.Authorize(path, write)` throws a `ToolFailure` with a clear text. Writing to disk is confirmed with a card.
+`services.FilePolicy()` returns the rules for the folders the user allowed to the agent (`FolderPolicy`), or `null` **only** when file access is switched off. With file access on and an empty folder list it still returns a policy: the user can be asked for a folder (see below). Call `services.FilePolicy()` on every tool call, not once: a setting changed in the window and a folder the user has just allowed apply to the open chat at once.
+
+A host tool that reads or writes files of the computer (downloading attachments, uploading files into the application) must check every path with `await policy.AuthorizeAsync(path, write, ct)` (for a folder that may not exist yet, pass `pathIsFolder: true`). A path inside an allowed folder passes. A path outside makes the chat show a card: **Allow for this chat**, **Always allow** (the folder is added to the saved list) or **Decline**. A declined card throws a `ToolFailure` with `Declined = true`: return it as `McpToolResult.Refused(...)`, the model is told not to ask again. The synchronous `policy.Authorize(path, write)` never asks; it throws a `ToolFailure` that says why (file access on but no folder allowed, the path is outside the list, the folder is read only, a service folder) and where to change it.
+
+The **Access → Files** page also has **Allow reading any folder on this computer**. With it every folder may be read without a card; writing still needs a folder with the write right and a card for every change, and the chat's own settings and history stay closed. The **Network** page has the same switch for hosts (**Allow any host without asking**; `*` in the host list means the same). Both switches ask the user to confirm and name the risk: what the agent reads is sent to the model of the selected provider.
 
 ## 6. First run and data
 

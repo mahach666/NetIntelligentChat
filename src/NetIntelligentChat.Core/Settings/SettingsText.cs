@@ -47,13 +47,14 @@ namespace NetIntelligentChat.Core.Settings
                 var at = line.LastIndexOf(';');
                 if (at > 0)
                 {
+                    // The Russian hint says «путь ; запись», so the Russian words are accepted too.
                     var flag = line.Substring(at + 1).Trim().ToLowerInvariant();
-                    if (flag == "write" || flag == "rw")
+                    if (flag == "write" || flag == "rw" || flag == "запись")
                     {
                         write = true;
                         line = line.Substring(0, at).Trim();
                     }
-                    else if (flag == "read" || flag == "ro")
+                    else if (flag == "read" || flag == "ro" || flag == "чтение")
                     {
                         line = line.Substring(0, at).Trim();
                     }

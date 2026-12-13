@@ -34,17 +34,24 @@ namespace NetIntelligentChat.Core.Tools
         private readonly HashSet<string> _allowedHosts;
         private readonly List<string> _allowedPatterns;
         private readonly HashSet<string> _approvedInChat = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly bool _allowAll;
+        private readonly IAccessMemory _memory;
         private readonly Action<string, object> _log;
         private readonly IReadOnlyList<McpToolDefinition> _all;
 
         /// <param name="http">A client without automatic following of redirects: every hop is checked here.</param>
-        /// <param name="allowedHosts">Allowed hosts: names separated by commas or line breaks; "*.corp.local" allows subdomains.</param>
-        public WebTools(HttpClient http, IConfirmationService confirmations, string allowedHosts, Action<string, object> log = null)
+        /// <param name="allowedHosts">Allowed hosts: names separated by commas or line breaks; "*.corp.local" allows subdomains, "*" allows every host.</param>
+        /// <param name="allowAll">Every host is allowed without asking (the same as "*" in the list).</param>
+        /// <param name="memory">Where “Always allow this host” on the card is saved; without it that answer counts for this chat only.</param>
+        public WebTools(HttpClient http, IConfirmationService confirmations, string allowedHosts, Action<string, object> log = null, bool allowAll = false, IAccessMemory memory = null)
         {
             _http = http ?? throw new ArgumentNullException(nameof(http));
             _confirmations = confirmations ?? throw new ArgumentNullException(nameof(confirmations));
             _log = log;
+            _memory = memory;
             var items = (allowedHosts ?? "").Split(new[] { ',', ';', '\n', '\r', ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(h => h.Trim().ToLowerInvariant()).ToList();
+            _allowAll = allowAll || items.Contains("*");
+            items = items.Where(h => h != "*").ToList();
             _allowedHosts = new HashSet<string>(items.Where(h => !h.StartsWith("*.", StringComparison.Ordinal)), StringComparer.OrdinalIgnoreCase);
             _allowedPatterns = items.Where(h => h.StartsWith("*.", StringComparison.Ordinal)).Select(h => h.Substring(1)).ToList();
             _all = new[]
@@ -147,6 +154,8 @@ namespace NetIntelligentChat.Core.Tools
 
         private bool IsAllowed(string host)
         {
+            if (_allowAll)
+                return true;
             host = host.ToLowerInvariant();
             return _allowedHosts.Contains(host) || _allowedPatterns.Any(p => host.EndsWith(p, StringComparison.Ordinal)) || _approvedInChat.Contains(host);
         }
@@ -162,14 +171,26 @@ namespace NetIntelligentChat.Core.Tools
                 Loc.F("Address: {0}", uri.ToString().Length > 300 ? uri.ToString().Substring(0, 300) + "…" : uri.ToString()),
                 Loc.T("The address and its parameters will be sent to this host. The confirmation applies to the host until the end of the chat."),
             };
-            var decision = await _confirmations.RequestAsync(new ConfirmationRequest { Title = Loc.T("Open an address on the network"), Lines = lines }, ConfirmTimeout, ct).ConfigureAwait(false);
+            var request = new ConfirmationRequest { Title = Loc.T("Open an address on the network"), Lines = lines, RememberLabel = Loc.T("Always allow this host") };
+            var decision = await _confirmations.RequestAsync(request, ConfirmTimeout, ct).ConfigureAwait(false);
             _log?.Invoke("confirmation", new { tool = "web_fetch", host = uri.Host, decision = decision.ToString() });
-            if (decision != ConfirmationDecision.Approved)
+            if (decision != ConfirmationDecision.Approved && decision != ConfirmationDecision.ApprovedAlways)
                 throw new ToolFailure(decision == ConfirmationDecision.Rejected
                     ? "The user did not allow access to the host " + uri.Host + ". Do not repeat without a new request."
                     : "Access to the host " + uri.Host + " was not confirmed.", declined: true);
             lock (_approvedInChat)
                 _approvedInChat.Add(uri.Host);
+            if (decision == ConfirmationDecision.ApprovedAlways && _memory != null)
+            {
+                try
+                {
+                    _memory.RememberWebHost(uri.Host);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    _log?.Invoke("access-remember-failed", new { host = uri.Host, ex.Message });
+                }
+            }
         }
 
         private static bool IsText(string mediaType)

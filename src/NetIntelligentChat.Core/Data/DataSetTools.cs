@@ -56,7 +56,7 @@ namespace NetIntelligentChat.Core.Data
                     Schema(new JObject { ["set"] = Str("Set id"), ["all"] = Flag("Remove all sets") }),
                     (args, ct) => Task.FromResult<object>(Drop(store, args)));
 
-            if (files != null && files.HasFolders)
+            if (files != null && files.IsUsable)
             {
                 tools.Read("set_load",
                     "Loads a table from a file (csv, json, jsonl, xlsx) into a new set. The file must be in an allowed folder. The first row holds the column names.",
@@ -67,7 +67,7 @@ namespace NetIntelligentChat.Core.Data
                         ["delimiter"] = Str("csv delimiter, detected automatically by default"),
                         ["title"] = Str("Title of the set"),
                     }, "path"),
-                    (args, ct) => Task.FromResult<object>(Load(store, files, args)),
+                    (args, ct) => LoadAsync(store, files, args, ct),
                     args => Loc.F("Set: load {0}", (string)args["path"]));
 
                 if (files.Grants.Any(g => g.Write))
@@ -151,9 +151,9 @@ namespace NetIntelligentChat.Core.Data
 
         // ---- files ----
 
-        private static object Load(DataSetStore store, FolderPolicy files, JObject args)
+        private static async Task<object> LoadAsync(DataSetStore store, FolderPolicy files, JObject args, CancellationToken cancellation)
         {
-            var path = files.Authorize(Required(args, "path"), write: false);
+            var path = await files.AuthorizeAsync(Required(args, "path"), write: false, cancellation).ConfigureAwait(false);
             if (!File.Exists(path))
                 throw new ToolFailure("File not found: " + path);
             var info = new FileInfo(path);

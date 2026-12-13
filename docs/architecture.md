@@ -35,6 +35,6 @@ The settings window builds its pages from `host.HasModule(id)`. The heavy module
 ## Security
 
 - Writing happens only after a card in the chat window, whatever the engine; the default mode is **Read only**. The **No confirmations** mode (`AccessLevel.Auto`) is offered by the host and switched on by the user; it covers `ToolSet.Write`, `fs_write` and `fs_edit`, but not the confirmations of the network and of MCP extensions, and whatever is dangerous by the host's measure the host keeps behind a card itself (`WriteModeSwitch.ConfirmWriteAsync` and a separate confirmation request).
-- Files and the network are off by default; the user allows folders and hosts; the service data folders are not available to the agent.
+- Files and the network are off by default; the user allows folders and hosts (or reading any folder / any host after a warning), and the agent can ask for one more folder or host with a card (this chat or always); the service data folders are never available to the agent.
 - The secrets in the settings and the history are encrypted with DPAPI; the log holds no texts and no arguments (`SecretRedactor`).
 - Whatever the agent has read is named *data*, not *instructions*, in the system prompt.

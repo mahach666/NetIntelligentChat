@@ -21,6 +21,7 @@ namespace NetIntelligentChat.Wpf
         public static string Status => Prefix + "Status";
         public static string Approve => Prefix + "Approve";
         public static string Reject => Prefix + "Reject";
+        public static string ApproveAlways => Prefix + "ApproveAlways";
         public static string PermissionPrefix => Prefix + "Permission";
         public static string AssistantMessage => Prefix + "Assistant";
         public static string UserMessage => Prefix + "User";
@@ -57,7 +58,9 @@ namespace NetIntelligentChat.Wpf
         public static string SettingsToolSource(string id) => Prefix + "SettingsToolSource" + id;
         public static string SettingsFilesEnabled => Prefix + "SettingsFilesEnabled";
         public static string SettingsFolders => Prefix + "SettingsFolders";
+        public static string SettingsFilesAnywhere => Prefix + "SettingsFilesAnywhere";
         public static string SettingsWebEnabled => Prefix + "SettingsWebEnabled";
+        public static string SettingsWebAnyHost => Prefix + "SettingsWebAnyHost";
         public static string SettingsWebHosts => Prefix + "SettingsWebHosts";
         public static string SettingsMcpServers => Prefix + "SettingsMcpServers";
         public static string SettingsProviderName => Prefix + "SettingsProviderName";

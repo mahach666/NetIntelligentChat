@@ -24,7 +24,9 @@ namespace NetIntelligentChat.Wpf.Hosting
 
         /// <summary>
         /// The folders the user allowed the agent in the settings ("Access → Files"), as path checking rules. Reads the settings on every call;
-        /// null if file access is off or there are no folders. The host's tools that read or write files on the computer must check paths through it.
+        /// null only if file access is off. With the switch on but no folders listed the policy is still returned: <c>HasFolders</c> is false, and
+        /// <c>AuthorizeAsync</c> asks the user on a card for the folder the agent needs (the answer applies at once). The host's tools that read or
+        /// write files on the computer must check paths through it, with <c>AuthorizeAsync</c>.
         /// </summary>
         public Func<FolderPolicy> FilePolicy { get; set; }
     }

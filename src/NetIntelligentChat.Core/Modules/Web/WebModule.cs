@@ -11,8 +11,12 @@ namespace NetIntelligentChat.Core.Modules
         public void ContributeTools(ToolModuleContext context)
         {
             if (!context.Settings.Web.Enabled)
+            {
+                context.Capabilities.WebOff = true;
                 return;
-            context.Providers.Add(new WebTools(context.HttpNoRedirect(), context.Confirmations, context.Settings.Web.AllowedHosts, context.Log));
+            }
+            context.Providers.Add(new WebTools(context.HttpNoRedirect(), context.Confirmations, context.Settings.Web.AllowedHosts, context.Log,
+                context.Settings.Web.AllowAllHosts, context.Access));
             context.Capabilities.Web = true;
         }
     }

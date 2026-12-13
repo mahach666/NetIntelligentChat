@@ -107,6 +107,7 @@ namespace NetIntelligentChat.Wpf
             SnapsToDevicePixels = true;
             host.Mode.Changed += OnModeChangedElsewhere;
             host.EffortChanged += OnEffortChangedElsewhere;
+            host.AccessChanged += OnAccessChangedElsewhere;
             BuildUi();
 
             _host.SettingsChanged += OnSettingsChanged;
@@ -635,6 +636,7 @@ namespace NetIntelligentChat.Wpf
                 return;
             }
 
+            _host.ForgetChatAccess();
             ResetSession();
             _record = record;
             _transcript.Children.Clear();
@@ -930,6 +932,9 @@ namespace NetIntelligentChat.Wpf
             SetStatus(Loc.T("Settings applied."));
         });
 
+        /// <summary>The user pressed “Always allow” on a card: the settings were saved without restarting the chat; only the access button changes.</summary>
+        private void OnAccessChangedElsewhere(object sender, EventArgs e) => Post(UpdateHeader);
+
         private void OnThemeChanged(object sender, EventArgs e) => Post(UpdateThemeToggle);
 
         private void UpdateThemeToggle()
@@ -1004,7 +1009,7 @@ namespace NetIntelligentChat.Wpf
         private string AccessSummary(ChatSettings settings)
         {
             var parts = new List<string> { _host.Profile.Branding.AccessHostName };
-            if (settings.Files.Enabled && settings.Files.Folders.Any(f => !string.IsNullOrWhiteSpace(f.Path)))
+            if (settings.Files.Enabled)
                 parts.Add(Loc.T("files"));
             if (settings.Web.Enabled)
                 parts.Add(Loc.T("network"));
@@ -1018,8 +1023,18 @@ namespace NetIntelligentChat.Wpf
         {
             var lines = new List<string> { _host.Profile.Branding.AccessHostLine };
             var folders = settings.Files.Enabled ? settings.Files.Folders.Where(f => !string.IsNullOrWhiteSpace(f.Path)).ToList() : new List<FolderGrant>();
-            lines.Add(folders.Count > 0 ? Loc.F("Files: {0}.", string.Join("; ", folders.Select(f => f.Write ? Loc.F("{0} (read and write)", f.Path) : Loc.F("{0} (read)", f.Path)))) : Loc.T("Computer files are turned off."));
-            lines.Add(settings.Web.Enabled ? (string.IsNullOrWhiteSpace(settings.Web.AllowedHosts) ? Loc.T("Network is on: every new host needs your confirmation.") : Loc.T("Network is on.")) : Loc.T("Network is off."));
+            var listed = string.Join("; ", folders.Select(f => f.Write ? Loc.F("{0} (read and write)", f.Path) : Loc.F("{0} (read)", f.Path)));
+            if (!settings.Files.Enabled)
+                lines.Add(Loc.T("Computer files are turned off."));
+            else if (settings.Files.ReadAnywhere)
+                lines.Add(folders.Count > 0 ? Loc.F("Files: any folder (read); {0}.", listed) : Loc.T("Files: any folder (read)."));
+            else if (folders.Count > 0)
+                lines.Add(Loc.F("Files: {0}.", listed));
+            else
+                lines.Add(Loc.T("Computer files are on, no folder is allowed yet: the agent will ask you."));
+            lines.Add(!settings.Web.Enabled ? Loc.T("Network is off.")
+                : settings.Web.AllowAllHosts ? Loc.T("Network is on: any host without asking.")
+                : string.IsNullOrWhiteSpace(settings.Web.AllowedHosts) ? Loc.T("Network is on: every new host needs your confirmation.") : Loc.T("Network is on."));
             lines.Add(Loc.T("Click to change access."));
             return string.Join("\n", lines);
         }
@@ -1053,6 +1068,7 @@ namespace NetIntelligentChat.Wpf
 
         private void StartNewChat()
         {
+            _host.ForgetChatAccess();
             ResetSession();
             _record = NewRecord();
             _pendingRestore = null;
@@ -1395,8 +1411,11 @@ namespace NetIntelligentChat.Wpf
                 {
                     Loc.F("Waiting for your decision until {0}.", DateTime.Now.Add(timeout).ToString("HH:mm:ss")),
                 };
-                var created = new DecisionCard(Loc.F("The agent asks: {0}", request.Title), lines,
-                    new[] { new CardButton(Loc.T("Confirm"), UiIds.Approve), new CardButton(Loc.T("Decline"), UiIds.Reject) }, "Warn", approveIndex: 0, subject: request.Title);
+                var buttons = new List<CardButton> { new CardButton(string.IsNullOrWhiteSpace(request.ConfirmLabel) ? Loc.T("Confirm") : request.ConfirmLabel, UiIds.Approve) };
+                if (!string.IsNullOrWhiteSpace(request.RememberLabel))
+                    buttons.Add(new CardButton(request.RememberLabel, UiIds.ApproveAlways));
+                buttons.Add(new CardButton(Loc.T("Decline"), UiIds.Reject));
+                var created = new DecisionCard(Loc.F("The agent asks: {0}", request.Title), lines, buttons, "Warn", approveIndex: 0, subject: request.Title);
                 AddCard(created);
                 SetStatus(Loc.T("Waiting for your decision."));
                 return created;
@@ -1411,9 +1430,12 @@ namespace NetIntelligentChat.Wpf
                     return ConfirmationDecision.TimedOut;
                 }
                 var index = await card.Result.ConfigureAwait(false);
+                var remember = !string.IsNullOrWhiteSpace(request.RememberLabel);
                 if (index == 0)
                     return ConfirmationDecision.Approved;
-                if (index == 1)
+                if (remember && index == 1)
+                    return ConfirmationDecision.ApprovedAlways;
+                if (index == (remember ? 2 : 1))
                     return ConfirmationDecision.Rejected;
                 return cancellation.IsCancellationRequested || Volatile.Read(ref _disposed) == 1 ? ConfirmationDecision.Cancelled : ConfirmationDecision.TimedOut;
             }
@@ -1597,6 +1619,7 @@ namespace NetIntelligentChat.Wpf
             _host.SettingsChanged -= OnSettingsChanged;
             _host.Mode.Changed -= OnModeChangedElsewhere;
             _host.EffortChanged -= OnEffortChangedElsewhere;
+            _host.AccessChanged -= OnAccessChangedElsewhere;
             ChatTheme.Changed -= OnThemeChanged;
             var session = _session;
             _session = null;
