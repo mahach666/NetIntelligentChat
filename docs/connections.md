@@ -22,7 +22,7 @@ The catalog is `CliCatalog.BuiltIn`. Every entry can be replaced or extended by 
 | Codex (OpenAI) | `codex-acp` (npm `@agentclientprotocol/codex-acp`) | **Sign in** opens the Codex program's own ChatGPT login in the browser, or `OPENAI_API_KEY` | The sign-in belongs to the Codex program on this computer |
 | Gemini | `gemini --acp` | Run `gemini` once in a terminal (Google account or API key), or `GEMINI_API_KEY` | The unmodified Gemini CLI does the sign-in |
 | GitHub Copilot | `copilot --acp` | Run `copilot` once and `/login`; a Copilot subscription is required | The chat never handles a Copilot token; it starts GitHub's official CLI |
-| Qwen Code | `qwen --acp` | Run `qwen` once, or the provider's API key | |
+| Qwen Code | `qwen --acp --approval-mode default` | Run `qwen` once, or the provider's API key | The mode keeps its own approval of actions off, so every file edit and command comes to the chat as a confirmation card (Qwen Code itself defaults to `auto`, where its model approves what it judges safe) |
 | Kimi | `kimi acp` | Run `kimi` once and sign in | |
 | Cursor | `cursor-agent acp` | `cursor-agent login` once | |
 | Junie (JetBrains) | `junie --acp=true` | JetBrains account in the Junie CLI, or `JUNIE_API_KEY` | |
@@ -83,7 +83,7 @@ When a chat conversation starts and the program answers `auth_required`, a key-l
 
 - **OpenCode**: the chat writes the configuration of OpenCode **2**. The npm package `opencode-ai` is version 1 and refuses it (“V2 permissions are not supported by OpenCode V1”); download version 2 for Windows from [opencode.ai/v2/docs](https://opencode.ai/v2/docs) (a zip with `opencode.exe`) and put it into `%LocalAppData%\Programs\opencode` or set its path in the settings.
 - **Goose**: the chat gives it a profile of its own and does not read what `goose configure` saved. Type the model as `provider/model` and add the provider's key to the environment variables of the engine.
-- **Qwen Code**: over ACP it lists only the “OpenAI key” method, so the chat cannot open its browser sign-in (Qwen OAuth) itself. **Sign in** opens a console window with Qwen Code (the confirmation says what to do): type `/auth`, choose the sign-in in the browser, finish it, close the window and press **Check the program**. A key in `OPENAI_API_KEY` works without any of that.
+- **Qwen Code**: over ACP it lists only the “OpenAI key” method, so the chat cannot open its browser sign-in (Qwen OAuth) itself. **Sign in** opens a console window with Qwen Code (the confirmation says what to do): choose the Qwen account sign-in in its menu (if the menu is not shown, type `/auth`), finish it in the browser, close the window and press **Check the program**. A key in `OPENAI_API_KEY` works without any of that.
 - **Kilo**: without a sign-in it opens a session and then stays silent (its default model is a paid one). **Check the program** reports that it may be waiting for a sign-in; **Sign in** runs `kilo auth login`.
 - **Claude adapter**: only the Anthropic Console login is offered, not the one with a claude.ai subscription.
 

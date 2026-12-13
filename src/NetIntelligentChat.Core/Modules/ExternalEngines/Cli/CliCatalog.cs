@@ -86,13 +86,14 @@ namespace NetIntelligentChat.Core.Acp
                 Id = "qwen",
                 Name = "Qwen Code",
                 Executables = new[] { "qwen.cmd", "qwen.exe", "qwen" },
-                Arguments = new[] { "--acp" },
+                // Qwen Code's own default is "auto" (its model approves the actions it judges safe), so the chat's confirmation cards would be skipped; "default" asks for file edits and commands over ACP.
+                Arguments = new[] { "--acp", "--approval-mode", "default" },
                 NpxPackage = "@qwen-code/qwen-code",
                 InstallHint = Loc.K("Install Node.js 22 or newer, then run: npm install -g @qwen-code/qwen-code"),
-                SignInHint = Loc.K("Press Sign in: Qwen Code opens in a console window. Type /auth there and choose the sign-in in the browser. Or add the provider's API key to the environment variables below."),
+                SignInHint = Loc.K("Press Sign in: Qwen Code opens in a console window. Choose the Qwen account sign-in in its menu (or type /auth) and finish it in the browser. Or add the provider's API key to the environment variables below."),
                 // Qwen Code lists only the "OpenAI key" method over ACP; its browser sign-in (Qwen OAuth) is done on its own screen (/auth), and there is no login command.
                 LoginInteractive = true,
-                LoginNote = Loc.K("In the window that opens, type /auth, choose the sign-in in the browser and finish it there. Then close the window (Ctrl+C twice) and press Check the program."),
+                LoginNote = Loc.K("In the window that opens, choose the Qwen account sign-in in the menu (if there is no menu, type /auth) and finish it in the browser. Then close the window (Ctrl+C twice) and press Check the program."),
                 ApiKeyVariables = new[] { "OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL" },
                 HomePage = "https://github.com/QwenLM/qwen-code",
             },
