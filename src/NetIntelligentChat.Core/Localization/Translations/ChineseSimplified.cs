@@ -500,6 +500,8 @@ namespace NetIntelligentChat.Core.Localization
             { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}：设置中的路径指向桌面应用程序，而不是命令行程序：{1}。请清除该路径，或改为指向命令行程序。" },
             { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}：只找到了桌面应用程序（{1}），没有找到命令行程序。" },
             { "OpenCode 2 is needed (the chat writes its configuration for version 2): download the Windows build from opencode.ai/v2/docs. The npm package opencode-ai is version 1.", "需要 OpenCode 2（聊天按第 2 版写入其配置）：请从 opencode.ai/v2/docs 下载 Windows 版本。npm 包 opencode-ai 是第 1 版。" },
+            { "{0} opened a session but did not answer the test message in {1} seconds. It may be waiting for you to sign in: press Sign in.", "{0} 已打开会话，但在 {1} 秒内没有回答测试消息。它可能在等待你登录：请点击“登录”。" },
+            { "Goose needs a provider and a model: type them as provider/model in the Model field (for example openai/gpt-4o-mini) and add the provider's key (for example OPENAI_API_KEY) to the environment variables. The chat does not read the settings made by goose configure.", "Goose 需要提供商和模型：请在“模型”字段中按“提供商/模型”的格式填写（例如 openai/gpt-4o-mini），并把提供商的密钥（例如 OPENAI_API_KEY）添加到环境变量中。聊天不会读取通过 goose configure 做出的设置。" },
         };
     }
 }

@@ -500,6 +500,8 @@ namespace NetIntelligentChat.Core.Localization
             { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}: путь из настроек указывает на настольное приложение, а не на консольную программу: {1}. Очистите путь или укажите консольную программу." },
             { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}: найдено только настольное приложение ({1}), а не консольная программа." },
             { "OpenCode 2 is needed (the chat writes its configuration for version 2): download the Windows build from opencode.ai/v2/docs. The npm package opencode-ai is version 1.", "Нужен OpenCode 2 (чат готовит его настройки для версии 2): скачайте сборку для Windows на opencode.ai/v2/docs. Пакет npm opencode-ai это версия 1." },
+            { "{0} opened a session but did not answer the test message in {1} seconds. It may be waiting for you to sign in: press Sign in.", "{0} открыл сеанс, но не ответил на тестовое сообщение за {1} с. Возможно, он ждёт входа: нажмите «Войти»." },
+            { "Goose needs a provider and a model: type them as provider/model in the Model field (for example openai/gpt-4o-mini) and add the provider's key (for example OPENAI_API_KEY) to the environment variables. The chat does not read the settings made by goose configure.", "Goose нужны поставщик и модель: впишите их как провайдер/модель в поле «Модель» (например openai/gpt-4o-mini) и добавьте ключ поставщика (например OPENAI_API_KEY) в переменные окружения. Настройки, сделанные через goose configure, чат не читает." },
         };
     }
 }

@@ -89,7 +89,9 @@ namespace NetIntelligentChat.Core.Chat
             {
                 var detail = Diagnostics();
                 Stop();
-                throw new AgentException(Loc.F("Could not start the engine: {0}", ex.Message) + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6)), true, ex);
+                var reason = ex is JsonRpcException rpc ? AcpClient.Describe(rpc) : ex.Message;
+                var text = Loc.F("Could not start the engine: {0}", reason) + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6));
+                throw new AgentException(EngineHints.Add(text, detail), true, ex);
             }
 
             _hadEngineBefore = true;

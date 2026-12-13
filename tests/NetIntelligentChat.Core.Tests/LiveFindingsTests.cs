@@ -496,6 +496,58 @@ namespace NetIntelligentChat.Core.Tests
             }
         }
 
+        // ---- a program that opens a session and then says nothing (Kilo without a sign-in) ----
+
+        [Fact]
+        public async Task A_silent_program_that_announced_a_sign_in_is_reported_as_waiting_for_it()
+        {
+            var result = await EngineProbe.RunAsync(Launch("--auth", "announce", "--hang-prompt"), Path.GetTempPath(), TimeSpan.FromSeconds(4), CancellationToken.None, EngineProbe.DefaultTestMessage);
+
+            Assert.Equal(EngineProbeStatus.SignInRequired, result.Status);
+            Assert.Contains("may be waiting for you to sign in", result.Message);
+            Assert.Contains(result.AuthMethods, m => m.Id == "cli-login"); // the announced method is not lost
+        }
+
+        [Fact]
+        public async Task A_silent_program_with_a_console_sign_in_of_the_catalog_is_reported_the_same_way()
+        {
+            var launch = Launch("--hang-prompt");
+            launch.ConsoleSignIn = new EngineLaunch { DisplayName = "Fake", FileName = "fake", Arguments = new[] { "login" } };
+
+            var result = await EngineProbe.RunAsync(launch, Path.GetTempPath(), TimeSpan.FromSeconds(4), CancellationToken.None, EngineProbe.DefaultTestMessage);
+
+            Assert.Equal(EngineProbeStatus.SignInRequired, result.Status);
+        }
+
+        [Fact]
+        public async Task A_silent_program_with_no_way_to_sign_in_just_did_not_answer()
+        {
+            var result = await EngineProbe.RunAsync(Launch("--hang-prompt"), Path.GetTempPath(), TimeSpan.FromSeconds(4), CancellationToken.None, EngineProbe.DefaultTestMessage);
+
+            Assert.Equal(EngineProbeStatus.Failed, result.Status);
+            Assert.Contains("did not answer in 4 seconds", result.Message);
+        }
+
+        [Fact]
+        public void The_advice_for_known_start_failures_follows_the_program_text()
+        {
+            var v1 = "Error: Configuration is invalid\n V2 permissions are not supported by OpenCode V1. Use V1 \"permission\" rules or run opencode2.";
+            Assert.Contains("OpenCode 2 is needed", EngineHints.Add("Could not start OpenCode: closed", v1));
+            Assert.StartsWith("Could not start OpenCode: closed", EngineHints.Add("Could not start OpenCode: closed", v1));
+
+            var goose = "Internal error: Failed to resolve provider and model: Configuration value not found: GOOSE_PROVIDER";
+            Assert.Contains("provider/model", EngineHints.Add("Could not start Goose: " + goose, ""));
+
+            Assert.Equal("Something else.", EngineHints.Add("Something else.", "nothing known here"));
+        }
+
+        [Fact]
+        public void OpenCode_2_is_looked_for_under_its_own_name_first()
+        {
+            Assert.Equal("opencode2.exe", EngineLocator.ExecutableNames(EngineIds.OpenCode)[0]);
+            Assert.Contains("opencode.exe", EngineLocator.ExecutableNames(EngineIds.OpenCode));
+        }
+
         private sealed class RecordingAnswer : IAcpHandler
         {
             private readonly System.Text.StringBuilder _text = new System.Text.StringBuilder();

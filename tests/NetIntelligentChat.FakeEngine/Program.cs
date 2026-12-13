@@ -16,7 +16,7 @@ using Newtonsoft.Json.Linq;
 //   textauth - answers with the text "Authentication error: not signed in";
 //   silent   - ends the turn without any text;
 //   model    - answers with the model chosen through session/set_config_option (or "<none>").
-// Command-line parameters: --fail-new-session, --no-set-model, --print-env NAME, --auth agent|terminal, --die-now, --hang, --config-options (models as a session option).
+// Command-line parameters: --fail-new-session, --no-set-model, --print-env NAME, --auth agent|terminal|announce, --die-now, --hang, --hang-prompt, --config-options (models as a session option).
 internal static class Program
 {
     private static readonly object Gate = new object();
@@ -113,7 +113,7 @@ internal static class Program
                 }
                 break;
             case "session/new":
-                if (AuthMode != null && !_authenticated)
+                if (AuthMode != null && AuthMode != "announce" && !_authenticated)
                 {
                     Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32000, ["message"] = "auth_required" } });
                     break;
@@ -177,6 +177,7 @@ internal static class Program
             case "agent":
                 return new JArray(new JObject { ["id"] = "login", ["name"] = "Log in", ["description"] = "Fake login" });
             case "terminal":
+            case "announce": // lists a console sign-in but opens sessions without it (Kilo)
                 return new JArray(new JObject
                 {
                     ["id"] = "cli-login",
@@ -192,6 +193,8 @@ internal static class Program
 
     private static async Task PromptAsync(JToken id, JObject p)
     {
+        if (Array.IndexOf(_args, "--hang-prompt") >= 0)
+            await Task.Delay(System.Threading.Timeout.Infinite); // opens a session but never answers (Kilo without a sign-in)
         var sessionId = (string)p["sessionId"];
         var text = (string)p["prompt"]?[0]?["text"] ?? "";
         var marker = "[User request]\n";

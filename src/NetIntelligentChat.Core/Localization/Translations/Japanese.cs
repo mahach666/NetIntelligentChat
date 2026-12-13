@@ -500,6 +500,8 @@ namespace NetIntelligentChat.Core.Localization
             { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}: 設定のパスはコマンドライン プログラムではなくデスクトップ アプリケーションを指しています: {1}。パスを空にするか、コマンドライン プログラムを指定してください。" },
             { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}: デスクトップ アプリケーション ({1}) だけが見つかり、コマンドライン プログラムは見つかりませんでした。" },
             { "OpenCode 2 is needed (the chat writes its configuration for version 2): download the Windows build from opencode.ai/v2/docs. The npm package opencode-ai is version 1.", "OpenCode 2 が必要です (チャットはバージョン 2 向けの構成を書き込みます)。opencode.ai/v2/docs から Windows 版をダウンロードしてください。npm パッケージ opencode-ai はバージョン 1 です。" },
+            { "{0} opened a session but did not answer the test message in {1} seconds. It may be waiting for you to sign in: press Sign in.", "{0} はセッションを開きましたが、{1} 秒以内にテスト メッセージに応答しませんでした。サインインを待っている可能性があります。「サインイン」を押してください。" },
+            { "Goose needs a provider and a model: type them as provider/model in the Model field (for example openai/gpt-4o-mini) and add the provider's key (for example OPENAI_API_KEY) to the environment variables. The chat does not read the settings made by goose configure.", "Goose にはプロバイダーとモデルが必要です。「モデル」欄に プロバイダー/モデル の形式で入力し (例: openai/gpt-4o-mini)、プロバイダーのキー (例: OPENAI_API_KEY) を環境変数に追加してください。goose configure で行った設定はチャットでは読み込まれません。" },
         };
     }
 }

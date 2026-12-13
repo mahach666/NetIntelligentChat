@@ -12,7 +12,8 @@ namespace NetIntelligentChat.Core.Settings
         {
             switch (engineId)
             {
-                case EngineIds.OpenCode: return new[] { "opencode.exe", "opencode.cmd", "opencode" };
+                // opencode2 is the name of the version 2 program where it is installed next to version 1 (the chat's configuration is for version 2)
+                case EngineIds.OpenCode: return new[] { "opencode2.exe", "opencode2.cmd", "opencode2", "opencode.exe", "opencode.cmd", "opencode" };
                 case EngineIds.Goose: return new[] { "goose.exe", "goose" };
                 default: return new string[0];
             }

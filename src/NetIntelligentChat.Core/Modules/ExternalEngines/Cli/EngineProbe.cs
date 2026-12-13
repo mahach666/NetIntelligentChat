@@ -65,6 +65,7 @@ namespace NetIntelligentChat.Core.Acp
                 JsonRpcPeer peer = null;
                 AcpClient acp = null;
                 var initialized = new AcpInitializeResult();
+                var sessionOpened = false;
                 try
                 {
                     engine = EngineProcess.Start(launch);
@@ -75,6 +76,7 @@ namespace NetIntelligentChat.Core.Acp
 
                     initialized = await acp.InitializeAsync("NetIntelligentChat", "probe", limit.Token).ConfigureAwait(false);
                     var info = await acp.NewSessionAsync(workingDirectory, new AcpMcpServer[0], limit.Token).ConfigureAwait(false);
+                    sessionOpened = true;
                     var result = new EngineProbeResult
                     {
                         Status = EngineProbeStatus.Ready,
@@ -102,7 +104,19 @@ namespace NetIntelligentChat.Core.Acp
                 }
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
                 {
-                    return Failed(launch, engine, Loc.F("{0} did not answer in {1} seconds.", launch.DisplayName, (int)timeout.TotalSeconds));
+                    var seconds = (int)timeout.TotalSeconds;
+                    // A program that opens a session but stays silent on the first message is often waiting for a sign-in it never reports (Kilo): keep the
+                    // sign-in methods it announced and let the Sign in button run the sign-in.
+                    var canSignIn = sessionOpened && (initialized.AuthMethodDetails.Length > 0 || launch.ConsoleSignIn != null);
+                    var silent = Failed(launch, engine, canSignIn
+                        ? Loc.F("{0} opened a session but did not answer the test message in {1} seconds. It may be waiting for you to sign in: press Sign in.", launch.DisplayName, seconds)
+                        : Loc.F("{0} did not answer in {1} seconds.", launch.DisplayName, seconds));
+                    silent.AuthMethods = initialized.AuthMethodDetails;
+                    silent.AgentName = initialized.AgentName;
+                    silent.AgentVersion = initialized.AgentVersion;
+                    if (canSignIn)
+                        silent.Status = EngineProbeStatus.SignInRequired;
+                    return silent;
                 }
                 catch (Exception ex) when (ex is PeerClosedException || ex is JsonRpcException || ex is System.ComponentModel.Win32Exception || ex is System.IO.IOException)
                 {
@@ -167,7 +181,7 @@ namespace NetIntelligentChat.Core.Acp
             return new EngineProbeResult
             {
                 Status = EngineProbeStatus.Failed,
-                Message = message + (tail.Length == 0 ? "" : "\n" + tail),
+                Message = EngineHints.Add(message + (tail.Length == 0 ? "" : "\n" + tail), stderr),
                 Diagnostics = tail,
             };
         }

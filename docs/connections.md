@@ -74,6 +74,13 @@ An entry can restrict the methods the chat may run with `authMethods` (an empty 
 
 When a chat conversation starts and the program answers `auth_required`, a key-less `agent` method runs automatically (with a notice in the chat). A program that needs a console or a key gets a message that points to the settings page instead of opening a console by itself.
 
+### Programs that need a note
+
+- **OpenCode**: the chat writes the configuration of OpenCode **2**. The npm package `opencode-ai` is version 1 and refuses it (“V2 permissions are not supported by OpenCode V1”); download version 2 for Windows from [opencode.ai/v2/docs](https://opencode.ai/v2/docs) (a zip with `opencode.exe`) and put it into `%LocalAppData%\Programs\opencode` or set its path in the settings.
+- **Goose**: the chat gives it a profile of its own and does not read what `goose configure` saved. Type the model as `provider/model` and add the provider's key to the environment variables of the engine.
+- **Kilo**: without a sign-in it opens a session and then stays silent (its default model is a paid one). **Check the program** reports that it may be waiting for a sign-in; **Sign in** runs `kilo auth login`.
+- **Claude adapter**: only the Anthropic Console login is offered, not the one with a claude.ai subscription.
+
 ### Models
 
 The list comes from the legacy `models.availableModels` of `session/new`, or from the session option with the category `model` (`configOptions`). Choosing a model uses `session/set_model` or `session/set_config_option` accordingly. Programs that offer neither are started with their default model.

@@ -500,6 +500,8 @@ namespace NetIntelligentChat.Core.Localization
             { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}: 설정의 경로가 명령줄 프로그램이 아니라 데스크톱 애플리케이션을 가리킵니다: {1}. 경로를 비우거나 명령줄 프로그램을 지정하세요." },
             { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}: 명령줄 프로그램이 아니라 데스크톱 애플리케이션({1})만 발견되었습니다." },
             { "OpenCode 2 is needed (the chat writes its configuration for version 2): download the Windows build from opencode.ai/v2/docs. The npm package opencode-ai is version 1.", "OpenCode 2가 필요합니다(채팅은 버전 2용 구성을 작성합니다). opencode.ai/v2/docs에서 Windows 빌드를 내려받으세요. npm 패키지 opencode-ai는 버전 1입니다." },
+            { "{0} opened a session but did not answer the test message in {1} seconds. It may be waiting for you to sign in: press Sign in.", "{0}이(가) 세션을 열었지만 {1}초 안에 테스트 메시지에 답하지 않았습니다. 로그인을 기다리고 있을 수 있습니다. 로그인을 누르세요." },
+            { "Goose needs a provider and a model: type them as provider/model in the Model field (for example openai/gpt-4o-mini) and add the provider's key (for example OPENAI_API_KEY) to the environment variables. The chat does not read the settings made by goose configure.", "Goose에는 제공자와 모델이 필요합니다. 모델 입력란에 제공자/모델 형식으로 입력하고(예: openai/gpt-4o-mini) 제공자의 키(예: OPENAI_API_KEY)를 환경 변수에 추가하세요. goose configure로 한 설정은 채팅에서 읽지 않습니다." },
         };
     }
 }
