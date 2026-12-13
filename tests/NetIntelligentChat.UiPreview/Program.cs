@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,6 +11,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Acp;
+using NetIntelligentChat.Core.Extensions;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.History;
 using NetIntelligentChat.Core.Localization;
@@ -52,6 +54,13 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("light-setup", () => Scenarios.Setup(work, ThemeModes.Light, output));
             failures += Run("dark-settings-access", () => Scenarios.Settings(work, ThemeModes.Dark, output, "access"));
             failures += Run("light-settings-general", () => Scenarios.Settings(work, ThemeModes.Light, output, "general"));
+            // A knowledge base (EzRag): the Extensions tab and the short setup window, in English and in two other languages.
+            failures += Run("light-settings-extensions", () => Scenarios.Extensions(work, ThemeModes.Light, output));
+            failures += Run("dark-settings-extensions", () => Scenarios.Extensions(work, ThemeModes.Dark, output));
+            failures += Run("light-knowledge-base", () => Scenarios.KnowledgeBase(work, ThemeModes.Light, output));
+            failures += Run("dark-knowledge-base", () => Scenarios.KnowledgeBase(work, ThemeModes.Dark, output));
+            failures += Run("ru-light-knowledge-base", () => Scenarios.KnowledgeBase(work, ThemeModes.Light, output, "ru"));
+            failures += Run("de-light-settings-extensions", () => Scenarios.Extensions(work, ThemeModes.Light, output, "de"));
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
             {
                 failures += Run(theme + "-modes", () => Scenarios.Modes(work, theme, output, "en"));
@@ -302,6 +311,74 @@ namespace NetIntelligentChat.UiPreview
             window.Close();
         }
 
+        /// <summary>The Extensions tab with a knowledge base connected (EzRag): the list, the form with the check button, and the button that opens the short setup.</summary>
+        public static void Extensions(string work, string theme, string output, string language = "en")
+        {
+            var host = CreateHost(work, theme, configured: true, language: language, knowledgeBase: true);
+            var window = new SettingsWindow(host) { Width = 780, Height = 900, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+            window.ShowTab("extensions");
+            window.Show();
+            Pump();
+            var content = (FrameworkElement)window.Content;
+            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-" + theme + "-settings-extensions.png"), existingWindow: window);
+            window.Close();
+        }
+
+        /// <summary>The "Add a knowledge base" window: after a check that succeeded (a stand-in for an EzRag server answers) and after one that the server refused.</summary>
+        public static void KnowledgeBase(string work, string theme, string output, string language = "en")
+        {
+            CreateHost(work, theme, configured: true, language: language);
+            foreach (var accepted in new[] { true, false })
+            {
+                var http = new HttpClient(new StandInServer(accepted));
+                var dialog = KnowledgeBaseDialog.ForPreview(null, () => http, "localhost:8765", "sample-key");
+                dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+                dialog.Left = -20000;
+                dialog.Top = 0;
+                dialog.Show();
+                Pump();
+                KnowledgeBaseSetup.TryNormalizeAddress("localhost:8765", out var address, out _, out _);
+                var server = KnowledgeBaseSetup.Create(address, "sample-key");
+                var check = KnowledgeBaseSetup.CheckAsync(http, server, CancellationToken.None).GetAwaiter().GetResult();
+                if (check.Ok != accepted)
+                    throw new InvalidOperationException("The check of the stand-in server gave: " + check.Message);
+                dialog.PreviewShow(check);
+                Pump();
+                var content = (FrameworkElement)dialog.Content;
+                Capture(content, dialog.ActualWidth, dialog.ActualHeight, Path.Combine(output, language + "-" + theme + (accepted ? "-knowledge-base-ok.png" : "-knowledge-base-refused.png")), existingWindow: dialog);
+                dialog.Close();
+            }
+        }
+
+        /// <summary>A stand-in for an EzRag server: answers the MCP handshake and the list of tools, or refuses the key.</summary>
+        private sealed class StandInServer : HttpMessageHandler
+        {
+            private readonly bool _accept;
+
+            public StandInServer(bool accept) => _accept = accept;
+
+            protected override System.Threading.Tasks.Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                if (!_accept)
+                    return System.Threading.Tasks.Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
+                var body = request.Content == null ? "" : request.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                var message = string.IsNullOrWhiteSpace(body) ? new JObject() : JObject.Parse(body);
+                var method = (string)message["method"];
+                JToken result = null;
+                if (method == "initialize")
+                    result = JObject.Parse("{\"protocolVersion\":\"2025-06-18\",\"serverInfo\":{\"name\":\"EzRag\"}}");
+                else if (method == "tools/list")
+                    result = JObject.Parse("{\"tools\":[{\"name\":\"search\"},{\"name\":\"read_file\"},{\"name\":\"list_files\"},{\"name\":\"get_image\"}]}");
+                if (result == null)
+                    return System.Threading.Tasks.Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Accepted));
+                var json = new JObject { ["jsonrpc"] = "2.0", ["id"] = message["id"], ["result"] = result }.ToString(Newtonsoft.Json.Formatting.None);
+                return System.Threading.Tasks.Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, new System.Text.UTF8Encoding(false), "application/json"),
+                });
+            }
+        }
+
         /// <summary>The "Mode" list under the input box: three modes with descriptions, a tick at the chosen one.</summary>
         public static void Modes(string work, string theme, string output, string language)
         {
@@ -519,7 +596,7 @@ namespace NetIntelligentChat.UiPreview
 
         // ---- data ----
 
-        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false, string language = "en", bool unattended = false, bool effortModel = false, string engine = null)
+        private static ChatHost CreateHost(string work, string theme, bool configured, bool answer = false, string language = "en", bool unattended = false, bool effortModel = false, string engine = null, bool knowledgeBase = false)
         {
             var root = Path.Combine(work, Guid.NewGuid().ToString("N"));
             var profile = DemoChat.Profile();
@@ -554,6 +631,12 @@ namespace NetIntelligentChat.UiPreview
                     // the built-in provider keeps its own last model.
                     settings.Providers.First(provider => provider.Id == settings.ActiveProviderId).LastModel = settings.ModelId;
                     settings.ModelId = "";
+                }
+                if (knowledgeBase)
+                {
+                    var server = new McpServerSetting { Name = "ezrag", Url = "http://localhost:8765/mcp", Confirm = McpConfirm.ReadOnlyAuto };
+                    server.Headers.Add(new EnvVarSetting { Name = "Authorization", Value = "Bearer sample-key", Secret = true });
+                    settings.McpServers.Add(server);
                 }
                 settings.Web.Enabled = true;
                 settings.Files.Enabled = true;

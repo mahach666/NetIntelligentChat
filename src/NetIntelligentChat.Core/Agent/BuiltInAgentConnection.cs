@@ -359,7 +359,12 @@ namespace NetIntelligentChat.Core.Agent
         private List<JObject> BuildRequest(IReadOnlyList<McpToolDefinition> definitions)
         {
             var messages = new List<JObject>();
-            var system = (_systemPrompt ?? "").TrimEnd() + "\n\n" + ModeNote(definitions, _autoApprove?.Invoke() ?? false);
+            var system = (_systemPrompt ?? "").TrimEnd();
+            // What the connected servers say about their own tools is known only after the start, so it is added here and not in the host's prompt.
+            var notes = (_tools as IPromptNoteSource)?.PromptNotes();
+            if (!string.IsNullOrWhiteSpace(notes))
+                system += "\n\n" + notes.Trim();
+            system += "\n\n" + ModeNote(definitions, _autoApprove?.Invoke() ?? false);
             messages.Add(Message("system", system.Trim()));
             lock (_gate)
             {

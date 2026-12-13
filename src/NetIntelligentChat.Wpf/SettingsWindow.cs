@@ -13,6 +13,7 @@ using System.Windows.Media;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Agent;
 using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Extensions;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Settings;
@@ -86,6 +87,8 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBox _serverCommand = new TextBox();
         private readonly TextBox _serverArgs = new TextBox();
         private readonly TextBox _serverEnv = Multiline(50);
+        private readonly Button _serverCheck = new Button { Content = Loc.T("Check the connection"), Padding = new Thickness(10, 2, 10, 2), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+        private readonly TextBlock _serverCheckResult = Note();
         private readonly ComboBox _serverConfirm = new ComboBox { ItemsSource = ConfirmModes(), DisplayMemberPath = "Value", SelectedValuePath = "Key" };
         private readonly CheckBox _allowLocal = new CheckBox
         {
@@ -410,7 +413,11 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(remove, UiIds.SettingsRemoveServer);
             add.Click += (s, e) => AddServer();
             remove.Click += (s, e) => RemoveServer();
+            var addKnowledge = new Button { Content = Loc.T("Add a knowledge base…"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
+            AutomationProperties.SetAutomationId(addKnowledge, UiIds.SettingsAddKnowledgeBase);
+            addKnowledge.Click += (s, e) => AddKnowledgeBase();
             row.Children.Add(add);
+            row.Children.Add(addKnowledge);
             row.Children.Add(remove);
             page.Children.Add(row);
 
@@ -427,6 +434,10 @@ namespace NetIntelligentChat.Wpf
             _serverForm.Children.Add(Labeled(Loc.T("Program arguments"), _serverArgs));
             _serverForm.Children.Add(Labeled(Loc.T("Program environment variables (NAME=value; keys are encrypted)"), _serverEnv));
             _serverForm.Children.Add(Labeled(Loc.T("Call confirmation"), _serverConfirm));
+            AutomationProperties.SetAutomationId(_serverCheck, UiIds.SettingsCheckServer);
+            _serverCheck.Click += async (s, e) => await CheckServerAsync();
+            _serverForm.Children.Add(_serverCheck);
+            _serverForm.Children.Add(_serverCheckResult);
             _serverForm.IsEnabled = false;
             page.Children.Add(_serverForm);
 
@@ -810,6 +821,52 @@ namespace NetIntelligentChat.Wpf
             _serverName.SelectAll();
         }
 
+        /// <summary>The short way to connect a knowledge base (EzRag): address and key in a small window, with a check.</summary>
+        private void AddKnowledgeBase()
+        {
+            FlushServer();
+            var created = KnowledgeBaseDialog.Ask(this, _host.CreateHttpClient, _settings.McpServers.Select(s => s.Name));
+            if (created == null)
+                return;
+            _settings.McpServers.Add(created);
+            _server = created;
+            RebuildServerList();
+            ShowServer();
+        }
+
+        /// <summary>Connects to the server in the form like the chat does and says what works; for servers with an address.</summary>
+        private async Task CheckServerAsync()
+        {
+            FlushServer();
+            var server = _server;
+            if (server == null)
+                return;
+            _network?.Cancel();
+            var cancellation = _network = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            _serverCheck.IsEnabled = false;
+            _serverCheckResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            _serverCheckResult.Text = Loc.T("Checking…");
+            try
+            {
+                ConnectionCheck check;
+                using (var http = _host.CreateHttpClient())
+                    check = await KnowledgeBaseSetup.CheckAsync(http, server, cancellation.Token);
+                if (ReferenceEquals(_server, server))
+                {
+                    _serverCheckResult.SetResourceReference(TextBlock.ForegroundProperty, check.Ok ? "Success" : "Danger");
+                    _serverCheckResult.Text = check.Message;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The window closed, or another request replaced this one.
+            }
+            finally
+            {
+                _serverCheck.IsEnabled = true;
+            }
+        }
+
         private void RemoveServer()
         {
             if (_server == null)
@@ -837,6 +894,7 @@ namespace NetIntelligentChat.Wpf
                 _serverArgs.Text = _server?.Arguments ?? "";
                 _serverEnv.Text = _server == null ? "" : SettingsText.FormatEnvironment(_server.Environment);
                 _serverConfirm.SelectedValue = _server?.Confirm ?? McpConfirm.Ask;
+                _serverCheckResult.Text = "";
             }
             finally
             {

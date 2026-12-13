@@ -537,7 +537,7 @@ namespace NetIntelligentChat.Core.Tests
                 case "tools/list":
                     return JObject.Parse("{\"tools\":[{\"name\":\"search\",\"description\":\"Search\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\"}}},\"annotations\":{\"readOnlyHint\":true}},{\"name\":\"delete doc\",\"description\":\"Deletes\"}]}");
                 case "tools/call":
-                    return JObject.Parse("{\"content\":[{\"type\":\"text\",\"text\":\"found: " + (string)p["arguments"]["q"] + "\"},{\"type\":\"image\",\"data\":\"AAA\"}]}");
+                    return JObject.Parse("{\"content\":[{\"type\":\"text\",\"text\":\"found: " + (string)p["arguments"]["q"] + "\"},{\"type\":\"image\",\"data\":\"AAAA\"}]}");
                 default:
                     return new JObject();
             }
@@ -560,7 +560,7 @@ namespace NetIntelligentChat.Core.Tests
             Assert.False(tools[1].ReadOnlyHint);
             Assert.False(result.IsError);
             Assert.Contains("found: contract", result.Text);
-            Assert.Contains("binary content is not passed to the model", result.Text);
+            Assert.Single(result.Images);
         }
 
         [Fact]
