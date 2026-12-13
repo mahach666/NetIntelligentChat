@@ -31,7 +31,7 @@ namespace NetIntelligentChat.CliLive
             Console.OutputEncoding = new UTF8Encoding(false);
             if (args.Length == 0)
             {
-                Console.WriteLine("CliLive list | probe <id|all> [--handshake] | chat <id> \"prompt\"  [--path exe] [--runner] [--args \"..\"] [--env N=V] [--data dir] [--timeout s] [--bridge exe] [--model id] [--allow]");
+                Console.WriteLine("CliLive list | install <id> [--yes] | signin <id> [--run] | probe <id|all> [--handshake] | chat <id> \"prompt\"  [--path exe] [--runner] [--args \"..\"] [--env N=V] [--data dir] [--timeout s] [--bridge exe] [--model id] [--allow]");
                 return 1;
             }
 
@@ -54,6 +54,10 @@ namespace NetIntelligentChat.CliLive
                     return Chat(options, paths).GetAwaiter().GetResult();
                 case "mcp":
                     return Mcp(options, paths).GetAwaiter().GetResult();
+                case "install":
+                    return Install(options, paths).GetAwaiter().GetResult();
+                case "signin":
+                    return SignIn(options, paths).GetAwaiter().GetResult();
                 default:
                     Console.WriteLine("Unknown command " + args[0]);
                     return 1;
@@ -281,6 +285,69 @@ namespace NetIntelligentChat.CliLive
             }
         }
 
+        /// <summary>The Install button: shows the plan; runs it only with --yes (into the private prefix of --data, nothing else changes).</summary>
+        private static async Task<int> Install(Options options, ChatPaths paths)
+        {
+            var id = options.Positional.FirstOrDefault();
+            var cli = CliCatalog.Find(CliCatalog.Current, id ?? "");
+            if (cli == null)
+            {
+                Console.WriteLine("install <id>");
+                return 1;
+            }
+            var context = Context(options, Settings(options, id), paths, null);
+            var plan = EngineInstaller.Plan(cli, paths, context.PathVariable, context.ExtraDirectories);
+            if (!plan.Allowed)
+            {
+                Console.WriteLine("cannot install: " + plan.Reason);
+                return 2;
+            }
+            Console.WriteLine("would run: {0}  (prefix {1})", plan.CommandLine, plan.Prefix);
+            if (!options.Has("--yes"))
+                return 0;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var result = await EngineInstaller.RunAsync(plan, EngineInstaller.DefaultTimeout, CancellationToken.None).ConfigureAwait(false);
+            Console.WriteLine("{0} in {1:n1}s{2}", result.Succeeded ? "installed" : "FAILED", watch.Elapsed.TotalSeconds, string.IsNullOrWhiteSpace(result.Output) ? "" : ":\n" + result.Output);
+            if (result.Succeeded)
+            {
+                var again = Context(options, Settings(options, id), paths, null);
+                var found = CliLauncher.Resolve(cli, Settings(options, id), "", again.ExtraDirectories); // only the private prefix and the usual folders
+                Console.WriteLine("found afterwards: {0} {1}", found.Availability, found.FileName);
+            }
+            return result.Succeeded ? 0 : 2;
+        }
+
+        /// <summary>The Sign in button without the clicking: what the chat would offer and the exact console command. Runs the console only with --run.</summary>
+        private static async Task<int> SignIn(Options options, ChatPaths paths)
+        {
+            var id = options.Positional.FirstOrDefault();
+            if (id == null)
+            {
+                Console.WriteLine("signin <id> [--run]");
+                return 1;
+            }
+            var launch = EngineProfiles.Build(Context(options, Settings(options, id), paths, null));
+            var timeout = TimeSpan.FromSeconds(options.GetInt("--timeout", (int)EngineProbe.DefaultTimeout.TotalSeconds));
+            var probe = await EngineProbe.RunAsync(launch, launch.WorkingDirectory, timeout, CancellationToken.None, EngineProbe.DefaultTestMessage).ConfigureAwait(false);
+            Console.WriteLine("probe: {0}: {1}", probe.Status, First(probe.Message));
+            Console.WriteLine("methods: " + (probe.AuthMethods.Length == 0 ? "(none)" : string.Join(", ", probe.AuthMethods.Select(m => m.Id + "/" + m.Type + (m.Command != null ? " command=" + m.Command : "") + (m.NeedsKey ? " needs-key" : "")))));
+            var choice = EngineSignIn.Choose(launch, probe.AuthMethods);
+            Console.WriteLine("choice: " + (choice.Kind?.ToString() ?? "keys") + (choice.Method != null ? " via " + choice.Method.Id : "") + (choice.Variables.Length > 0 ? " variables " + string.Join(", ", choice.Variables) : ""));
+            if (choice.Kind != AcpAuthKind.Terminal)
+                return 0;
+            var plan = EngineSignIn.PlanTerminal(launch, choice.Method);
+            Console.WriteLine("console plan: allowed={0} through-shell={1}", plan.Allowed, plan.ThroughShell);
+            Console.WriteLine(plan.Allowed ? "  command: " + plan.CommandLine : "  reason: " + plan.Reason);
+            if (plan.SkippedEnvironment.Length > 0)
+                Console.WriteLine("  ignored environment: " + string.Join(", ", plan.SkippedEnvironment));
+            if (!plan.Allowed || !options.Has("--run"))
+                return plan.Allowed ? 0 : 2;
+            Console.WriteLine("starting the console, finish the sign-in in its window...");
+            var exit = await EngineSignIn.RunTerminalAsync(plan, launch.WorkingDirectory, TimeSpan.FromMinutes(5), CancellationToken.None).ConfigureAwait(false);
+            Console.WriteLine("console closed, exit code {0}", exit);
+            return 0;
+        }
+
         private static void StartPipe(string name, McpServer server, IMcpToolProvider tools, SessionSecrets secrets, CancellationToken stop)
         {
             new Thread(() =>
@@ -392,7 +459,7 @@ namespace NetIntelligentChat.CliLive
         public static Options Parse(string[] args)
         {
             var result = new Options();
-            var flags = new HashSet<string> { "--runner", "--allow" };
+            var flags = new HashSet<string> { "--runner", "--allow", "--yes", "--run", "--handshake" };
             for (var i = 0; i < args.Length; i++)
             {
                 if (!args[i].StartsWith("--", StringComparison.Ordinal))
