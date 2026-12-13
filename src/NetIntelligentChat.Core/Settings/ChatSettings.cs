@@ -120,6 +120,12 @@ namespace NetIntelligentChat.Core.Settings
 
         public List<FolderGrant> Folders { get; set; } = new List<FolderGrant>();
 
+        /// <summary>
+        /// The agent may read files in any folder of the computer (the chat's own settings and history stay closed). Writing still needs a folder
+        /// with the write right in <see cref="Folders"/> and, as always, a card for every change. Off by default.
+        /// </summary>
+        public bool ReadAnywhere { get; set; }
+
         /// <summary>How many kilobytes of a file the agent gets in one read.</summary>
         public int MaxReadKb { get; set; } = 256;
     }
@@ -131,6 +137,9 @@ namespace NetIntelligentChat.Core.Settings
 
         /// <summary>Hosts the agent visits without asking: names separated by commas or line breaks. The rest are confirmed with a card.</summary>
         public string AllowedHosts { get; set; }
+
+        /// <summary>The agent visits any host without asking (the same as “*” in <see cref="AllowedHosts"/>). Off by default.</summary>
+        public bool AllowAllHosts { get; set; }
     }
 
     /// <summary>Confirmation modes for calls to the tools of an external MCP server.</summary>

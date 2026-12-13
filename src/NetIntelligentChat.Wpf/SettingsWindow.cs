@@ -68,6 +68,8 @@ namespace NetIntelligentChat.Wpf
         // ---- the Access tab ----
         private readonly CheckBox _filesEnabled = new CheckBox { Content = Loc.T("Let the agent work with files on this computer") };
         private readonly TextBox _folders = Multiline(110);
+        private readonly CheckBox _filesAnywhere = new CheckBox { Margin = new Thickness(0, 8, 0, 0) };
+        private readonly CheckBox _webAnyHost = new CheckBox { Margin = new Thickness(0, 8, 0, 0) };
         private readonly TextBox _maxReadKb = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly CheckBox _webEnabled = new CheckBox { Content = Loc.T("Let the agent read web pages over the network (the web_fetch tool)") };
         private readonly Dictionary<string, CheckBox> _toolGroups = new Dictionary<string, CheckBox>();
@@ -123,6 +125,10 @@ namespace NetIntelligentChat.Wpf
             _language.DisplayMemberPath = "Value";
             _allowUnattended.Content = Wrapped(Loc.T("Allow the “No confirmations” mode (writes without cards)"));
             _alwaysEffort.Content = Wrapped(Loc.T("Always show the effort picker under the input box"));
+            _filesAnywhere.Content = Wrapped(Loc.T("Allow reading any folder on this computer"));
+            _webAnyHost.Content = Wrapped(Loc.T("Allow any host without asking"));
+            _filesAnywhere.Checked += (s, e) => ConfirmRisk(_filesAnywhere, Loc.T("The agent will be able to read any file on this computer that you can open, and everything it reads goes to the model of the selected provider. Do not allow this if the computer holds data that must not leave the company. Writing stays closed. Allow reading any folder?"));
+            _webAnyHost.Checked += (s, e) => ConfirmRisk(_webAnyHost, Loc.T("The agent will open pages at any address without a card, including the internal network and this computer. A page may contain instructions for the model, and the address of every request can carry data away. Allow any host?"));
             ChatTheme.Apply(host.Settings.Theme);
             ChatTheme.Attach(this);
             FontFamily = UiKit.Font;
@@ -149,7 +155,7 @@ namespace NetIntelligentChat.Wpf
             NameItems(_servers, "Name", typeof(ListBoxItem));
             NameItems(_serverConfirm, "Value", typeof(ComboBoxItem));
             NameItems(_language, "Value", typeof(ComboBoxItem));
-            foreach (var box in new[] { _allowLocal, _saveHistory, _allowUnattended, _alwaysEffort })
+            foreach (var box in new[] { _allowLocal, _saveHistory, _allowUnattended, _alwaysEffort, _filesAnywhere, _webAnyHost })
                 AutomationProperties.SetName(box, ((TextBlock)box.Content).Text); // the checkbox name for UIA does not depend on the nested text block
             AutomationProperties.SetAutomationId(_engine, UiIds.SettingsEngine);
             AutomationProperties.SetAutomationId(_preset, UiIds.SettingsPreset);
@@ -357,9 +363,12 @@ namespace NetIntelligentChat.Wpf
             page.Children.Add(_filesEnabled);
             AutomationProperties.SetAutomationId(_folders, UiIds.SettingsFolders);
             page.Children.Add(Labeled(Loc.T("Folders (one per line: “path” — read only, “path ; write” — files may be changed)"), _folders));
+            AutomationProperties.SetAutomationId(_filesAnywhere, UiIds.SettingsFilesAnywhere);
+            page.Children.Add(_filesAnywhere);
+            page.Children.Add(Hint(Loc.T("Without this switch the agent reads only the folders above; for any other folder it asks you with a card. The switch opens reading only: changing files still needs a folder with “; write” in the list and a card for every change. The folder with settings and chat history stays closed.")));
             AutomationProperties.SetAutomationId(_maxReadKb, UiIds.SettingsMaxReadKb);
             page.Children.Add(Labeled(Loc.T("The agent gets at most this many KB per file read"), _maxReadKb));
-            page.Children.Add(Hint(Loc.T("The agent sees only the listed folders. Changing files must be allowed both in the list (write) and by the “Ask first” mode under the input box; ") +
+            page.Children.Add(Hint(Loc.T("The agent sees the listed folders; for any other folder it asks you with a card (for this chat or always). Changing files must be allowed both in the list (write) and by the “Ask first” mode under the input box; ") +
                                    Loc.T("every change is confirmed with a card (except in “No confirmations” mode). The content of the files it reads goes to the selected provider's model: ") +
                                    Loc.T("do not open folders with data that must not leave the company. The folder with settings and chat history is always closed to the agent.")));
             }
@@ -371,6 +380,9 @@ namespace NetIntelligentChat.Wpf
             page.Children.Add(_webEnabled);
             AutomationProperties.SetAutomationId(_webHosts, UiIds.SettingsWebHosts);
             page.Children.Add(Labeled(Loc.T("Hosts the agent visits without asking (one per line; *.corp.local is allowed)"), _webHosts));
+            AutomationProperties.SetAutomationId(_webAnyHost, UiIds.SettingsWebAnyHost);
+            page.Children.Add(_webAnyHost);
+            page.Children.Add(Hint(Loc.T("Without this switch a new host needs your confirmation on a card (“Always allow this host” adds it to the list above). This switch skips the card for every address, so use it only on a trusted network and with a provider you trust.")));
             page.Children.Add(Hint(Loc.T("Pages are read only (GET). The agent visits a new host after you confirm in a card; the confirmation lasts until the end of the chat. ") +
                                    Loc.T("Internal company addresses are allowed: that is how, for example, an internal RAG server is connected. ") +
                                    Loc.T("A page may contain malicious instructions for the model, so it is better to keep writes confirmed.")));
@@ -866,9 +878,11 @@ namespace NetIntelligentChat.Wpf
 
                 _filesEnabled.IsChecked = _settings.Files.Enabled;
                 _folders.Text = SettingsText.FormatFolders(_settings.Files.Folders);
+                _filesAnywhere.IsChecked = _settings.Files.ReadAnywhere;
                 _maxReadKb.Text = _settings.Files.MaxReadKb.ToString();
                 _webEnabled.IsChecked = _settings.Web.Enabled;
                 _webHosts.Text = _settings.Web.AllowedHosts ?? "";
+                _webAnyHost.IsChecked = _settings.Web.AllowAllHosts;
 
                 _allowLocal.IsChecked = _settings.AllowLocalMcpServers;
 
@@ -907,12 +921,14 @@ namespace NetIntelligentChat.Wpf
             {
                 Enabled = _filesEnabled.IsChecked == true,
                 Folders = SettingsText.ParseFolders(_folders.Text),
+                ReadAnywhere = _filesAnywhere.IsChecked == true,
                 MaxReadKb = ParseInt(_maxReadKb.Text, _settings.Files.MaxReadKb, 1, 4096),
             };
             result.Web = new WebAccessSettings
             {
                 Enabled = _webEnabled.IsChecked == true,
                 AllowedHosts = _webHosts.Text.Trim(),
+                AllowAllHosts = _webAnyHost.IsChecked == true,
             };
             result.AllowLocalMcpServers = _allowLocal.IsChecked == true;
             foreach (var pair in _toolGroups)
@@ -1073,6 +1089,19 @@ namespace NetIntelligentChat.Wpf
         }.Themed(TextBlock.ForegroundProperty, "Muted");
 
         // A long checkbox caption wraps to the second line instead of being cut by the window edge.
+        /// <summary>
+        /// A switch that opens a lot (any folder, any host) asks once more, in plain words, what it opens. “Cancel” puts the box back.
+        /// Loading the settings into the window does not ask.
+        /// </summary>
+        private void ConfirmRisk(CheckBox box, string warning)
+        {
+            if (_loading)
+                return;
+            if (ConfirmDialog.Ask(this, Title, warning, Loc.T("Allow"), Loc.T("Cancel"), danger: true))
+                return;
+            box.IsChecked = false;
+        }
+
         private static TextBlock Wrapped(string text) => new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
 
         private static TextBlock Note() => new TextBlock

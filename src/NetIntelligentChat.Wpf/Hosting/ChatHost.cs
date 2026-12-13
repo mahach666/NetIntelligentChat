@@ -23,12 +23,13 @@ namespace NetIntelligentChat.Wpf.Hosting
     /// and creates the agent. Created through <see cref="ChatHostBuilder"/>. Knows nothing about a particular application: everything specific is
     /// passed in by the profile, the tool factory, the context and the surface.
     /// </summary>
-    public sealed class ChatHost : IConfirmationService, IDisposable
+    public sealed class ChatHost : IConfirmationService, IAccessMemory, IDisposable
     {
         private readonly IChatSurface _surface;
         private readonly List<IChatModule> _modules;
         private readonly object _gate = new object();
         private readonly Func<string> _hostLanguage;
+        private readonly FileAccessBroker _fileAccess;
         private HttpClient _http;
         private HttpClient _httpNoRedirect;
         private IChatHistory _history;
@@ -60,6 +61,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             ApplyLanguage();
 
             Mode = new WriteModeSwitch(Settings.DefaultWriteMode);
+            _fileAccess = new FileAccessBroker(() => Settings.Files, Paths.Protected, this, this, Log.Write);
             Tools = builder.ToolsFactory(new ChatHostServices
             {
                 Confirmations = this,
@@ -69,13 +71,7 @@ namespace NetIntelligentChat.Wpf.Hosting
                 Paths = Paths,
                 Profile = Profile,
                 IsToolGroupEnabled = id => Settings.IsToolGroupEnabled(Profile, id),
-                FilePolicy = () =>
-                {
-                    if (!Settings.Files.Enabled)
-                        return null;
-                    var policy = new FolderPolicy(Settings.Files.Folders, Paths.Protected);
-                    return policy.HasFolders ? policy : null;
-                },
+                FilePolicy = _fileAccess.CurrentPolicy,
             });
 
             Ui.ShutdownStarted += (s, e) => Dispose();
@@ -107,6 +103,52 @@ namespace NetIntelligentChat.Wpf.Hosting
         public string Title => Profile.Title;
 
         public event EventHandler SettingsChanged;
+
+        /// <summary>
+        /// What the agent may open changed without a settings dialog: the user pressed “Always allow” on a card. The saved settings already hold it, the
+        /// conversation goes on; the window refreshes its access button.
+        /// </summary>
+        public event EventHandler AccessChanged;
+
+        /// <summary>Forgets the folders allowed “for this chat”: a new or another chat starts with the saved settings alone.</summary>
+        public void ForgetChatAccess() => _fileAccess.ForgetChatGrants();
+
+        void IAccessMemory.RememberFolder(FolderGrant grant)
+        {
+            lock (_gate)
+            {
+                var updated = Settings.Clone();
+                updated.Files.Enabled = true;
+                var path = FolderPolicy.Normalized(grant.Path);
+                var existing = updated.Files.Folders.FirstOrDefault(f => !string.IsNullOrWhiteSpace(f.Path) && string.Equals(FolderPolicy.Normalized(f.Path), path, StringComparison.OrdinalIgnoreCase));
+                if (existing == null)
+                    updated.Files.Folders.Add(new FolderGrant { Path = path, Write = grant.Write });
+                else if (grant.Write)
+                    existing.Write = true;
+                Store.Save(updated);
+                Settings = updated;
+            }
+            Log.Write("access-remembered", new { kind = "folder", path = grant.Path, grant.Write });
+            AccessChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        void IAccessMemory.RememberWebHost(string host)
+        {
+            if (string.IsNullOrWhiteSpace(host))
+                return;
+            lock (_gate)
+            {
+                var updated = Settings.Clone();
+                var hosts = (updated.Web.AllowedHosts ?? "").Split(new[] { ',', ';', '\n', '\r', ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+                if (!hosts.Any(h => string.Equals(h, host.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    hosts.Add(host.Trim().ToLowerInvariant());
+                updated.Web.AllowedHosts = string.Join("\n", hosts);
+                Store.Save(updated);
+                Settings = updated;
+            }
+            Log.Write("access-remembered", new { kind = "host", host });
+            AccessChanged?.Invoke(this, EventArgs.Empty);
+        }
 
         /// <summary>The reasoning effort choice changed without changing the other settings (by the button in the chat window or because the provider rejected it).</summary>
         public event EventHandler EffortChanged;
@@ -310,6 +352,8 @@ namespace NetIntelligentChat.Wpf.Hosting
                 Owned = owned,
                 Capabilities = capabilities,
                 DataSets = dataSets,
+                FileAccess = _fileAccess,
+                Access = this,
             };
             foreach (var module in _modules.OfType<IToolModule>())
                 module.ContributeTools(context);

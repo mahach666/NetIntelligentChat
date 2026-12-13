@@ -62,6 +62,15 @@ namespace NetIntelligentChat.Core.Host
         public IChatSink Sink { get; set; }
         public Func<HttpClient> Http { get; set; }
 
+        /// <summary>
+        /// The live rules of file access (the settings, “read any folder”, folders allowed on a card, the card itself). Null if the host does not
+        /// provide it: the module then works from the settings snapshot in <see cref="Settings"/> and never asks.
+        /// </summary>
+        public Tools.FileAccessBroker FileAccess { get; set; }
+
+        /// <summary>Where “Always allow” on a card is saved. Null if the host does not keep it.</summary>
+        public IAccessMemory Access { get; set; }
+
         /// <summary>The result sets of this conversation; null if the Result sets module is not plugged in.</summary>
         public Data.DataSetStore DataSets { get; set; }
 

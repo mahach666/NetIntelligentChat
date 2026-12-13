@@ -28,7 +28,7 @@ namespace NetIntelligentChat.Core.Tools
         private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromMinutes(2);
         private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
-        private readonly FolderPolicy _policy;
+        private readonly Func<FolderPolicy> _policy;
         private readonly WriteModeSwitch _mode;
         private readonly IConfirmationService _confirmations;
         private readonly int _maxReadBytes;
@@ -36,6 +36,15 @@ namespace NetIntelligentChat.Core.Tools
         private readonly IReadOnlyList<McpToolDefinition> _all;
 
         public FileTools(FolderPolicy policy, WriteModeSwitch mode, IConfirmationService confirmations, int maxReadKb = 256, Action<string, object> log = null)
+            : this(PolicyOf(policy), mode, confirmations, maxReadKb, log)
+        {
+        }
+
+        /// <param name="policy">
+        /// Gives the rules for one call (read on every call, so changed settings and folders the user allowed a moment ago apply at once);
+        /// null means that file access was switched off in the meantime.
+        /// </param>
+        public FileTools(Func<FolderPolicy> policy, WriteModeSwitch mode, IConfirmationService confirmations, int maxReadKb = 256, Action<string, object> log = null)
         {
             _policy = policy ?? throw new ArgumentNullException(nameof(policy));
             _mode = mode ?? throw new ArgumentNullException(nameof(mode));
@@ -46,15 +55,24 @@ namespace NetIntelligentChat.Core.Tools
             _mode.Changed += (s, e) => ToolsChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        private static Func<FolderPolicy> PolicyOf(FolderPolicy policy)
+        {
+            if (policy == null)
+                throw new ArgumentNullException(nameof(policy));
+            return () => policy;
+        }
+
         public event EventHandler ToolsChanged;
 
         public IReadOnlyList<McpToolDefinition> AllTools => _all;
 
         public IReadOnlyList<McpToolDefinition> ListTools()
         {
-            if (!_policy.HasFolders)
+            var policy = _policy();
+            if (policy == null || !policy.IsUsable)
                 return new McpToolDefinition[0];
-            var canWrite = _mode.Mode == WriteMode.ReadWrite && _policy.Grants.Any(g => g.Write);
+            // Without a write grant the write tools are still offered when the user can be asked: the card can give the right for one folder.
+            var canWrite = _mode.Mode == WriteMode.ReadWrite && (policy.CanAsk || policy.Grants.Any(g => g.Write));
             return _all.Where(t => t.ReadOnly || canWrite).ToList();
         }
 
@@ -86,13 +104,24 @@ namespace NetIntelligentChat.Core.Tools
             var args = arguments ?? new JObject();
             try
             {
+                var policy = _policy() ?? throw new ToolFailure("Computer file access is turned off in the chat settings (Access → Files). The user can turn it on there.");
                 switch (name)
                 {
-                    case "fs_list": return McpToolResult.Ok(List(args));
-                    case "fs_read": return McpToolResult.Ok(Read(args));
-                    case "fs_search": return McpToolResult.Ok(await Task.Run(() => Search(args, cancellation), cancellation).ConfigureAwait(false));
-                    case "fs_write": return await WriteAsync(args, cancellation).ConfigureAwait(false);
-                    case "fs_edit": return await EditAsync(args, cancellation).ConfigureAwait(false);
+                    case "fs_list":
+                        await policy.AuthorizeAsync(Optional(args, "path") ?? ".", false, cancellation, pathIsFolder: true).ConfigureAwait(false);
+                        return McpToolResult.Ok(List(policy, args));
+                    case "fs_read":
+                        await policy.AuthorizeAsync(Required(args, "path"), false, cancellation).ConfigureAwait(false);
+                        return McpToolResult.Ok(Read(policy, args));
+                    case "fs_search":
+                        await policy.AuthorizeAsync(Optional(args, "path") ?? ".", false, cancellation, pathIsFolder: true).ConfigureAwait(false);
+                        return McpToolResult.Ok(await Task.Run(() => Search(policy, args, cancellation), cancellation).ConfigureAwait(false));
+                    case "fs_write":
+                        await policy.AuthorizeAsync(Required(args, "path"), true, cancellation).ConfigureAwait(false);
+                        return await WriteAsync(policy, args, cancellation).ConfigureAwait(false);
+                    case "fs_edit":
+                        await policy.AuthorizeAsync(Required(args, "path"), true, cancellation).ConfigureAwait(false);
+                        return await EditAsync(policy, args, cancellation).ConfigureAwait(false);
                     default: return McpToolResult.Error("Unknown tool: " + name);
                 }
             }
@@ -108,9 +137,9 @@ namespace NetIntelligentChat.Core.Tools
 
         // ---- reading ----
 
-        private object List(JObject args)
+        private object List(FolderPolicy policy, JObject args)
         {
-            var path = _policy.Authorize(Optional(args, "path") ?? ".", write: false);
+            var path = policy.Authorize(Optional(args, "path") ?? ".", write: false);
             var max = Int(args, "max", 100, 1, MaxListEntries);
             if (File.Exists(path))
                 throw new ToolFailure("This is a file, not a folder: " + path);
@@ -134,9 +163,9 @@ namespace NetIntelligentChat.Core.Tools
             return new { path, total, shown = entries.Count, entries };
         }
 
-        private object Read(JObject args)
+        private object Read(FolderPolicy policy, JObject args)
         {
-            var path = _policy.Authorize(Required(args, "path"), write: false);
+            var path = policy.Authorize(Required(args, "path"), write: false);
             if (Directory.Exists(path))
                 throw new ToolFailure("This is a folder, not a file. Use fs_list: " + path);
             if (!File.Exists(path))
@@ -181,9 +210,9 @@ namespace NetIntelligentChat.Core.Tools
             };
         }
 
-        private object Search(JObject args, CancellationToken cancellation)
+        private object Search(FolderPolicy policy, JObject args, CancellationToken cancellation)
         {
-            var root = _policy.Authorize(Optional(args, "path") ?? ".", write: false);
+            var root = policy.Authorize(Optional(args, "path") ?? ".", write: false);
             var pattern = Required(args, "pattern");
             var glob = Optional(args, "glob");
             var max = Int(args, "max", 50, 1, MaxSearchMatches);
@@ -210,7 +239,7 @@ namespace NetIntelligentChat.Core.Tools
             var matches = new List<object>();
             var scanned = 0;
             var truncated = false;
-            foreach (var file in EnumerateFiles(root))
+            foreach (var file in EnumerateFiles(policy, root))
             {
                 cancellation.ThrowIfCancellationRequested();
                 if (nameFilter != null && !nameFilter.IsMatch(Path.GetFileName(file)))
@@ -263,7 +292,7 @@ namespace NetIntelligentChat.Core.Tools
             return result;
         }
 
-        private IEnumerable<string> EnumerateFiles(string root)
+        private IEnumerable<string> EnumerateFiles(FolderPolicy policy, string root)
         {
             var pending = new Stack<string>();
             pending.Push(root);
@@ -288,7 +317,7 @@ namespace NetIntelligentChat.Core.Tools
                         if (!SkippedDirectories.Contains(entry.Name))
                             pending.Push(entry.FullName);
                     }
-                    else if (PolicyAllows(entry.FullName))
+                    else if (PolicyAllows(policy, entry.FullName))
                     {
                         yield return entry.FullName;
                     }
@@ -298,11 +327,11 @@ namespace NetIntelligentChat.Core.Tools
 
         private static readonly HashSet<string> SkippedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".git", "node_modules", "bin", "obj", ".vs" };
 
-        private bool PolicyAllows(string path)
+        private static bool PolicyAllows(FolderPolicy policy, string path)
         {
             try
             {
-                _policy.Authorize(path, write: false);
+                policy.Authorize(path, write: false);
                 return true;
             }
             catch (ToolFailure)
@@ -319,9 +348,9 @@ namespace NetIntelligentChat.Core.Tools
 
         // ---- writing ----
 
-        private async Task<McpToolResult> WriteAsync(JObject args, CancellationToken ct)
+        private async Task<McpToolResult> WriteAsync(FolderPolicy policy, JObject args, CancellationToken ct)
         {
-            var path = _policy.Authorize(Required(args, "path"), write: true);
+            var path = policy.Authorize(Required(args, "path"), write: true);
             var content = (string)args["content"];
             if (content == null)
                 throw new ToolFailure("The argument \"content\" is not set.");
@@ -353,9 +382,9 @@ namespace NetIntelligentChat.Core.Tools
             return McpToolResult.Ok(new { written = true, path, bytes = Encoding.UTF8.GetByteCount(content), created = !exists });
         }
 
-        private async Task<McpToolResult> EditAsync(JObject args, CancellationToken ct)
+        private async Task<McpToolResult> EditAsync(FolderPolicy policy, JObject args, CancellationToken ct)
         {
-            var path = _policy.Authorize(Required(args, "path"), write: true);
+            var path = policy.Authorize(Required(args, "path"), write: true);
             var oldText = (string)args["old"];
             var newText = (string)args["new"];
             if (string.IsNullOrEmpty(oldText))

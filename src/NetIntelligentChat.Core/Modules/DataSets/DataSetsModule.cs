@@ -19,8 +19,9 @@ namespace NetIntelligentChat.Core.Modules
             FolderPolicy files = null;
             if (context.Settings.Files.Enabled)
             {
-                var policy = new FolderPolicy(context.Settings.Files.Folders, context.Paths.Protected);
-                if (policy.HasFolders)
+                var policy = context.FileAccess?.CurrentPolicy()
+                    ?? new FolderPolicy(context.Settings.Files.Folders, context.Paths.Protected, context.Settings.Files.ReadAnywhere);
+                if (policy.IsUsable)
                     files = policy;
             }
             context.Providers.Add(DataSetTools.Create(context.DataSets, files, context.Mode, context.Confirmations, context.Log));

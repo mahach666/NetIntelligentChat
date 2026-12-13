@@ -6,9 +6,21 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [0.1.5] - 2026-12-13
 
+### Added
+- **Allow reading any folder on this computer** (Access → Files) and **Allow any host without asking** (Access → Network). Both ask for confirmation and name the risk. Reading anywhere never opens the chat's own settings and history; writing still needs a folder with the write right and a card for every change.
+- The agent can **ask for a folder or a host** it needs: a card with **Allow for this chat**, **Always allow** and **Decline**. “Always allow” adds the folder (or host) to the saved settings without interrupting the answer. A declined card tells the model not to ask again.
+- `FolderPolicy.AuthorizeAsync`, `FileAccessBroker`, `IFolderRequester`, `IAccessMemory`, `ConfirmationDecision.ApprovedAlways`, `ConfirmationRequest.ConfirmLabel` / `RememberLabel`, `ToolModuleContext.FileAccess` / `Access` for hosts that check file paths in their own tools.
+- The system prompt says when files or the network are switched off, so the model tells the user where to turn them on instead of guessing.
+
+### Changed
+- `ChatHostServices.FilePolicy` returns `null` only when file access is off. With access on and an empty folder list it returns a policy that can ask; host tools should call `AuthorizeAsync` (the synchronous `Authorize` never asks).
+- Saved settings and folders allowed on a card apply to the open chat at once; the file tools take a fresh policy on every call.
+
 ### Fixed
 - **Sign in** for Qwen Code no longer ends with a request for an API key. Qwen Code offers only the key method over ACP and signs in through the browser on its own screen, so the button now opens the program in a console window (the confirmation says to choose the Qwen account sign-in in its menu, or type `/auth`, and finish it in the browser). New `engines.json` fields `loginInteractive` and `loginNote` give other programs the same.
 - Qwen Code is started with `--approval-mode default`. Its own default is `auto` (its model approves the actions it judges safe), which skipped the chat's confirmation cards for file edits and commands.
+- The error “computer file access is off” was also shown when access was **on** but the folder list was empty, and the access chip said the same. The messages now tell the truth (off, no folder allowed yet, outside the list, read only, service folder), name the path and the setting to change.
+- Folder lines with the Russian flags `; запись` and `; чтение` (the form the Russian hint suggests) were read as part of the path (and the write flag was lost).
 
 ## [0.1.4] - 2026-12-13
 

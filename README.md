@@ -78,7 +78,7 @@ The [hosting guide](docs/hosting.md) explains every part. A working sample with 
 
 | Module | What it gives | How to leave it out |
 |---|---|---|
-| `files` | The `fs_*` tools inside the folders the user allowed; writes go through a card | Do not call `Module(new FilesModule())`: no settings page, no tools |
+| `files` | The `fs_*` tools inside the folders the user allowed (or any folder for reading, or a folder the agent asks for on a card); writes go through a card | Do not call `Module(new FilesModule())`: no settings page, no tools |
 | `web` | The `web_fetch` tool; the user approves every new host | The same |
 | `mcp` | Extensions: MCP servers over HTTP and, if allowed, local ones | The same |
 | `content` | Rules and commands (`/name`) from the user's folders | The same |
