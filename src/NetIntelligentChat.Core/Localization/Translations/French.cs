@@ -116,7 +116,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Check", "Vérifier" },
             { "Server address, for example http://localhost:8765", "Adresse du serveur, par exemple http://localhost:8765" },
             { "Access key", "Clé d’accès" },
-            { "Check the connection", "Vérifier la connexion" },
+            { "Check the server", "Vérifier le serveur" },
             { "Add a knowledge base…", "Ajouter une base de connaissances…" },
             { "Name (Latin letters, digits, “_” and “-”)", "Nom (lettres latines, chiffres, « _ » et « - »)" },
             { "MCP server address over HTTP (for example http://rag.corp.local/mcp)", "Adresse du serveur MCP en HTTP (par exemple http://rag.corp.local/mcp)" },

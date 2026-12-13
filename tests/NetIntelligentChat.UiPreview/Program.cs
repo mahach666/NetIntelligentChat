@@ -315,7 +315,7 @@ namespace NetIntelligentChat.UiPreview
         public static void Extensions(string work, string theme, string output, string language = "en")
         {
             var host = CreateHost(work, theme, configured: true, language: language, knowledgeBase: true);
-            var window = new SettingsWindow(host) { Width = 780, Height = 900, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+            var window = new SettingsWindow(host) { Width = 780, Height = 1250, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
             window.ShowTab("extensions");
             window.Show();
             Pump();
@@ -328,6 +328,8 @@ namespace NetIntelligentChat.UiPreview
         public static void KnowledgeBase(string work, string theme, string output, string language = "en")
         {
             CreateHost(work, theme, configured: true, language: language);
+            // No chat window is built here, so the theme is applied by hand like the window would do it.
+            ChatTheme.Apply(theme);
             foreach (var accepted in new[] { true, false })
             {
                 var http = new HttpClient(new StandInServer(accepted));
@@ -344,7 +346,8 @@ namespace NetIntelligentChat.UiPreview
                     throw new InvalidOperationException("The check of the stand-in server gave: " + check.Message);
                 dialog.PreviewShow(check);
                 Pump();
-                var content = (FrameworkElement)dialog.Content;
+                // The window's client area, not its Content: the content has margins that a snapshot of it alone would cut off.
+                var content = (FrameworkElement)VisualTreeHelper.GetChild(dialog, 0);
                 Capture(content, dialog.ActualWidth, dialog.ActualHeight, Path.Combine(output, language + "-" + theme + (accepted ? "-knowledge-base-ok.png" : "-knowledge-base-refused.png")), existingWindow: dialog);
                 dialog.Close();
             }

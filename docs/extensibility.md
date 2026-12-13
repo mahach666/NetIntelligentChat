@@ -84,7 +84,7 @@ To save the user from typing headers, **Extensions → Add a knowledge base…**
 2. **Check** connects the way the chat will (handshake, list of tools) and says in one line what works, or what to do: the key was refused, nothing answers at that path, the server cannot be reached.
 3. **Add** creates an ordinary server entry named `ezrag` (`ezrag2`, … if taken) with the key in an encrypted `Authorization: Bearer …` header and the confirmation mode "no question only for read only tools". EzRag marks all four of its tools read only, so searching and reading do not ask; anything a server does not mark still does.
 
-Every server in the Extensions tab also has a **Check the connection** button. The setup is available to hosts without a window as `KnowledgeBaseSetup` (`TryNormalizeAddress`, `Create`, `CheckAsync`).
+Every server in the Extensions tab also has a **Check the server** button. The setup is available to hosts without a window as `KnowledgeBaseSetup` (`TryNormalizeAddress`, `Create`, `CheckAsync`).
 
 ## How a module and the chat find each other
 

@@ -87,7 +87,7 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBox _serverCommand = new TextBox();
         private readonly TextBox _serverArgs = new TextBox();
         private readonly TextBox _serverEnv = Multiline(50);
-        private readonly Button _serverCheck = new Button { Content = Loc.T("Check the connection"), Padding = new Thickness(10, 2, 10, 2), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+        private readonly Button _serverCheck = new Button { Content = Loc.T("Check the server"), Padding = new Thickness(10, 2, 10, 2), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
         private readonly TextBlock _serverCheckResult = Note();
         private readonly ComboBox _serverConfirm = new ComboBox { ItemsSource = ConfirmModes(), DisplayMemberPath = "Value", SelectedValuePath = "Key" };
         private readonly CheckBox _allowLocal = new CheckBox

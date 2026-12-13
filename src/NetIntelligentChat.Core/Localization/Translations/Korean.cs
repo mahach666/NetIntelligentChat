@@ -116,7 +116,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Check", "확인" },
             { "Server address, for example http://localhost:8765", "서버 주소(예: http://localhost:8765)" },
             { "Access key", "액세스 키" },
-            { "Check the connection", "연결 확인" },
+            { "Check the server", "서버 확인" },
             { "Add a knowledge base…", "지식 베이스 추가…" },
             { "Name (Latin letters, digits, “_” and “-”)", "이름(라틴 문자, 숫자, “_”, “-”)" },
             { "MCP server address over HTTP (for example http://rag.corp.local/mcp)", "HTTP로 접속하는 MCP 서버 주소(예: http://rag.corp.local/mcp)" },

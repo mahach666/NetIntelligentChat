@@ -116,7 +116,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Check", "確認" },
             { "Server address, for example http://localhost:8765", "サーバーのアドレス（例：http://localhost:8765）" },
             { "Access key", "アクセスキー" },
-            { "Check the connection", "接続を確認" },
+            { "Check the server", "サーバーを確認" },
             { "Add a knowledge base…", "ナレッジベースを追加…" },
             { "Name (Latin letters, digits, “_” and “-”)", "名前（ラテン文字、数字、「_」、「-」）" },
             { "MCP server address over HTTP (for example http://rag.corp.local/mcp)", "HTTP で接続する MCP サーバーのアドレス（例：http://rag.corp.local/mcp）" },

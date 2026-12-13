@@ -116,7 +116,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Check", "检查" },
             { "Server address, for example http://localhost:8765", "服务器地址，例如 http://localhost:8765" },
             { "Access key", "访问密钥" },
-            { "Check the connection", "检查连接" },
+            { "Check the server", "检查服务器" },
             { "Add a knowledge base…", "添加知识库…" },
             { "Name (Latin letters, digits, “_” and “-”)", "名称（拉丁字母、数字、“_”和“-”）" },
             { "MCP server address over HTTP (for example http://rag.corp.local/mcp)", "通过 HTTP 访问的 MCP 服务器地址（例如 http://rag.corp.local/mcp）" },
