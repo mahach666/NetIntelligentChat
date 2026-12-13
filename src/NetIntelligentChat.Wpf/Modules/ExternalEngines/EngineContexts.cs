@@ -33,9 +33,21 @@ namespace NetIntelligentChat.Wpf.Modules
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    profile.ProductId),
+                    profile.ProductId)
+                    .Concat(InstalledByChat(paths))
+                    .ToArray(),
                 Catalog = CliCatalog.Current,
             };
+        }
+
+        /// <summary>Where the "Install" button puts npm-based CLIs: in the chat's own data folder, wherever the host keeps it.</summary>
+        private static IEnumerable<string> InstalledByChat(ChatPaths paths)
+        {
+            if (paths == null)
+                yield break;
+            var prefix = EngineInstaller.PrefixOf(paths);
+            yield return prefix;
+            yield return System.IO.Path.Combine(prefix, "bin");
         }
     }
 }

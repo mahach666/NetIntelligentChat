@@ -1,0 +1,401 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Acp;
+using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Extensions;
+using NetIntelligentChat.Core.Rpc;
+using NetIntelligentChat.Core.Settings;
+using Xunit;
+
+namespace NetIntelligentChat.Core.Tests
+{
+    /// <summary>
+    /// What was found when the catalog CLIs were started for real (2026-12-13): the sign-in methods they really offer, programs that open a session
+    /// without being signed in, models that arrive as a session option, and Windows launch details.
+    /// </summary>
+    [Collection("Loc")]
+    public class LiveFindingsTests
+    {
+        private static string FakeEngineDll => Path.Combine(AppContext.BaseDirectory, "fake-engine", "NetIntelligentChat.FakeEngine.dll");
+
+        private static EngineLaunch Launch(params string[] arguments) => new EngineLaunch
+        {
+            DisplayName = "Fake",
+            FileName = "dotnet",
+            Arguments = new[] { FakeEngineDll }.Concat(arguments).ToArray(),
+            WorkingDirectory = Path.GetTempPath(),
+        };
+
+        // ---- sign-in methods as the real programs list them ----
+
+        // Codex (@agentclientprotocol/codex-acp 2.14.1): the API key method comes first, the ChatGPT one is the one that opens a login page.
+        private const string CodexMethods = @"[
+            { ""id"": ""api-key"", ""name"": ""API Key"", ""description"": ""Use an API key to authenticate"", ""_meta"": { ""api-key"": { ""provider"": ""openai"" } } },
+            { ""id"": ""chat-gpt"", ""name"": ""ChatGPT"", ""description"": ""Use ChatGPT to authenticate"" } ]";
+
+        // Gemini CLI 0.73.0.
+        private const string GeminiMethods = @"[
+            { ""id"": ""oauth-personal"", ""name"": ""Log in with Google"", ""description"": ""Log in with your Google account"" },
+            { ""id"": ""gemini-api-key"", ""name"": ""Gemini API key"", ""description"": ""Use an API key with Gemini Developer API"", ""_meta"": { ""api-key"": { ""provider"": ""google"" } } },
+            { ""id"": ""vertex-ai"", ""name"": ""Vertex AI"", ""description"": ""Use an API key with Vertex AI GenAI API"" },
+            { ""id"": ""gateway"", ""name"": ""AI API Gateway"", ""description"": ""Use a custom AI API Gateway"" } ]";
+
+        // GitHub Copilot CLI 1.0.125: no type, the console sign-in is described in _meta.
+        private const string CopilotMethods = @"[
+            { ""id"": ""copilot-login"", ""name"": ""Log in with Copilot CLI"", ""description"": ""Run `copilot login` in the terminal"",
+              ""_meta"": { ""terminal-auth"": { ""command"": ""CMD_PATH"", ""args"": [ ""login"" ], ""label"": ""Copilot Login"" } } } ]";
+
+        // Kimi Code 2.9: a standard terminal method and the same thing in _meta.
+        private const string KimiMethods = @"[
+            { ""id"": ""login"", ""type"": ""terminal"", ""name"": ""Login with Kimi account"", ""description"": ""Open the device-code login flow in a terminal."", ""args"": [ ""--login"" ], ""env"": {},
+              ""_meta"": { ""terminal-auth"": { ""type"": ""terminal"", ""command"": ""/x/kimi"", ""args"": [ ""login"" ], ""env"": {} } } } ]";
+
+        // Qwen Code 0.29: an OpenAI-compatible key from the environment.
+        private const string QwenMethods = @"[
+            { ""id"": ""openai"", ""name"": ""Use OpenAI API key"", ""description"": ""Requires setting the `OPENAI_API_KEY` environment variable"", ""_meta"": { ""type"": ""terminal"", ""args"": [ ""--auth-type=openai"" ] } } ]";
+
+        // claude-agent-acp 0.117.
+        private const string ClaudeMethods = @"[
+            { ""id"": ""claude-login"", ""name"": ""Log in with Claude"", ""description"": ""Run `claude /login` in the terminal"", ""type"": ""terminal"", ""args"": [ ""--cli"" ] },
+            { ""id"": ""console-login"", ""name"": ""Anthropic Console"", ""description"": ""Use Anthropic Console (API usage billing)"", ""type"": ""terminal"", ""args"": [ ""--cli"", ""auth"", ""login"", ""--console"" ] } ]";
+
+        [Fact]
+        public void Codex_signs_in_with_the_ChatGPT_page_never_with_the_key_method_that_comes_first()
+        {
+            var methods = AcpClient.ParseAuthMethods(JArray.Parse(CodexMethods));
+
+            Assert.True(methods[0].NeedsKey);
+            Assert.Equal(AcpAuthKind.ApiKey, methods[0].Kind);
+            var choice = EngineSignIn.Choose(new EngineLaunch(), methods);
+            Assert.Equal(AcpAuthKind.Browser, choice.Kind);
+            Assert.Equal("chat-gpt", choice.Method.Id);
+        }
+
+        [Fact]
+        public void Gemini_signs_in_with_Google_and_the_key_methods_are_recognised()
+        {
+            var methods = AcpClient.ParseAuthMethods(JArray.Parse(GeminiMethods));
+
+            Assert.Equal(new[] { AcpAuthKind.Browser, AcpAuthKind.ApiKey, AcpAuthKind.ApiKey, AcpAuthKind.ApiKey }, methods.Select(m => m.Kind).ToArray());
+            Assert.Equal("oauth-personal", EngineSignIn.Choose(new EngineLaunch(), methods).Method.Id);
+        }
+
+        [Fact]
+        public void Copilot_console_sign_in_comes_from_the_meta_hint_and_runs_the_native_program()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var native = Path.Combine(dir.Path, "copilot-native");
+                File.WriteAllText(native, "x");
+                var methods = AcpClient.ParseAuthMethods(JArray.Parse(CopilotMethods.Replace("CMD_PATH", native.Replace("\\", "\\\\"))));
+
+                Assert.True(methods[0].IsTerminal);
+                Assert.Equal(native, methods[0].Command);
+                Assert.Equal(new[] { "login" }, methods[0].Args);
+
+                // The engine itself was started through a batch shim with --acp: the sign-in must not reuse either.
+                var launch = new EngineLaunch { DisplayName = "Copilot", FileName = "C:\\npm\\copilot.cmd", Arguments = new[] { "--acp" } };
+                var choice = EngineSignIn.Choose(launch, methods);
+                Assert.Equal(AcpAuthKind.Terminal, choice.Kind);
+                var plan = EngineSignIn.PlanTerminal(launch, choice.Method);
+                Assert.True(plan.Allowed);
+                Assert.Equal(native, plan.FileName);
+                Assert.Equal(new[] { "login" }, plan.Arguments);
+                Assert.False(plan.ThroughShell);
+            }
+        }
+
+        [Fact]
+        public void A_meta_command_that_is_not_on_this_computer_is_refused()
+        {
+            var methods = AcpClient.ParseAuthMethods(JArray.Parse(CopilotMethods.Replace("CMD_PATH", "C:\\\\nowhere\\\\copilot.exe")));
+
+            var plan = EngineSignIn.PlanTerminal(new EngineLaunch { DisplayName = "Copilot", FileName = "copilot" }, methods[0]);
+
+            Assert.False(plan.Allowed);
+            Assert.Contains("not on this computer", plan.Reason);
+        }
+
+        [Fact]
+        public void Kimi_uses_its_standard_terminal_method_and_appends_the_arguments_to_the_engine_invocation()
+        {
+            var methods = AcpClient.ParseAuthMethods(JArray.Parse(KimiMethods));
+
+            Assert.Null(methods[0].Command);
+            var plan = EngineSignIn.PlanTerminal(new EngineLaunch { DisplayName = "Kimi", FileName = "C:\\tools\\kimi.exe", Arguments = new[] { "acp" } }, methods[0]);
+            Assert.Equal(new[] { "acp", "--login" }, plan.Arguments);
+        }
+
+        [Fact]
+        public void Qwen_asks_for_a_key_and_names_the_variable()
+        {
+            var methods = AcpClient.ParseAuthMethods(JArray.Parse(QwenMethods));
+
+            Assert.Equal(AcpAuthKind.ApiKey, methods[0].Kind);
+            Assert.Equal(new[] { "OPENAI_API_KEY" }, methods[0].Variables);
+            var choice = EngineSignIn.Choose(new EngineLaunch(), methods);
+            Assert.Null(choice.Kind);
+            Assert.Equal(new[] { "OPENAI_API_KEY" }, choice.Variables);
+        }
+
+        [Fact]
+        public void The_catalog_can_limit_which_methods_run_and_adds_its_own_console_command()
+        {
+            var methods = AcpClient.ParseAuthMethods(JArray.Parse(ClaudeMethods));
+
+            Assert.Equal("claude-login", EngineSignIn.Choose(new EngineLaunch(), methods).Method.Id);
+            var onlyConsole = EngineSignIn.Choose(new EngineLaunch { AllowedAuthMethods = new[] { "console-login" } }, methods);
+            Assert.Equal("console-login", onlyConsole.Method.Id);
+
+            var none = EngineSignIn.Choose(new EngineLaunch { AllowedAuthMethods = new string[0] }, methods);
+            Assert.Null(none.Kind);
+
+            var fallback = EngineSignIn.Choose(new EngineLaunch
+            {
+                AllowedAuthMethods = new string[0],
+                ConsoleSignIn = new EngineLaunch { DisplayName = "Kilo", FileName = "C:\\npm\\kilo.cmd", Arguments = new[] { "auth", "login" } },
+            }, methods);
+            Assert.Equal(AcpAuthKind.Terminal, fallback.Kind);
+            Assert.Equal("C:\\npm\\kilo.cmd", fallback.Method.Command);
+            Assert.Equal(new[] { "auth", "login" }, fallback.Method.Args);
+        }
+
+        // ---- the console sign-in on Windows ----
+
+        [Fact]
+        public void A_batch_shim_may_run_a_console_sign_in_when_everything_is_plain()
+        {
+            EngineSignIn.WindowsRulesForTests = true;
+            try
+            {
+                var method = new AcpAuthMethod { Id = "t", Type = "terminal", Args = new[] { "--login" } };
+                var plan = EngineSignIn.PlanTerminal(new EngineLaunch { DisplayName = "Kimi", FileName = "C:\\Users\\Test User\\AppData\\Roaming\\npm\\kimi.cmd", Arguments = new[] { "acp" } }, method);
+
+                Assert.True(plan.Allowed);
+                Assert.True(plan.ThroughShell);
+                Assert.Equal(new[] { "acp", "--login" }, plan.Arguments);
+            }
+            finally
+            {
+                EngineSignIn.WindowsRulesForTests = null;
+            }
+        }
+
+        [Theory]
+        [InlineData("C:\\npm\\kimi.cmd", "--login&calc")]
+        [InlineData("C:\\npm\\kimi.cmd", "%PATH%")]
+        [InlineData("C:\\npm\\kimi.cmd", "a|b")]
+        [InlineData("C:\\npm\\kimi.cmd", "say \"x\"")]
+        [InlineData("C:\\npm\\kimi.exe", "--login&calc")]
+        [InlineData("C:\\npm & calc\\kimi.cmd", "--login")]
+        public void Characters_that_cmd_exe_treats_specially_are_refused_on_Windows(string program, string argument)
+        {
+            EngineSignIn.WindowsRulesForTests = true;
+            try
+            {
+                var plan = EngineSignIn.PlanTerminal(new EngineLaunch { DisplayName = "Kimi", FileName = program }, new AcpAuthMethod { Id = "t", Type = "terminal", Args = new[] { argument } });
+
+                Assert.False(plan.Allowed);
+                Assert.Contains("not plain enough", plan.Reason);
+            }
+            finally
+            {
+                EngineSignIn.WindowsRulesForTests = null;
+            }
+        }
+
+        [Theory]
+        [InlineData(true, "npx.cmd")]
+        [InlineData(false, "npx")]
+        public void The_npm_shim_with_a_Windows_extension_wins_over_the_bare_script_on_Windows(bool windows, string expected)
+        {
+            using (var dir = new TempDirectory())
+            {
+                foreach (var name in new[] { "npx", "npx.cmd", "npx.ps1" })
+                    File.WriteAllText(Path.Combine(dir.Path, name), "x");
+
+                Assert.Equal(Path.Combine(dir.Path, expected), McpExtensions.ResolveCommand("npx", dir.Path, windows));
+            }
+        }
+
+        // ---- models as a session option ----
+
+        [Fact]
+        public void Models_are_read_from_the_model_option_flat_or_in_groups()
+        {
+            var info = new AcpSessionInfo();
+            AcpClient.ReadModelOption(JArray.Parse(@"[
+                { ""id"": ""mode"", ""category"": ""mode"", ""type"": ""select"", ""currentValue"": ""a"", ""options"": [ { ""value"": ""a"", ""name"": ""A"" } ] },
+                { ""id"": ""model"", ""category"": ""model"", ""type"": ""select"", ""currentValue"": ""sonnet"", ""options"": [
+                    { ""value"": ""opus"", ""name"": ""Opus"" },
+                    { ""group"": ""g"", ""name"": ""More"", ""options"": [ { ""value"": ""sonnet"", ""name"": ""Sonnet"" }, { ""value"": ""haiku"", ""name"": ""Haiku"" } ] } ] } ]"), info);
+
+            Assert.Equal("model", info.ModelOptionId);
+            Assert.Equal("sonnet", info.CurrentModelId);
+            Assert.Equal(new[] { "opus", "sonnet", "haiku" }, info.Models.Select(m => m.Id).ToArray());
+        }
+
+        [Fact]
+        public async Task A_model_offered_as_a_session_option_is_chosen_with_set_config_option()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var launch = Launch("--config-options");
+                var sink = new RecordingAnswer();
+                var peerProcess = EngineProcess.Start(launch);
+                try
+                {
+                    var peer = new JsonRpcPeer(peerProcess.Output, peerProcess.Input);
+                    var acp = new AcpClient(peer, sink);
+                    peer.Start();
+                    await acp.InitializeAsync("test", "1", CancellationToken.None);
+                    var info = await acp.NewSessionAsync(dir.Path, new AcpMcpServer[0], CancellationToken.None);
+                    Assert.Equal("model", info.ModelOptionId);
+                    Assert.Equal(new[] { "m1", "m2" }, info.Models.Select(m => m.Id).ToArray());
+
+                    await acp.SelectModelAsync(info, "m2", CancellationToken.None);
+                    await acp.PromptAsync(info.SessionId, "model", CancellationToken.None);
+                    Assert.Equal("model=m2", sink.Text);
+                }
+                finally
+                {
+                    peerProcess.Dispose();
+                }
+            }
+        }
+
+        // ---- the Check button proves that the program answers ----
+
+        [Fact]
+        public async Task A_program_that_answers_the_test_message_is_ready_and_says_how_long_it_took()
+        {
+            var result = await EngineProbe.RunAsync(Launch(), Path.GetTempPath(), TimeSpan.FromSeconds(30), CancellationToken.None, "echo OK");
+
+            Assert.Equal(EngineProbeStatus.Ready, result.Status);
+            Assert.Contains("answered the test message", result.Message);
+        }
+
+        [Fact]
+        public async Task A_program_that_opens_a_session_but_has_no_key_is_reported_as_not_signed_in_with_the_reason_from_data()
+        {
+            var result = await EngineProbe.RunAsync(Launch(), Path.GetTempPath(), TimeSpan.FromSeconds(30), CancellationToken.None, "noauth now");
+
+            Assert.Equal(EngineProbeStatus.SignInRequired, result.Status);
+            Assert.Contains("No API key found", result.Message);
+        }
+
+        [Fact]
+        public async Task A_sign_in_error_sent_as_the_answer_text_is_recognised()
+        {
+            var result = await EngineProbe.RunAsync(Launch(), Path.GetTempPath(), TimeSpan.FromSeconds(30), CancellationToken.None, "textauth now");
+
+            Assert.Equal(EngineProbeStatus.SignInRequired, result.Status);
+            Assert.Contains("not signed in", result.Message);
+        }
+
+        [Fact]
+        public async Task A_program_that_ends_the_turn_without_text_has_not_answered()
+        {
+            var result = await EngineProbe.RunAsync(Launch(), Path.GetTempPath(), TimeSpan.FromSeconds(30), CancellationToken.None, "silent now");
+
+            Assert.Equal(EngineProbeStatus.Failed, result.Status);
+            Assert.Contains("sent no answer", result.Message);
+        }
+
+        [Fact]
+        public async Task Without_a_test_message_the_probe_stays_a_handshake_only()
+        {
+            var result = await EngineProbe.RunAsync(Launch(), Path.GetTempPath(), TimeSpan.FromSeconds(30), CancellationToken.None);
+
+            Assert.Equal(EngineProbeStatus.Ready, result.Status);
+            Assert.DoesNotContain("test message", result.Message);
+        }
+
+        [Fact]
+        public void The_reason_an_engine_keeps_in_data_is_shown_with_its_error()
+        {
+            var error = new JsonRpcException(-32603, "Internal error", JObject.Parse(@"{ ""details"": ""No API key found for unknown."" }"));
+
+            Assert.Equal("Internal error: No API key found for unknown.", AcpClient.Describe(error));
+            Assert.Equal("boom", AcpClient.Describe(new JsonRpcException(-32603, "boom")));
+            Assert.Equal("Authentication required", AcpClient.Describe(new JsonRpcException(-32000, "Authentication required", JObject.Parse(@"{ ""details"": ""authentication required"" }"))));
+        }
+
+        [Fact]
+        public void The_reason_may_be_a_plain_string_or_nested_in_data()
+        {
+            Assert.Equal("Internal error: GOOSE_PROVIDER is not set", AcpClient.Describe(new JsonRpcException(-32603, "Internal error", new Newtonsoft.Json.Linq.JValue("GOOSE_PROVIDER is not set"))));
+            Assert.Equal("Internal error: no provider", AcpClient.Describe(new JsonRpcException(-32603, "Internal error", JObject.Parse(@"{ ""error"": { ""message"": ""no provider"" } }"))));
+            Assert.Equal("Authentication required", AcpClient.Describe(new JsonRpcException(-32000, "Authentication required", JObject.Parse(@"{ ""authMethods"": [ { ""id"": ""x"" } ] }"))));
+        }
+
+        // ---- catalog entries as found on a real computer ----
+
+        [Fact]
+        public void Junie_is_found_as_a_batch_file_and_started_through_the_command_processor()
+        {
+            var junie = CliCatalog.Find(CliCatalog.BuiltIn, "junie");
+            Assert.Contains("junie.bat", junie.Executables);
+
+            using (var bin = new TempDirectory())
+            {
+                var file = Path.Combine(bin.Path, "junie.bat");
+                File.WriteAllText(file, "");
+                var result = CliLauncher.Resolve(junie, new ChatSettings(), bin.Path, null);
+                Assert.Equal(CliAvailability.Installed, result.Availability);
+                Assert.Equal(file, result.FileName);
+            }
+        }
+
+        [Fact]
+        public void The_Cursor_installer_folder_is_searched()
+        {
+            var directories = EngineLocator.WellKnownDirectories(@"C:\Users\a", @"C:\Users\a\AppData\Roaming", @"C:\Users\a\AppData\Local").ToArray();
+            Assert.Contains(directories, d => d.Replace('/', '\\').EndsWith("cursor-agent", StringComparison.OrdinalIgnoreCase));
+        }
+
+        [Fact]
+        public void Claude_signs_in_only_with_the_Console_account_and_Kilo_ignores_its_empty_ACP_method()
+        {
+            var claude = CliCatalog.Find(CliCatalog.BuiltIn, "claude");
+            Assert.Equal(new[] { "console-login" }, claude.AuthMethods);
+
+            var kilo = CliCatalog.Find(CliCatalog.BuiltIn, "kilo");
+            Assert.Empty(kilo.AuthMethods);
+            Assert.Equal(new[] { "auth", "login" }, kilo.LoginArguments);
+
+            // the sign-in of the catalog is used when every ACP method is left out
+            var launch = new EngineLaunch
+            {
+                DisplayName = "Kilo",
+                FileName = "kilo",
+                AllowedAuthMethods = kilo.AuthMethods,
+                ConsoleSignIn = new EngineLaunch { DisplayName = "Kilo", FileName = "kilo", Arguments = kilo.LoginArguments },
+            };
+            var choice = EngineSignIn.Choose(launch, new[] { new AcpAuthMethod { Id = "kilo-login", Name = "Login" } });
+            Assert.Equal(AcpAuthKind.Terminal, choice.Kind);
+            Assert.Equal(new[] { "auth", "login" }, choice.Method.Args);
+        }
+
+        private sealed class RecordingAnswer : IAcpHandler
+        {
+            private readonly System.Text.StringBuilder _text = new System.Text.StringBuilder();
+
+            public string Text => _text.ToString();
+
+            public void OnUpdate(string sessionId, AcpUpdate update)
+            {
+                if (update.Kind == AcpUpdateKind.AgentMessage)
+                    _text.Append(update.Text);
+            }
+
+            public Task<AcpPermissionDecision> OnPermissionAsync(AcpPermissionRequest request, CancellationToken cancellation) =>
+                Task.FromResult(AcpPermissionDecision.Cancel());
+        }
+    }
+}

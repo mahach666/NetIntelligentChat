@@ -4,6 +4,22 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- The **Install** button for command-line agents that are npm packages: shows the exact command, installs for the current user only into the chat's data folder and checks the program afterwards.
+- `tools/CliLive`, a console harness for live checks of the agent catalog (list, probe, a full chat turn with a tool call through the bridge, MCP servers over stdio and HTTP), and the PowerShell and Node scripts in `tools/cli-live`.
+- `engines.json` fields `loginArguments` (the program's own console sign-in) and `authMethods` (which ACP sign-in methods the chat may run).
+
+### Changed
+- **Check the program** and **Sign in** send a test message and report the answer. Programs that open a session without a sign-in (Claude adapter, Auggie) were reported as ready before.
+- The sign-in picks the method that can actually work (a browser method that needs no key, then a console method, then the catalog's console command, then a key) instead of the first one the program lists. Codex lists its API-key method first.
+- The reason a program keeps in the `data` of an error (“Internal error” plus the real cause) is shown.
+- Models are also read from the session option with the category `model` (Claude adapter, Kilo, Codex), and chosen with `session/set_config_option`.
+- Console sign-in works for `.cmd` programs (every npm CLI on Windows): the arguments must be plain, and the window stays open on an error.
+- Claude adapter: only the Anthropic Console sign-in is offered; Kilo uses `kilo auth login`; Kimi needs Node.js 22; Qwen lists the OpenAI-compatible variables; Junie is found as `junie.bat`; the Cursor installer folder is searched.
+
+### Fixed
+- MCP servers started through `npx` on Windows: `npx.cmd` is preferred to the script without an extension that cannot be started.
+
 ## [0.1.1] - 2026-12-12
 
 ### Added

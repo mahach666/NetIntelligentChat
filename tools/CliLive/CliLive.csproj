@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Console harness for live checks of the agent CLI catalog: the same launcher, probe, sign-in and ACP connection the chat uses,
+       without the chat window. net48 is the runtime of the Pilot client; net8.0 lets it run on Linux. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net48</TargetFrameworks>
+    <RootNamespace>NetIntelligentChat.CliLive</RootNamespace>
+    <AssemblyName>CliLive</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetIntelligentChat.Core\NetIntelligentChat.Core.csproj" />
+  </ItemGroup>
+
+</Project>

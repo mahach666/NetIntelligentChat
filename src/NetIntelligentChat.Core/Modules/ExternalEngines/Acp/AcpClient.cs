@@ -2,6 +2,7 @@ using NetIntelligentChat.Core.Chat;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -73,6 +74,7 @@ namespace NetIntelligentChat.Core.Acp
                 var id = (string)item?["id"];
                 if (string.IsNullOrEmpty(id))
                     continue;
+                var meta = item["_meta"] as JObject;
                 var method = new AcpAuthMethod
                 {
                     Id = id,
@@ -86,10 +88,39 @@ namespace NetIntelligentChat.Core.Acp
                     foreach (var property in env.Properties())
                         method.Env[property.Name] = (string)property.Value ?? "";
                 }
+
+                // Several engines (Copilot, Kimi) describe the console sign-in in _meta["terminal-auth"]: {command, args, env}. An engine that gave
+                // no standard terminal type for it (Copilot) is treated as a terminal method with that command.
+                if (meta?["terminal-auth"] is JObject terminal && !method.IsTerminal)
+                {
+                    var command = (string)terminal["command"];
+                    if (!string.IsNullOrWhiteSpace(command))
+                    {
+                        method.Type = AcpAuthMethod.TerminalType;
+                        method.Command = command;
+                        method.Args = (terminal["args"] as JArray)?.Select(a => (string)a).Where(a => a != null).ToArray() ?? new string[0];
+                        if (terminal["env"] is JObject terminalEnv)
+                        {
+                            foreach (var property in terminalEnv.Properties())
+                                method.Env[property.Name] = (string)property.Value ?? "";
+                        }
+                    }
+                }
+
+                var text = (method.Name ?? "") + " " + (method.Description ?? "") + " " + method.Id;
+                method.Variables = VariablePattern.Matches(method.Description ?? "").Cast<Match>().Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal).ToArray();
+                method.NeedsKey = !method.IsTerminal
+                    && (meta?["api-key"] != null
+                        || method.Variables.Length > 0
+                        || KeyWords.IsMatch(text));
                 list.Add(method);
             }
             return list.ToArray();
         }
+
+        // Variable names in a method description: `OPENAI_API_KEY`, "the GEMINI_API_KEY variable".
+        private static readonly Regex VariablePattern = new Regex(@"(?<![A-Za-z0-9_])([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?![A-Za-z0-9_])", RegexOptions.Compiled);
+        private static readonly Regex KeyWords = new Regex(@"api[\s_-]*key|vertex|gateway|access[\s_-]*token|environment variable", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         /// <summary>true when a JSON-RPC error means that the engine wants the user to sign in first (code -32000, ACP "auth_required", or the usual wording).</summary>
         public static bool IsAuthRequired(JsonRpcException error)
@@ -108,6 +139,38 @@ namespace NetIntelligentChat.Core.Acp
 
         public const int AuthRequiredCode = -32000;
 
+        /// <summary>The error text with the reason the engine put into <c>data</c> ("details" or "message"): many engines answer "Internal error" and keep the cause there.</summary>
+        public static string Describe(JsonRpcException error)
+        {
+            if (error == null)
+                return "";
+            var detail = DetailOf(error.Data as JToken, 0);
+            if (string.IsNullOrWhiteSpace(detail) || (error.Message ?? "").IndexOf(detail, StringComparison.OrdinalIgnoreCase) >= 0)
+                return error.Message ?? "";
+            return (error.Message ?? "").TrimEnd('.', ' ') + ": " + detail.Trim();
+        }
+
+        private static readonly string[] DetailKeys = { "details", "message", "error", "reason", "cause", "description" };
+
+        /// <summary>The readable reason inside the <c>data</c> of an error: a plain string, or the first of the usual keys (nested one level, e.g. <c>error.message</c>).</summary>
+        private static string DetailOf(JToken data, int depth)
+        {
+            if (data == null || depth > 2)
+                return null;
+            if (data.Type == JTokenType.String)
+                return (string)data;
+            if (data is JObject obj)
+            {
+                foreach (var key in DetailKeys)
+                {
+                    var text = DetailOf(obj[key], depth + 1);
+                    if (!string.IsNullOrWhiteSpace(text))
+                        return text;
+                }
+            }
+            return null;
+        }
+
         public Task AuthenticateAsync(string methodId, CancellationToken cancellation) =>
             _peer.SendRequestAsync("authenticate", new JObject { ["methodId"] = methodId }, cancellation);
 
@@ -124,7 +187,7 @@ namespace NetIntelligentChat.Core.Acp
                 throw new JsonRpcException(RpcCodes.InternalError, "The engine did not return a session identifier");
 
             var models = result["models"];
-            return new AcpSessionInfo
+            var info = new AcpSessionInfo
             {
                 SessionId = sessionId,
                 CurrentModelId = (string)models?["currentModelId"],
@@ -132,11 +195,54 @@ namespace NetIntelligentChat.Core.Acp
                     .Select(m => new AcpModelChoice { Id = (string)(m["modelId"] ?? m["id"]), Name = (string)m["name"] })
                     .Where(m => m.Id != null).ToArray() ?? new AcpModelChoice[0],
             };
+            if (info.Models.Length == 0)
+                ReadModelOption(result["configOptions"], info);
+            return info;
+        }
+
+        /// <summary>The stable way an engine offers models: a <c>configOptions</c> entry of category "model" (a select, flat or in groups).</summary>
+        internal static void ReadModelOption(JToken configOptions, AcpSessionInfo info)
+        {
+            foreach (var option in (configOptions as JArray) ?? new JArray())
+            {
+                var isModel = string.Equals((string)option["category"], "model", StringComparison.OrdinalIgnoreCase) || (string)option["id"] == "model";
+                if (!isModel || !string.Equals((string)option["type"] ?? "select", "select", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var choices = new List<AcpModelChoice>();
+                foreach (var item in (option["options"] as JArray) ?? new JArray())
+                {
+                    if (item["options"] is JArray group)
+                    {
+                        choices.AddRange(group.Select(g => new AcpModelChoice { Id = (string)g["value"], Name = (string)g["name"] }));
+                        continue;
+                    }
+                    choices.Add(new AcpModelChoice { Id = (string)item["value"], Name = (string)item["name"] });
+                }
+                choices = choices.Where(c => !string.IsNullOrEmpty(c.Id)).ToList();
+                if (choices.Count == 0)
+                    continue;
+
+                info.ModelOptionId = (string)option["id"];
+                info.Models = choices.ToArray();
+                info.CurrentModelId = (string)option["currentValue"] ?? info.CurrentModelId;
+                return;
+            }
         }
 
         /// <summary>Model selection (the unstable ACP method session/set_model). Not all engines know it.</summary>
         public Task SetModelAsync(string sessionId, string modelId, CancellationToken cancellation) =>
             _peer.SendRequestAsync("session/set_model", new JObject { ["sessionId"] = sessionId, ["modelId"] = modelId }, cancellation);
+
+        /// <summary>Model selection the stable way: <c>session/set_config_option</c> for the session option that lists the models.</summary>
+        public Task SetModelOptionAsync(string sessionId, string optionId, string modelId, CancellationToken cancellation) =>
+            _peer.SendRequestAsync("session/set_config_option", new JObject { ["sessionId"] = sessionId, ["configId"] = optionId, ["value"] = modelId }, cancellation);
+
+        /// <summary>Chooses the model in the way the session offered its models.</summary>
+        public Task SelectModelAsync(AcpSessionInfo session, string modelId, CancellationToken cancellation) =>
+            string.IsNullOrEmpty(session.ModelOptionId)
+                ? SetModelAsync(session.SessionId, modelId, cancellation)
+                : SetModelOptionAsync(session.SessionId, session.ModelOptionId, modelId, cancellation);
 
         /// <summary>One turn: returns stopReason (end_turn, max_tokens, max_turn_requests, refusal, cancelled).</summary>
         public async Task<string> PromptAsync(string sessionId, string text, CancellationToken cancellation)

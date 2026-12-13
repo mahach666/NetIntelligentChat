@@ -34,6 +34,15 @@ namespace NetIntelligentChat.Core.Rpc
 
         /// <summary>true: the host's system prompt is delivered by the engine's configuration. Otherwise it is added to the first request.</summary>
         public bool SystemPromptDelivered { get; set; }
+
+        /// <summary>
+        /// A console sign-in of the program that does not go through ACP: the program's own file (and the npx part, if it runs through npx) with the
+        /// catalog's sign-in arguments. Null: the catalog has none for this engine.
+        /// </summary>
+        public EngineLaunch ConsoleSignIn { get; set; }
+
+        /// <summary>Identifiers of the ACP sign-in methods the chat may run; null: all. See <see cref="Acp.CliEngine.AuthMethods"/>.</summary>
+        public string[] AllowedAuthMethods { get; set; }
     }
 
     /// <summary>The engine's child process with redirected streams. It ends together with the chat and its descendants.</summary>

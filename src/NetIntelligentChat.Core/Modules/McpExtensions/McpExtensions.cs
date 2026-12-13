@@ -288,8 +288,8 @@ namespace NetIntelligentChat.Core.Extensions
             };
         }
 
-        /// <summary>Finds the program: a full path as is, otherwise a search in PATH with the extensions .exe, .cmd, .bat (npx on Windows is npx.cmd).</summary>
-        public static string ResolveCommand(string command, string pathVariable)
+        /// <summary>Finds the program: a full path as is, otherwise a search in PATH with the extensions .exe, .cmd, .bat (npx on Windows is npx.cmd; the extension-less script npm leaves beside it cannot be started).</summary>
+        public static string ResolveCommand(string command, string pathVariable, bool? windowsRules = null)
         {
             if (string.IsNullOrWhiteSpace(command))
                 return null;
@@ -297,7 +297,9 @@ namespace NetIntelligentChat.Core.Extensions
             if (Path.IsPathRooted(text))
                 return File.Exists(text) ? text : null;
 
-            var extensions = new[] { "", ".exe", ".cmd", ".bat" };
+            // On Windows npm puts three files next to each other: "npx" (a shell script that Windows cannot start), "npx.cmd" and "npx.ps1".
+            // The file with a Windows extension must win, so the bare name comes last there.
+            var extensions = (windowsRules ?? Path.DirectorySeparatorChar == '\\') ? new[] { ".exe", ".cmd", ".bat", "" } : new[] { "", ".exe", ".cmd", ".bat" };
             foreach (var directory in (pathVariable ?? "").Split(Path.PathSeparator).Select(d => d.Trim().Trim('"')).Where(d => d.Length > 0))
             {
                 foreach (var extension in extensions)

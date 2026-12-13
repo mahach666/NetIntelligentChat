@@ -36,6 +36,18 @@ namespace NetIntelligentChat.Core.Acp
         /// <summary>How to sign in to the engine's service (English text). The engine does it itself; the chat only shows the instruction.</summary>
         public string SignInHint { get; set; }
 
+        /// <summary>
+        /// Arguments with which the same program signs the user in in a console, for programs whose ACP mode cannot do it (for example <c>login</c> for
+        /// <c>cursor-agent login</c>). Used by the Sign in button when the program offers no sign-in over ACP. Empty: there is no such command.
+        /// </summary>
+        public string[] LoginArguments { get; set; } = new string[0];
+
+        /// <summary>
+        /// Identifiers of the ACP sign-in methods the chat may run (the program may list more). Null: all of them. Used to keep to a provider's terms,
+        /// for example only the console sign-in that bills an API account.
+        /// </summary>
+        public string[] AuthMethods { get; set; }
+
         /// <summary>The provider's terms that matter for this connection (English text). Shown next to the engine so the user can decide.</summary>
         public string Terms { get; set; }
 

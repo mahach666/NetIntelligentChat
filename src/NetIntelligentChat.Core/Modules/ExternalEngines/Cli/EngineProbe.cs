@@ -40,14 +40,23 @@ namespace NetIntelligentChat.Core.Acp
 
     /// <summary>
     /// The settings window's "Test" button for an external engine: starts the program, does the ACP handshake and opens one session
-    /// without the application's tools, then stops it. Shows whether it starts, which models it offers and whether it needs a sign-in.
-    /// Never signs in and never sends a prompt.
+    /// without the application's tools, then (when a test message is given) asks it for a one-word answer, then stops it. Shows whether it starts,
+    /// which models it offers, whether it needs a sign-in and whether it really answers: many programs open a session without being signed in
+    /// and fail only on the first message. Never signs in.
     /// </summary>
     public static class EngineProbe
     {
-        public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
+        public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(90);
 
-        public static async Task<EngineProbeResult> RunAsync(EngineLaunch launch, string workingDirectory, TimeSpan timeout, CancellationToken cancellation)
+        /// <summary>The message the settings window sends to prove that the program answers (a few tokens).</summary>
+        public const string DefaultTestMessage = "Reply with the single word OK.";
+
+        /// <summary>The answer text or the error says the program has no credentials.</summary>
+        private static readonly System.Text.RegularExpressions.Regex NotSignedIn = new System.Text.RegularExpressions.Regex(
+            @"auth(entication|orization)? (required|error|failed)|not (signed|logged)[ -]?in|isn't signed in|log ?in|sign ?in|api[ _-]?key|credential|unauthori[sz]ed|\b401\b|\b403\b|no provider configured",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        public static async Task<EngineProbeResult> RunAsync(EngineLaunch launch, string workingDirectory, TimeSpan timeout, CancellationToken cancellation, string testMessage = null)
         {
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
             {
@@ -60,12 +69,13 @@ namespace NetIntelligentChat.Core.Acp
                 {
                     engine = EngineProcess.Start(launch);
                     peer = new JsonRpcPeer(engine.Output, engine.Input);
-                    acp = new AcpClient(peer, new RefusingAcpHandler());
+                    var handler = new RefusingAcpHandler();
+                    acp = new AcpClient(peer, handler);
                     peer.Start();
 
                     initialized = await acp.InitializeAsync("NetIntelligentChat", "probe", limit.Token).ConfigureAwait(false);
                     var info = await acp.NewSessionAsync(workingDirectory, new AcpMcpServer[0], limit.Token).ConfigureAwait(false);
-                    return new EngineProbeResult
+                    var result = new EngineProbeResult
                     {
                         Status = EngineProbeStatus.Ready,
                         AgentName = initialized.AgentName,
@@ -75,6 +85,9 @@ namespace NetIntelligentChat.Core.Acp
                         AuthMethods = initialized.AuthMethodDetails,
                         Message = Describe(initialized, info),
                     };
+                    if (!string.IsNullOrEmpty(testMessage))
+                        await AskAsync(acp, handler, info, launch, testMessage, result, limit.Token).ConfigureAwait(false);
+                    return result;
                 }
                 catch (JsonRpcException ex) when (AcpClient.IsAuthRequired(ex))
                 {
@@ -93,7 +106,7 @@ namespace NetIntelligentChat.Core.Acp
                 }
                 catch (Exception ex) when (ex is PeerClosedException || ex is JsonRpcException || ex is System.ComponentModel.Win32Exception || ex is System.IO.IOException)
                 {
-                    return Failed(launch, engine, Loc.F("Could not start {0}: {1}", launch.DisplayName, ex.Message));
+                    return Failed(launch, engine, Loc.F("Could not start {0}: {1}", launch.DisplayName, ex is JsonRpcException rpc ? AcpClient.Describe(rpc) : ex.Message));
                 }
                 finally
                 {
@@ -108,6 +121,42 @@ namespace NetIntelligentChat.Core.Acp
                     engine?.Dispose();
                 }
             }
+        }
+
+        /// <summary>Sends the test message and turns the outcome into the result's status and message.</summary>
+        internal static async Task AskAsync(AcpClient acp, RefusingAcpHandler handler, AcpSessionInfo info, EngineLaunch launch, string testMessage, EngineProbeResult result, CancellationToken cancellation)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            string stop;
+            try
+            {
+                stop = await acp.PromptAsync(info.SessionId, testMessage, cancellation).ConfigureAwait(false);
+            }
+            catch (JsonRpcException ex)
+            {
+                var detail = AcpClient.Describe(ex);
+                result.Status = AcpClient.IsAuthRequired(ex) || NotSignedIn.IsMatch(detail) ? EngineProbeStatus.SignInRequired : EngineProbeStatus.Failed;
+                result.Message = result.Status == EngineProbeStatus.SignInRequired
+                    ? Loc.F("{0} started but is not signed in: {1}", launch.DisplayName, detail)
+                    : Loc.F("{0} started but could not answer the test message: {1}", launch.DisplayName, detail);
+                return;
+            }
+
+            var answer = handler.Answer.Trim();
+            if (answer.Length == 0)
+            {
+                result.Status = EngineProbeStatus.Failed;
+                result.Message = Loc.F("{0} started but sent no answer to the test message (it stopped with “{1}”).", launch.DisplayName, stop);
+                return;
+            }
+            if (NotSignedIn.IsMatch(answer) && answer.Length < 400)
+            {
+                // Some programs report a missing sign-in as the text of the answer.
+                result.Status = EngineProbeStatus.SignInRequired;
+                result.Message = Loc.F("{0} started but is not signed in: {1}", launch.DisplayName, answer);
+                return;
+            }
+            result.Message += " " + Loc.F("It answered the test message in {0} s.", Math.Max(1, (int)Math.Round(watch.Elapsed.TotalSeconds)));
         }
 
         private static EngineProbeResult Failed(EngineLaunch launch, EngineProcess engine, string message)
@@ -133,11 +182,29 @@ namespace NetIntelligentChat.Core.Acp
         }
     }
 
-    /// <summary>The probe and the sign-in never let the engine do anything: a permission request is cancelled.</summary>
+    /// <summary>The probe and the sign-in never let the engine do anything: a permission request is cancelled. The text of an answer is kept for the test message.</summary>
     internal sealed class RefusingAcpHandler : IAcpHandler
     {
+        private readonly System.Text.StringBuilder _answer = new System.Text.StringBuilder();
+
+        public string Answer
+        {
+            get
+            {
+                lock (_answer)
+                    return _answer.ToString();
+            }
+        }
+
         public void OnUpdate(string sessionId, AcpUpdate update)
         {
+            if (update.Kind != AcpUpdateKind.AgentMessage || string.IsNullOrEmpty(update.Text))
+                return;
+            lock (_answer)
+            {
+                if (_answer.Length < 4000)
+                    _answer.Append(update.Text);
+            }
         }
 
         public Task<AcpPermissionDecision> OnPermissionAsync(AcpPermissionRequest request, CancellationToken cancellation) =>

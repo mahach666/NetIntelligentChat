@@ -14,6 +14,16 @@ Check that everything builds without the external engines:
 dotnet build src/NetIntelligentChat.Demo -c Release -p:NicWithExternalEngines=false -warnaserror
 ```
 
+## Live checks of the agent catalog
+
+Unit tests use a fake engine; they cannot tell that a real program changed its sign-in methods or opens a session without a sign-in. `tools/CliLive` is a console program on the chat's own code (launcher, probe, sign-in, `AcpAgentConnection`, MCP client), so what it shows is what the chat would do:
+
+- `CliLive list` shows every catalog entry and whether the program is found; `CliLive probe <id|all>` runs the check of the settings window (handshake, test session, test message);
+- `CliLive chat <id> "prompt" --bridge nic-bridge.exe --allow` runs a whole turn with two sample tools of the application served over the bridge, so a tool call can be seen going out and coming back;
+- `CliLive mcp stdio <command> [args]` and `CliLive mcp http <url> [--header N=V] [--call tool --json {…}]` connect an MCP server the way the MCP module does.
+
+`tools/cli-live` has the PowerShell scripts for a Windows PC (inventory, `npm install -g` of the npm CLIs, probe of everything installed) and `acp-probe.mjs`, which speaks ACP without any chat code. Sign-in always stays with the person: no script signs in to an account.
+
 ## Package consumers
 
 `tests/PackageConsumer` holds two tiny projects that use the NuGet packages the way a stranger would: they restore `NetIntelligentChat.Wpf` (and, through it, `NetIntelligentChat.Core`) or `NetIntelligentChat.Sources` from a folder with freshly packed files and build. The CI step "Build the package consumers" runs them after `dotnet pack` and checks that the sources consumer ends with no chat library next to it. On Windows the binary consumer is built for both `net48` and `net8.0-windows`.

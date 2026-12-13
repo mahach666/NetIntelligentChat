@@ -50,7 +50,8 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBlock _cliGuide = Hint("");
         private readonly TextBlock _cliProblems = Note();
         private readonly Button _cliCheck = new Button { Content = Loc.T("Check the program"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
-        private readonly Button _cliSignIn = new Button { Content = Loc.T("Sign in"), Padding = new Thickness(12, 4, 12, 4) };
+        private readonly Button _cliSignIn = new Button { Content = Loc.T("Sign in"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+        private readonly Button _cliInstall = new Button { Content = Loc.T("Install"), Padding = new Thickness(12, 4, 12, 4) };
         private readonly TextBlock _cliResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0) };
         private readonly CheckBox _allowRunners = new CheckBox
         {
@@ -290,14 +291,17 @@ namespace NetIntelligentChat.Wpf
         {
             AutomationProperties.SetAutomationId(_cliCheck, UiIds.SettingsEngineCheck);
             AutomationProperties.SetAutomationId(_cliSignIn, UiIds.SettingsEngineSignIn);
+            AutomationProperties.SetAutomationId(_cliInstall, UiIds.SettingsEngineInstall);
             AutomationProperties.SetAutomationId(_allowRunners, UiIds.SettingsAllowRunners);
             _cliCheck.Click += async (s, e) => await CheckEngineAsync();
             _cliSignIn.Click += async (s, e) => await SignInEngineAsync();
+            _cliInstall.Click += async (s, e) => await InstallEngineAsync();
             _allowRunners.Click += (s, e) => UpdateCliStatus();
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
             buttons.Children.Add(_cliCheck);
             buttons.Children.Add(_cliSignIn);
+            buttons.Children.Add(_cliInstall);
 
             _cliPanel.Children.Add(_cliStatus);
             _cliPanel.Children.Add(_cliGuide);
@@ -341,6 +345,8 @@ namespace NetIntelligentChat.Wpf
             var resolution = CliLauncher.Resolve(cli, typed, context.PathVariable, context.ExtraDirectories);
             _cliStatus.SetResourceReference(TextBlock.ForegroundProperty, resolution.Availability == CliAvailability.Missing ? "Danger" : "Success");
             _cliStatus.Text = resolution.Summary; // the install hint is in the guide right below
+            // the button only exists for programs that are npm packages: the chat installs them for this user only, into its own data folder
+            _cliInstall.Visibility = string.IsNullOrWhiteSpace(cli.NpxPackage) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         // ---- check and sign in ----
@@ -399,6 +405,7 @@ namespace NetIntelligentChat.Wpf
         private void SetCliBusy(bool busy, bool signIn)
         {
             _cliCheck.IsEnabled = !busy;
+            _cliInstall.IsEnabled = !busy;
             _signInRunning = busy && signIn;
             _cliSignIn.IsEnabled = !busy || signIn; // the sign-in button turns into Cancel while a sign-in runs
             _cliSignIn.Content = _signInRunning ? Loc.T("Cancel") : Loc.T("Sign in");
@@ -415,7 +422,7 @@ namespace NetIntelligentChat.Wpf
             ShowCliResult(Loc.T("Checking…"), "Muted");
             try
             {
-                var result = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token));
+                var result = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token, EngineProbe.DefaultTestMessage));
                 if (ReferenceEquals(_cliWork, cancellation))
                     ShowProbe(result);
             }
@@ -456,7 +463,7 @@ namespace NetIntelligentChat.Wpf
             ShowCliResult(Loc.T("Checking…"), "Muted");
             try
             {
-                var probe = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token));
+                var probe = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token, EngineProbe.DefaultTestMessage));
                 if (!Live())
                     return;
                 if (probe.Status == EngineProbeStatus.Ready)
@@ -471,23 +478,23 @@ namespace NetIntelligentChat.Wpf
                     return;
                 }
 
-                var agentMethod = probe.AuthMethods.FirstOrDefault(m => m.IsAgent);
-                var terminalMethod = probe.AuthMethods.FirstOrDefault(m => m.IsTerminal);
-                if (agentMethod != null)
+                var choice = EngineSignIn.Choose(launch, probe.AuthMethods);
+                if (choice.Kind == AcpAuthKind.Browser)
                 {
                     ShowCliResult(Loc.F("Signing in to {0}: follow the steps in the window or browser page that the program opens.", launch.DisplayName), "Muted");
-                    var signed = await Task.Run(() => EngineSignIn.RunAgentMethodAsync(launch, agentMethod, launch.WorkingDirectory, EngineSignIn.DefaultTimeout, cancellation.Token));
+                    var signed = await Task.Run(() => EngineSignIn.RunAgentMethodAsync(launch, choice.Method, launch.WorkingDirectory, EngineSignIn.DefaultTimeout, cancellation.Token, EngineProbe.DefaultTestMessage));
                     if (Live())
                         ShowProbe(signed);
                 }
-                else if (terminalMethod != null)
+                else if (choice.Kind == AcpAuthKind.Terminal)
                 {
-                    await SignInInConsoleAsync(launch, terminalMethod, cancellation.Token, Live);
+                    await SignInInConsoleAsync(launch, choice.Method, cancellation.Token, Live);
                 }
                 else
                 {
                     var hint = CurrentCli?.SignInHint;
-                    ShowCliResult(probe.Message + (string.IsNullOrWhiteSpace(hint) ? "" : "\n" + Loc.T(hint)), "Danger");
+                    var keys = choice.Variables.Length == 0 ? "" : "\n" + Loc.F("This program signs in with a key: add {0} to the environment variables below.", string.Join(", ", choice.Variables));
+                    ShowCliResult(probe.Message + keys + (string.IsNullOrWhiteSpace(hint) ? "" : "\n" + Loc.T(hint)), "Danger");
                 }
             }
             catch (Exception ex) when (Live() && (ex is OperationCanceledException || ex is InvalidOperationException || ex is IOException || ex is System.ComponentModel.Win32Exception))
@@ -497,6 +504,72 @@ namespace NetIntelligentChat.Wpf
             catch (Exception ex) when (ex is OperationCanceledException)
             {
                 // the engine was switched while the sign-in was waiting: nothing to show
+            }
+            finally
+            {
+                if (Live())
+                    SetCliBusy(false, signIn: false);
+            }
+        }
+
+        /// <summary>
+        /// Installs an npm-based program for this user only (a private npm prefix in the chat's data folder). The exact command is shown first;
+        /// nothing is changed outside that folder and no administrator rights are needed.
+        /// </summary>
+        private async Task InstallEngineAsync()
+        {
+            var cli = CurrentCli;
+            if (cli == null)
+                return;
+
+            var typed = TypedSettings();
+            var context = Context(typed);
+            var plan = EngineInstaller.Plan(cli, _host.Paths, context.PathVariable, context.ExtraDirectories);
+            if (!plan.Allowed)
+            {
+                ShowCliResult(plan.Reason, "Danger");
+                return;
+            }
+
+            var question = Loc.F("This will install {0} for your account only, into the chat's own folder:\n{1}\n\nThis is what will run:\n\n{2}", cli.Name, plan.Prefix, plan.CommandLine)
+                + "\n\n" + Loc.T("Continue?");
+            if (MessageBox.Show(this, question, Title, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            {
+                ShowCliResult(Loc.T("The installation was cancelled."), "Muted");
+                return;
+            }
+
+            _cliWork?.Cancel();
+            var cancellation = _cliWork = new CancellationTokenSource();
+            bool Live() => ReferenceEquals(_cliWork, cancellation);
+            SetCliBusy(true, signIn: false);
+            ShowCliResult(Loc.T("Installing… this can take a minute or two."), "Muted");
+            try
+            {
+                var result = await Task.Run(() => EngineInstaller.RunAsync(plan, EngineInstaller.DefaultTimeout, cancellation.Token));
+                if (!Live())
+                    return;
+                if (!result.Succeeded)
+                {
+                    ShowCliResult(Loc.F("The installation failed: {0}", result.Output), "Danger");
+                    return;
+                }
+
+                UpdateCliStatus();
+                ShowCliResult(Loc.T("Installed. Checking the program…"), "Muted");
+                if (!TryBuildLaunch(out var launch))
+                    return;
+                var probe = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token, EngineProbe.DefaultTestMessage));
+                if (Live())
+                    ShowProbe(probe);
+            }
+            catch (Exception ex) when (Live() && (ex is OperationCanceledException || ex is InvalidOperationException || ex is IOException || ex is System.ComponentModel.Win32Exception))
+            {
+                ShowCliResult(ex is OperationCanceledException ? Loc.T("The installation was cancelled.") : Loc.F("The installation failed: {0}", ex.Message), "Danger");
+            }
+            catch (OperationCanceledException)
+            {
+                // the engine was switched while the installation was running: nothing to show
             }
             finally
             {
@@ -528,7 +601,7 @@ namespace NetIntelligentChat.Wpf
             ShowCliResult(Loc.T("Waiting for the console window to close…"), "Muted");
             await EngineSignIn.RunTerminalAsync(plan, launch.WorkingDirectory, SignInTerminalTimeout, cancellation);
             ShowCliResult(Loc.T("Checking the sign-in…"), "Muted");
-            var after = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation));
+            var after = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation, EngineProbe.DefaultTestMessage));
             if (live())
                 ShowProbe(after);
         }

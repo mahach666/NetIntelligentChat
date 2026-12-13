@@ -30,12 +30,31 @@ namespace NetIntelligentChat.Core.Acp
         public AcpModelChoice[] Models { get; set; } = new AcpModelChoice[0];
 
         public string CurrentModelId { get; set; }
+
+        /// <summary>
+        /// Set when the models come from a session option (<c>configOptions</c> entry of category "model", the stable ACP way) instead of the older
+        /// <c>models</c> list: the model is then chosen with <c>session/set_config_option</c> for this option.
+        /// </summary>
+        public string ModelOptionId { get; set; }
     }
 
     public sealed class AcpModelChoice
     {
         public string Id { get; set; }
         public string Name { get; set; }
+    }
+
+    /// <summary>What a sign-in method of an engine asks the user to do.</summary>
+    public enum AcpAuthKind
+    {
+        /// <summary>The engine runs its own flow when the client calls <c>authenticate</c>: usually a login page in the browser.</summary>
+        Browser,
+
+        /// <summary>The user signs in in a console: the engine's program is started with the method's arguments (or with the method's own command).</summary>
+        Terminal,
+
+        /// <summary>The engine wants a key in an environment variable; there is nothing for the chat to run, the user sets the variable.</summary>
+        ApiKey,
     }
 
     /// <summary>How an engine can be signed in (entry of <c>authMethods</c> in the initialize response).</summary>
@@ -57,8 +76,38 @@ namespace NetIntelligentChat.Core.Acp
         /// <summary>Extra environment for <c>terminal</c> methods.</summary>
         public IDictionary<string, string> Env { get; set; } = new Dictionary<string, string>();
 
+        /// <summary>
+        /// A program of its own for the console sign-in (the <c>terminal-auth</c> hint some engines put into the method's <c>_meta</c>, for example
+        /// the native Copilot program). Null: the program that the engine was started with, plus <see cref="Args"/>.
+        /// </summary>
+        public string Command { get; set; }
+
+        /// <summary>The engine says the method needs a secret from an environment variable or an API key (so it is never run on its own).</summary>
+        public bool NeedsKey { get; set; }
+
+        /// <summary>Names of environment variables the method mentions, for the hint to the user.</summary>
+        public string[] Variables { get; set; } = new string[0];
+
         public bool IsAgent => string.Equals(Type, AgentType, StringComparison.OrdinalIgnoreCase);
         public bool IsTerminal => string.Equals(Type, TerminalType, StringComparison.OrdinalIgnoreCase);
+
+        public AcpAuthKind Kind => NeedsKey ? AcpAuthKind.ApiKey : IsTerminal ? AcpAuthKind.Terminal : AcpAuthKind.Browser;
+    }
+
+    /// <summary>Which sign-in method the chat runs when the user presses Sign in or the engine answers with "authentication required".</summary>
+    public static class AcpAuthChoice
+    {
+        /// <summary>The first method that opens a login page by itself. Methods that need a key are never chosen: the engine's own flow would fail with "variable not set".</summary>
+        public static AcpAuthMethod Browser(IEnumerable<AcpAuthMethod> methods) =>
+            (methods ?? Enumerable.Empty<AcpAuthMethod>()).FirstOrDefault(m => m.Kind == AcpAuthKind.Browser);
+
+        /// <summary>The first method that is done in a console.</summary>
+        public static AcpAuthMethod Terminal(IEnumerable<AcpAuthMethod> methods) =>
+            (methods ?? Enumerable.Empty<AcpAuthMethod>()).FirstOrDefault(m => m.Kind == AcpAuthKind.Terminal);
+
+        /// <summary>The methods that need a key, for the message that tells the user which variable to set.</summary>
+        public static AcpAuthMethod[] Keys(IEnumerable<AcpAuthMethod> methods) =>
+            (methods ?? Enumerable.Empty<AcpAuthMethod>()).Where(m => m.Kind == AcpAuthKind.ApiKey).ToArray();
     }
 
     public sealed class AcpInitializeResult

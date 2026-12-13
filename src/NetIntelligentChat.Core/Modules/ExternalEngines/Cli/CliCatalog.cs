@@ -41,6 +41,8 @@ namespace NetIntelligentChat.Core.Acp
                 SignInHint = Loc.K("Add ANTHROPIC_API_KEY (or your Amazon Bedrock / Google Vertex credentials) to the environment variables below."),
                 Terms = Loc.K("Anthropic does not allow other applications to sign in with a Claude.ai subscription or to route requests through it. Use an API key or a cloud provider credential here; use your subscription only inside Claude Code itself."),
                 ApiKeyVariables = new[] { "ANTHROPIC_API_KEY" },
+                LoginArguments = new[] { "--cli", "auth", "login", "--console" },
+                AuthMethods = new[] { "console-login" }, // not "claude-login": that one signs in with a claude.ai subscription, which Anthropic does not allow here
                 HomePage = "https://github.com/agentclientprotocol/claude-agent-acp",
             },
             new CliEngine
@@ -88,6 +90,7 @@ namespace NetIntelligentChat.Core.Acp
                 NpxPackage = "@qwen-code/qwen-code",
                 InstallHint = Loc.K("Install Node.js 22 or newer, then run: npm install -g @qwen-code/qwen-code"),
                 SignInHint = Loc.K("Start qwen once in a terminal and sign in, or add the provider's API key to the environment variables below."),
+                ApiKeyVariables = new[] { "OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL" },
                 HomePage = "https://github.com/QwenLM/qwen-code",
             },
             new CliEngine
@@ -97,8 +100,9 @@ namespace NetIntelligentChat.Core.Acp
                 Executables = new[] { "kimi.cmd", "kimi.exe", "kimi" },
                 Arguments = new[] { "acp" },
                 NpxPackage = "@moonshot-ai/kimi-code",
-                InstallHint = Loc.K("Install Node.js 24 or newer, then run: npm install -g @moonshot-ai/kimi-code"),
+                InstallHint = Loc.K("Install Node.js 22 or newer, then run: npm install -g @moonshot-ai/kimi-code"),
                 SignInHint = Loc.K("Start kimi once in a terminal and sign in."),
+                LoginArguments = new[] { "login" },
                 HomePage = "https://github.com/MoonshotAI/kimi-cli",
             },
             new CliEngine
@@ -109,13 +113,14 @@ namespace NetIntelligentChat.Core.Acp
                 Arguments = new[] { "acp" },
                 InstallHint = Loc.K("Install the Cursor CLI from cursor.com/cli."),
                 SignInHint = Loc.K("Run cursor-agent login once in a terminal."),
+                LoginArguments = new[] { "login" },
                 HomePage = "https://cursor.com/cli",
             },
             new CliEngine
             {
                 Id = "junie",
                 Name = "Junie (JetBrains)",
-                Executables = new[] { "junie.exe", "junie.cmd", "junie" },
+                Executables = new[] { "junie.exe", "junie.cmd", "junie.bat", "junie" },
                 Arguments = new[] { "--acp=true" },
                 InstallHint = Loc.K("Install the Junie CLI from jetbrains.com/junie."),
                 SignInHint = Loc.K("Sign in with your JetBrains account in the Junie CLI, or add JUNIE_API_KEY to the environment variables below."),
@@ -131,6 +136,7 @@ namespace NetIntelligentChat.Core.Acp
                 NpxPackage = "cline",
                 InstallHint = Loc.K("Install Node.js, then run: npm install -g cline"),
                 SignInHint = Loc.K("Run cline auth once in a terminal to choose the provider and key."),
+                LoginArguments = new[] { "auth" },
                 HomePage = "https://github.com/cline/cline",
             },
             new CliEngine
@@ -143,6 +149,7 @@ namespace NetIntelligentChat.Core.Acp
                 Environment = new Dictionary<string, string> { ["AUGMENT_DISABLE_AUTO_UPDATE"] = "1" },
                 InstallHint = Loc.K("Install Node.js 20 or newer, then run: npm install -g @augmentcode/auggie"),
                 SignInHint = Loc.K("Run auggie login once in a terminal."),
+                LoginArguments = new[] { "login" },
                 HomePage = "https://docs.augmentcode.com/cli/overview",
             },
             new CliEngine
@@ -154,6 +161,8 @@ namespace NetIntelligentChat.Core.Acp
                 NpxPackage = "@kilocode/cli",
                 InstallHint = Loc.K("Install Node.js, then run: npm install -g @kilocode/cli"),
                 SignInHint = Loc.K("Start kilo once in a terminal to sign in or to add a provider key."),
+                LoginArguments = new[] { "auth", "login" },
+                AuthMethods = new string[0], // its ACP "kilo-login" method does nothing: the sign-in is the console command
                 HomePage = "https://kilo.ai",
             },
             new CliEngine
@@ -243,6 +252,7 @@ namespace NetIntelligentChat.Core.Acp
     ""signInHint"": ""How to sign in, for example: add MY_AGENT_API_KEY to the environment variables."",
     ""terms"": ""Anything from the provider's terms the user should know."",
     ""apiKeyVariables"": [ ""MY_AGENT_API_KEY"" ],
+    ""loginArguments"": [ ""login"" ],
     ""homePage"": ""https://example.com/my-agent""
   }
 }
@@ -333,6 +343,8 @@ namespace NetIntelligentChat.Core.Acp
                 SignInHint = Text(entry["signInHint"], null),
                 Terms = Text(entry["terms"], null),
                 ApiKeyVariables = Strings(entry["apiKeyVariables"]),
+                LoginArguments = Strings(entry["loginArguments"]),
+                AuthMethods = entry["authMethods"] == null ? null : Strings(entry["authMethods"]),
                 HomePage = Text(entry["homePage"], null),
                 FromUser = true,
             };
