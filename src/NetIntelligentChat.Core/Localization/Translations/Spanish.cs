@@ -499,7 +499,7 @@ namespace NetIntelligentChat.Core.Localization
             { "The sign-in arguments of {0} are not plain enough to start a console safely. Run it yourself once in a terminal and sign in there.", "Los argumentos de inicio de sesión de {0} no son lo bastante simples para iniciar una consola con seguridad. Ejecútalo tú mismo una vez en una terminal e inicia sesión allí." },
             { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}: la ruta de los ajustes apunta a una aplicación de escritorio, no al programa de línea de comandos: {1}. Borra la ruta o apunta al programa de línea de comandos." },
             { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}: solo se encontró una aplicación de escritorio ({1}), no el programa de línea de comandos." },
-            { "OpenCode, the command-line program: npm install -g opencode-ai (needs Node.js).", "OpenCode, el programa de línea de comandos: npm install -g opencode-ai (requiere Node.js)." },
+            { "OpenCode 2 is needed (the chat writes its configuration for version 2): download the Windows build from opencode.ai/v2/docs. The npm package opencode-ai is version 1.", "Se necesita OpenCode 2 (el chat escribe su configuración para la versión 2): descarga la versión para Windows en opencode.ai/v2/docs. El paquete npm opencode-ai es la versión 1." },
         };
     }
 }

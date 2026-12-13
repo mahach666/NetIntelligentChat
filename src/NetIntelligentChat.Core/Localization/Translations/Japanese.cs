@@ -499,7 +499,7 @@ namespace NetIntelligentChat.Core.Localization
             { "The sign-in arguments of {0} are not plain enough to start a console safely. Run it yourself once in a terminal and sign in there.", "{0} のサインイン引数は、コンソールを安全に起動できるほど単純ではありません。ターミナルで一度自分で実行し、そこでサインインしてください。" },
             { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}: 設定のパスはコマンドライン プログラムではなくデスクトップ アプリケーションを指しています: {1}。パスを空にするか、コマンドライン プログラムを指定してください。" },
             { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}: デスクトップ アプリケーション ({1}) だけが見つかり、コマンドライン プログラムは見つかりませんでした。" },
-            { "OpenCode, the command-line program: npm install -g opencode-ai (needs Node.js).", "OpenCode のコマンドライン プログラム: npm install -g opencode-ai (Node.js が必要です)。" },
+            { "OpenCode 2 is needed (the chat writes its configuration for version 2): download the Windows build from opencode.ai/v2/docs. The npm package opencode-ai is version 1.", "OpenCode 2 が必要です (チャットはバージョン 2 向けの構成を書き込みます)。opencode.ai/v2/docs から Windows 版をダウンロードしてください。npm パッケージ opencode-ai はバージョン 1 です。" },
         };
     }
 }

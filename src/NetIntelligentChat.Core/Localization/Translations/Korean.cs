@@ -499,7 +499,7 @@ namespace NetIntelligentChat.Core.Localization
             { "The sign-in arguments of {0} are not plain enough to start a console safely. Run it yourself once in a terminal and sign in there.", "{0}의 로그인 인수가 콘솔을 안전하게 시작하기에 충분히 단순하지 않습니다. 터미널에서 직접 한 번 실행하고 거기서 로그인하세요." },
             { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}: 설정의 경로가 명령줄 프로그램이 아니라 데스크톱 애플리케이션을 가리킵니다: {1}. 경로를 비우거나 명령줄 프로그램을 지정하세요." },
             { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}: 명령줄 프로그램이 아니라 데스크톱 애플리케이션({1})만 발견되었습니다." },
-            { "OpenCode, the command-line program: npm install -g opencode-ai (needs Node.js).", "OpenCode 명령줄 프로그램: npm install -g opencode-ai (Node.js 필요)." },
+            { "OpenCode 2 is needed (the chat writes its configuration for version 2): download the Windows build from opencode.ai/v2/docs. The npm package opencode-ai is version 1.", "OpenCode 2가 필요합니다(채팅은 버전 2용 구성을 작성합니다). opencode.ai/v2/docs에서 Windows 빌드를 내려받으세요. npm 패키지 opencode-ai는 버전 1입니다." },
         };
     }
 }

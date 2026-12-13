@@ -85,7 +85,7 @@ namespace NetIntelligentChat.Core.Acp
         }
 
         private static string InstallLine(string name) =>
-            name == "OpenCode" ? Loc.T("OpenCode, the command-line program: npm install -g opencode-ai (needs Node.js).") : "";
+            name == "OpenCode" ? Loc.T("OpenCode 2 is needed (the chat writes its configuration for version 2): download the Windows build from opencode.ai/v2/docs. The npm package opencode-ai is version 1.") : "";
 
         /// <summary>The user's variables from the settings and the list of secret values for the log.</summary>
         internal static void ApplyUserEnvironment(ChatSettings settings, IDictionary<string, string> environment, IList<string> secrets)

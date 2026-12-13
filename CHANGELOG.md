@@ -15,6 +15,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The reason a program keeps in the `data` of an error (“Internal error” plus the real cause) is shown.
 - Models are also read from the session option with the category `model` (Claude adapter, Kilo, Codex), and chosen with `session/set_config_option`.
 - Console sign-in works for `.cmd` programs (every npm CLI on Windows): the arguments must be plain, and the window stays open on an error.
+- A program installed with the **Install** button is preferred to a copy installed elsewhere (it is searched before `PATH`).
+- When OpenCode is missing, the message says that the chat prepares its configuration for OpenCode 2 and where to download it (the npm package `opencode-ai` is version 1).
 - Claude adapter: only the Anthropic Console sign-in is offered; Kilo uses `kilo auth login`; Kimi needs Node.js 22; Qwen lists the OpenAI-compatible variables; Junie is found as `junie.bat`; the Cursor installer folder is searched.
 
 ### Fixed

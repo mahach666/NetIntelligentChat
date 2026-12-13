@@ -76,7 +76,7 @@ namespace NetIntelligentChat.CliLive
                 Profile = new ChatProfile(),
                 BridgePath = bridge,
                 HostEnvironment = environment,
-                PathVariable = Environment.GetEnvironmentVariable("PATH"),
+                PathVariable = string.Join(Path.PathSeparator.ToString(), new[] { EngineInstaller.PrefixOf(paths), Path.Combine(EngineInstaller.PrefixOf(paths), "bin"), Environment.GetEnvironmentVariable("PATH") }.Where(d => !string.IsNullOrEmpty(d))), // the Install prefix first, as in the chat
                 ExtraDirectories = EngineLocator.WellKnownDirectories(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),

@@ -499,7 +499,7 @@ namespace NetIntelligentChat.Core.Localization
             { "The sign-in arguments of {0} are not plain enough to start a console safely. Run it yourself once in a terminal and sign in there.", "{0} 的登录参数不够简单，无法安全地启动控制台。请自行在终端中运行一次并在那里登录。" },
             { "{0}: the path from the settings points to a desktop application, not the command-line program: {1}. Clear the path or point it to the command-line program.", "{0}：设置中的路径指向桌面应用程序，而不是命令行程序：{1}。请清除该路径，或改为指向命令行程序。" },
             { "{0}: only a desktop application was found ({1}), not the command-line program.", "{0}：只找到了桌面应用程序（{1}），没有找到命令行程序。" },
-            { "OpenCode, the command-line program: npm install -g opencode-ai (needs Node.js).", "OpenCode 命令行程序：npm install -g opencode-ai（需要 Node.js）。" },
+            { "OpenCode 2 is needed (the chat writes its configuration for version 2): download the Windows build from opencode.ai/v2/docs. The npm package opencode-ai is version 1.", "需要 OpenCode 2（聊天按第 2 版写入其配置）：请从 opencode.ai/v2/docs 下载 Windows 版本。npm 包 opencode-ai 是第 1 版。" },
         };
     }
 }

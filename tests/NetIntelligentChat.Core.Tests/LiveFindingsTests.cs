@@ -476,7 +476,7 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public void OpenCode_desktop_is_not_started_and_the_message_names_the_command_line_package()
+        public void OpenCode_desktop_is_not_started_and_the_message_says_where_OpenCode_2_comes_from()
         {
             using (var dir = new TempDirectory())
             {
@@ -492,7 +492,7 @@ namespace NetIntelligentChat.Core.Tests
                 var error = Assert.Throws<EngineConfigurationException>(() => EngineProfiles.Build(context));
 
                 Assert.Contains("desktop application", error.Message);
-                Assert.Contains("npm install -g opencode-ai", error.Message);
+                Assert.Contains("opencode.ai/v2/docs", error.Message);
             }
         }
 
