@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-13
+
 ### Fixed
 - Answers show *italic* (`*text*`, `_text_`), `[text](address)` links and `>` quotes instead of raw markup. A link is shown as underlined text with its address in brackets and is not clickable (the chat does not open addresses on behalf of the model); a quote gets a bar on the left. Words with underscores (`snake_case`), a lone `*` and unfinished marks in a streaming answer stay plain text.
 
@@ -64,7 +66,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.0...v0.1.1
