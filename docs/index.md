@@ -1,3 +1,5 @@
+<p align="center"><img src="images/banner.png" alt="NetIntelligentChat" width="720"></p>
+
 # NetIntelligentChat
 
 A ready-made AI chat with an agent for desktop applications on .NET. The window, the agent, the providers and models, the history, files, the network and MCP extensions are shared; the tools, the texts and the name of your application you describe yourself.

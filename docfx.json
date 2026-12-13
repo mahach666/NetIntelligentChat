@@ -13,6 +13,6 @@
       "_appLogoPath": "images/icon.png",
       "_enableSearch": true
     },
-    "template": ["default", "modern"]
+    "template": ["default", "modern", "docs/templates/site"]
   }
 }
