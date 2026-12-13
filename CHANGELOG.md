@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-13
+
 ### Added
 - **Add a knowledge base…** (Settings → Extensions): the address and the access key of a server such as [EzRag](https://github.com/mahach666/EzRag) in one small window, with a **Check** button, instead of typing an address, a header and a confirmation mode by hand. Every MCP server also has a **Check the server** button. For hosts without a window: `KnowledgeBaseSetup` (`TryNormalizeAddress`, `Create`, `CheckAsync`).
 - The `instructions` an MCP server sends in the handshake now reach the model, in the system prompt and marked as notes of that server (`IPromptNoteSource`, `McpExtensions.PromptNotes`). Until now they were read and dropped.
