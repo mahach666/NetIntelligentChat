@@ -20,7 +20,7 @@ using NetIntelligentChat.Core.Settings;
 namespace NetIntelligentChat.CliLive
 {
     /// <summary>
-    /// CliLive list | probe &lt;id&gt; | chat &lt;id&gt; "prompt".
+    /// CliLive list | probe &lt;id&gt; [--handshake: no test message] | chat &lt;id&gt; "prompt" | mcp stdio|http ....
     /// Options: --path exe, --runner (allow npx), --args "text", --env NAME=VALUE (repeat), --data dir, --timeout seconds,
     /// --bridge nic-bridge.exe (gives the engine the application tool set), --model id, --allow (answer permission requests with allow once).
     /// </summary>
@@ -31,7 +31,7 @@ namespace NetIntelligentChat.CliLive
             Console.OutputEncoding = new UTF8Encoding(false);
             if (args.Length == 0)
             {
-                Console.WriteLine("CliLive list | probe <id|all> | chat <id> \"prompt\"  [--path exe] [--runner] [--args \"..\"] [--env N=V] [--data dir] [--timeout s] [--bridge exe] [--model id] [--allow]");
+                Console.WriteLine("CliLive list | probe <id|all> [--handshake] | chat <id> \"prompt\"  [--path exe] [--runner] [--args \"..\"] [--env N=V] [--data dir] [--timeout s] [--bridge exe] [--model id] [--allow]");
                 return 1;
             }
 
@@ -119,7 +119,8 @@ namespace NetIntelligentChat.CliLive
             var ids = options.Positional.Count > 0 && options.Positional[0] != "all"
                 ? options.Positional.ToArray()
                 : CliCatalog.Current.Select(c => c.Id).ToArray();
-            var timeout = TimeSpan.FromSeconds(options.GetInt("--timeout", 60));
+            var timeout = TimeSpan.FromSeconds(options.GetInt("--timeout", (int)EngineProbe.DefaultTimeout.TotalSeconds));
+            var message = options.Has("--handshake") ? null : EngineProbe.DefaultTestMessage; // like the settings window: the test message proves the program answers
             var failed = 0;
             foreach (var id in ids)
             {
@@ -137,7 +138,7 @@ namespace NetIntelligentChat.CliLive
                 }
 
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                var result = await EngineProbe.RunAsync(launch, launch.WorkingDirectory, timeout, CancellationToken.None).ConfigureAwait(false);
+                var result = await EngineProbe.RunAsync(launch, launch.WorkingDirectory, timeout, CancellationToken.None, message).ConfigureAwait(false);
                 Console.WriteLine("{0,-9} {1,-15} {2:n1}s  {3}", id, result.Status, watch.Elapsed.TotalSeconds, First(result.Message));
                 Console.WriteLine("          start: {0} {1}", launch.FileName, string.Join(" ", launch.Arguments));
                 if (result.AuthMethods.Length > 0)
