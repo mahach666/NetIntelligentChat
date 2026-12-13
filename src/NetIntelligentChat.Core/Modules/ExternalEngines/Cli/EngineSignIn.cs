@@ -30,6 +30,9 @@ namespace NetIntelligentChat.Core.Acp
         /// <summary>Environment entries of the method that were not applied because they change how programs are found, loaded or trusted.</summary>
         public string[] SkippedEnvironment { get; set; } = new string[0];
 
+        /// <summary>What to do in the console window (English text, translate when showing); null: nothing to add. Set for the catalog's console sign-in.</summary>
+        public string Note { get; set; }
+
         /// <summary>The command line for the confirmation text.</summary>
         public string CommandLine => (FileName == null ? "" : Path.GetFileName(FileName) + " ") + ArgumentQuoting.Join(Arguments);
     }
@@ -94,6 +97,7 @@ namespace NetIntelligentChat.Core.Acp
                         Type = AcpAuthMethod.TerminalType,
                         Command = console.FileName,
                         Args = console.Arguments ?? new string[0],
+                        Description = console.SignInNote,
                     },
                 };
             }
@@ -167,7 +171,11 @@ namespace NetIntelligentChat.Core.Acp
         public static TerminalSignInPlan PlanTerminal(EngineLaunch launch, AcpAuthMethod method)
         {
             var own = !string.IsNullOrWhiteSpace(method.Command);
-            var plan = new TerminalSignInPlan { FileName = own ? method.Command : launch.FileName };
+            var plan = new TerminalSignInPlan
+            {
+                FileName = own ? method.Command : launch.FileName,
+                Note = method.Id == "console" && !string.IsNullOrWhiteSpace(method.Description) ? method.Description : null, // the catalog's own text; an engine's description is not shown as advice
+            };
             if (own && (!Path.IsPathRooted(method.Command) || !File.Exists(method.Command)))
             {
                 plan.Reason = Loc.F("{0} named a program for the sign-in that is not on this computer: {1}", launch.DisplayName, method.Command);

@@ -660,6 +660,8 @@ namespace NetIntelligentChat.Wpf
             }
 
             var question = Loc.F("{0} needs a console window to sign in. This is what will run:\n\n{1}", launch.DisplayName, plan.CommandLine);
+            if (!string.IsNullOrWhiteSpace(plan.Note))
+                question += "\n\n" + Loc.T(plan.Note);
             if (plan.SkippedEnvironment.Length > 0)
                 question += "\n\n" + Loc.F("Ignored for safety: {0}", string.Join(", ", plan.SkippedEnvironment));
             question += "\n\n" + Loc.T("Continue?");

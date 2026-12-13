@@ -43,6 +43,15 @@ namespace NetIntelligentChat.Core.Acp
         public string[] LoginArguments { get; set; } = new string[0];
 
         /// <summary>
+        /// true: the program has no login command; its own screen signs the user in (Qwen Code: <c>/auth</c>). The Sign in button then starts the program
+        /// without arguments in a console window, after <see cref="LoginNote"/> has told the user what to do there.
+        /// </summary>
+        public bool LoginInteractive { get; set; }
+
+        /// <summary>What to do in the console window of a sign-in (English text, translated when shown). Shown in the confirmation before the window opens.</summary>
+        public string LoginNote { get; set; }
+
+        /// <summary>
         /// Identifiers of the ACP sign-in methods the chat may run (the program may list more). Null: all of them. Used to keep to a provider's terms,
         /// for example only the console sign-in that bills an API account.
         /// </summary>
