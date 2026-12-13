@@ -18,6 +18,9 @@ namespace NetIntelligentChat.Core.Chat
 
         /// <summary>A markup table with a separator row: rows in <see cref="MdBlock.Rows"/>, alignment in <see cref="MdBlock.Alignments"/>.</summary>
         Table,
+
+        /// <summary>Lines starting with "&gt;": a quote; the text is in <see cref="MdBlock.Inlines"/>.</summary>
+        Quote,
     }
 
     public enum MdInlineKind
@@ -26,12 +29,19 @@ namespace NetIntelligentChat.Core.Chat
         Bold,
         Code,
         LineBreak,
+        Italic,
+
+        /// <summary>[text](address): shown as text with the address after it, it is not clickable.</summary>
+        Link,
     }
 
     public sealed class MdInline
     {
         public MdInlineKind Kind { get; set; }
         public string Text { get; set; }
+
+        /// <summary>The address of a <see cref="MdInlineKind.Link"/>.</summary>
+        public string Url { get; set; }
     }
 
     public sealed class MdBlock
@@ -59,15 +69,17 @@ namespace NetIntelligentChat.Core.Chat
     }
 
     /// <summary>
-    /// Minimal parsing of the markup in model answers: paragraphs, headings, lists, code blocks and tables, **bold** and `code`.
+    /// Minimal parsing of the markup in model answers: paragraphs, headings, lists, quotes, code blocks and tables, **bold**, *italic* and `code`.
     /// An answer arrives as a stream, so an unclosed code block and an unfinished emphasis are shown as they are, without errors.
-    /// Links and images are not expanded: the text of the answer stays text.
+    /// A link [text](address) is shown as text with the address in brackets and is not clickable; images are not expanded.
     /// </summary>
     public static class MarkdownLite
     {
         private static readonly Regex Heading = new Regex(@"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$", RegexOptions.Compiled);
         private static readonly Regex Bullet = new Regex(@"^\s*[-*+]\s+(.*)$", RegexOptions.Compiled);
         private static readonly Regex Numbered = new Regex(@"^\s*(\d{1,4})[.)]\s+(.*)$", RegexOptions.Compiled);
+        private static readonly Regex QuoteLine = new Regex(@"^\s{0,3}>\s?(.*)$", RegexOptions.Compiled);
+        private static readonly Regex Link = new Regex(@"^\[([^\[\]\r\n]+)\]\(([^\s()]+)\)", RegexOptions.Compiled);
 
         public static List<MdBlock> Parse(string markdown)
         {
@@ -78,10 +90,21 @@ namespace NetIntelligentChat.Core.Chat
             var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             var paragraph = new List<string>();
             var table = new List<string>();
+            var quote = new List<string>();
 
             for (var i = 0; i < lines.Length; i++)
             {
                 var line = lines[i];
+                var quoted = QuoteLine.Match(line);
+                if (quoted.Success)
+                {
+                    FlushParagraph(blocks, paragraph);
+                    FlushTable(blocks, table);
+                    quote.Add(quoted.Groups[1].Value);
+                    continue;
+                }
+                FlushQuote(blocks, quote);
+
                 if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
                 {
                     FlushParagraph(blocks, paragraph);
@@ -143,7 +166,23 @@ namespace NetIntelligentChat.Core.Chat
             }
             FlushParagraph(blocks, paragraph);
             FlushTable(blocks, table);
+            FlushQuote(blocks, quote);
             return blocks;
+        }
+
+        private static void FlushQuote(List<MdBlock> blocks, List<string> quote)
+        {
+            if (quote.Count == 0)
+                return;
+            var block = new MdBlock { Kind = MdBlockKind.Quote };
+            for (var i = 0; i < quote.Count; i++)
+            {
+                if (i > 0)
+                    block.Inlines.Add(new MdInline { Kind = MdInlineKind.LineBreak });
+                block.Inlines.AddRange(ParseInlines(quote[i].Trim()));
+            }
+            blocks.Add(block);
+            quote.Clear();
         }
 
         private static void FlushParagraph(List<MdBlock> blocks, List<string> paragraph)
@@ -231,7 +270,7 @@ namespace NetIntelligentChat.Core.Chat
             return cells.ToArray();
         }
 
-        /// <summary>**bold** and `code`. An unclosed pair stays plain text.</summary>
+        /// <summary>**bold**, *italic*, _italic_, `code` and [text](address). An unclosed pair stays plain text.</summary>
         public static List<MdInline> ParseInlines(string text)
         {
             var result = new List<MdInline>();
@@ -261,11 +300,65 @@ namespace NetIntelligentChat.Core.Chat
                         continue;
                     }
                 }
+                else if (text[i] == '*' && i + 1 < text.Length && text[i + 1] != '*' && !char.IsWhiteSpace(text[i + 1]))
+                {
+                    var end = FindItalicEnd(text, i + 1, '*');
+                    if (end > 0)
+                    {
+                        Flush(result, plain);
+                        result.Add(new MdInline { Kind = MdInlineKind.Italic, Text = text.Substring(i + 1, end - i - 1) });
+                        i = end + 1;
+                        continue;
+                    }
+                }
+                else if (text[i] == '_' && (i == 0 || !char.IsLetterOrDigit(text[i - 1])) && i + 1 < text.Length && text[i + 1] != '_' && !char.IsWhiteSpace(text[i + 1]))
+                {
+                    var end = FindItalicEnd(text, i + 1, '_');
+                    if (end > 0)
+                    {
+                        Flush(result, plain);
+                        result.Add(new MdInline { Kind = MdInlineKind.Italic, Text = text.Substring(i + 1, end - i - 1) });
+                        i = end + 1;
+                        continue;
+                    }
+                }
+                else if (text[i] == '[')
+                {
+                    var link = Link.Match(text.Substring(i));
+                    if (link.Success)
+                    {
+                        Flush(result, plain);
+                        result.Add(new MdInline { Kind = MdInlineKind.Link, Text = link.Groups[1].Value, Url = link.Groups[2].Value });
+                        i += link.Length;
+                        continue;
+                    }
+                }
                 plain.Append(text[i]);
                 i++;
             }
             Flush(result, plain);
             return result;
+        }
+
+        /// <summary>The closing mark of an italic run, or -1: not after a space, not doubled, and "_" not inside a word (snake_case stays text).</summary>
+        private static int FindItalicEnd(string text, int from, char mark)
+        {
+            for (var j = from; j < text.Length; j++)
+            {
+                if (text[j] != mark)
+                    continue;
+                if (char.IsWhiteSpace(text[j - 1]))
+                    continue;
+                if (j + 1 < text.Length && text[j + 1] == mark)
+                {
+                    j++;
+                    continue;
+                }
+                if (mark == '_' && j + 1 < text.Length && char.IsLetterOrDigit(text[j + 1]))
+                    continue;
+                return j > from ? j : -1;
+            }
+            return -1;
         }
 
         private static void Flush(List<MdInline> result, StringBuilder plain)
