@@ -76,12 +76,12 @@ namespace NetIntelligentChat.CliLive
                 Profile = new ChatProfile(),
                 BridgePath = bridge,
                 HostEnvironment = environment,
-                PathVariable = string.Join(Path.PathSeparator.ToString(), new[] { EngineInstaller.PrefixOf(paths), Path.Combine(EngineInstaller.PrefixOf(paths), "bin"), Environment.GetEnvironmentVariable("PATH") }.Where(d => !string.IsNullOrEmpty(d))), // the Install prefix first, as in the chat
+                PathVariable = string.Join(Path.PathSeparator.ToString(), new[] { EngineInstaller.PrefixOf(paths), Path.Combine(EngineInstaller.PrefixOf(paths), "bin"), EngineInstaller.ProgramsOf(paths), Environment.GetEnvironmentVariable("PATH") }.Where(d => !string.IsNullOrEmpty(d))), // the Install prefix first, as in the chat
                 ExtraDirectories = EngineLocator.WellKnownDirectories(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))
-                    .Concat(new[] { EngineInstaller.PrefixOf(paths), Path.Combine(EngineInstaller.PrefixOf(paths), "bin") })
+                    .Concat(new[] { EngineInstaller.PrefixOf(paths), Path.Combine(EngineInstaller.PrefixOf(paths), "bin"), EngineInstaller.ProgramsOf(paths) })
                     .ToArray(),
                 Catalog = CliCatalog.Current,
             };
@@ -285,34 +285,40 @@ namespace NetIntelligentChat.CliLive
             }
         }
 
-        /// <summary>The Install button: shows the plan; runs it only with --yes (into the private prefix of --data, nothing else changes).</summary>
+        /// <summary>The Install button: shows the plan; runs it only with --yes (npm into the private prefix of --data, archives into its engines\bin, scripts as the vendors' installers do).</summary>
         private static async Task<int> Install(Options options, ChatPaths paths)
         {
             var id = options.Positional.FirstOrDefault();
             var cli = CliCatalog.Find(CliCatalog.Current, id ?? "");
-            if (cli == null)
+            if (cli == null && !EngineInstaller.CanInstall(id ?? ""))
             {
-                Console.WriteLine("install <id>");
+                Console.WriteLine("install <id>   (a catalog program, opencode or goose)");
                 return 1;
             }
             var context = Context(options, Settings(options, id), paths, null);
-            var plan = EngineInstaller.Plan(cli, paths, context.PathVariable, context.ExtraDirectories);
+            var plan = cli != null
+                ? EngineInstaller.Plan(cli, paths, context.PathVariable, context.ExtraDirectories)
+                : EngineInstaller.PlanProgram(id, id, paths, context.PathVariable, context.ExtraDirectories);
             if (!plan.Allowed)
             {
                 Console.WriteLine("cannot install: " + plan.Reason);
                 return 2;
             }
-            Console.WriteLine("would run: {0}  (prefix {1})", plan.CommandLine, plan.Prefix);
+            Console.WriteLine("would do: {0}\n  into {1}", plan.CommandLine, plan.Destination ?? plan.Prefix);
             if (!options.Has("--yes"))
                 return 0;
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var result = await EngineInstaller.RunAsync(plan, EngineInstaller.DefaultTimeout, CancellationToken.None).ConfigureAwait(false);
+            EngineInstallResult result;
+            using (var http = new System.Net.Http.HttpClient { Timeout = System.Threading.Timeout.InfiniteTimeSpan })
+                result = await EngineInstaller.RunAsync(plan, EngineInstaller.DefaultTimeout, CancellationToken.None, http).ConfigureAwait(false);
             Console.WriteLine("{0} in {1:n1}s{2}", result.Succeeded ? "installed" : "FAILED", watch.Elapsed.TotalSeconds, string.IsNullOrWhiteSpace(result.Output) ? "" : ":\n" + result.Output);
             if (result.Succeeded)
             {
                 var again = Context(options, Settings(options, id), paths, null);
-                var found = CliLauncher.Resolve(cli, Settings(options, id), "", again.ExtraDirectories); // only the private prefix and the usual folders
-                Console.WriteLine("found afterwards: {0} {1}", found.Availability, found.FileName);
+                var found = cli != null
+                    ? CliLauncher.Resolve(cli, Settings(options, id), "", again.ExtraDirectories).FileName // only the private folders and the usual ones
+                    : EngineLocator.Find(id, null, "", again.ExtraDirectories);
+                Console.WriteLine("found afterwards: {0}", found ?? "(not found)");
             }
             return result.Succeeded ? 0 : 2;
         }

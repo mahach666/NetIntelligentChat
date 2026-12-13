@@ -41,7 +41,7 @@ namespace NetIntelligentChat.Wpf.Modules
             };
         }
 
-        /// <summary>Where the "Install" button puts npm-based CLIs: in the chat's own data folder, wherever the host keeps it.</summary>
+        /// <summary>Where the "Install" button puts npm packages and unpacked programs: in the chat's own data folder, wherever the host keeps it.</summary>
         private static IEnumerable<string> InstalledByChat(ChatPaths paths)
         {
             if (paths == null)
@@ -49,6 +49,7 @@ namespace NetIntelligentChat.Wpf.Modules
             var prefix = EngineInstaller.PrefixOf(paths);
             yield return prefix;
             yield return System.IO.Path.Combine(prefix, "bin");
+            yield return EngineInstaller.ProgramsOf(paths);
         }
     }
 }

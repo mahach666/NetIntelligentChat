@@ -19,7 +19,7 @@ dotnet build src/NetIntelligentChat.Demo -c Release -p:NicWithExternalEngines=fa
 Unit tests use a fake engine; they cannot tell that a real program changed its sign-in methods or opens a session without a sign-in. `tools/CliLive` is a console program on the chat's own code (launcher, probe, sign-in, `AcpAgentConnection`, MCP client), so what it shows is what the chat would do:
 
 - `CliLive list` shows every catalog entry and whether the program is found; `CliLive probe <id|all>` runs the check of the settings window (handshake, test session, test message);
-- `CliLive install <id> [--yes]` shows what the Install button would run and, with `--yes`, runs it into the private prefix under `--data`; `CliLive signin <id> [--run]` shows which sign-in the chat would pick and the exact console command, and starts the console only with `--run`;
+- `CliLive install <id> [--yes]` shows what the Install button would do (a command, a download, a script) and, with `--yes`, does it (npm into the private prefix, archives into `engines\bin` under `--data`; Cursor, Junie and Vibe use the vendors' installers in the user's profile); `CliLive signin <id> [--run]` shows which sign-in the chat would pick and the exact console command, and starts the console only with `--run`;
 - `CliLive chat <id> "prompt" --bridge nic-bridge.exe --allow` runs a whole turn with two sample tools of the application served over the bridge, so a tool call can be seen going out and coming back;
 - `CliLive mcp stdio <command> [args]` and `CliLive mcp http <url> [--header N=V] [--call tool --json {…}]` connect an MCP server the way the MCP module does.
 

@@ -53,6 +53,12 @@ namespace NetIntelligentChat.Wpf
         private readonly Button _cliSignIn = new Button { Content = Loc.T("Sign in"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
         private readonly Button _cliInstall = new Button { Content = Loc.T("Install"), Padding = new Thickness(12, 4, 12, 4) };
         private readonly TextBlock _cliResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0) };
+
+        // OpenCode and Goose: not in the catalog, but the chat can install them too (release archives from the vendors)
+        private readonly StackPanel _programPanel = new StackPanel();
+        private readonly TextBlock _programStatus = Note();
+        private readonly Button _programInstall = new Button { Content = Loc.T("Install"), Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+        private readonly TextBlock _programResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0) };
         private readonly CheckBox _allowRunners = new CheckBox
         {
             Content = Wrapped(Loc.T("If the program is not installed, run it through npx")),
@@ -118,6 +124,7 @@ namespace NetIntelligentChat.Wpf
             _externalTab.Visibility = builtIn ? Visibility.Collapsed : Visibility.Visible;
             _openCodePanel.Visibility = engineId == EngineIds.OpenCode ? Visibility.Visible : Visibility.Collapsed;
             _cliPanel.Visibility = cli != null ? Visibility.Visible : Visibility.Collapsed;
+            _programPanel.Visibility = EngineInstaller.CanInstall(engineId) && cli == null ? Visibility.Visible : Visibility.Collapsed;
             _cliSafetyPanel.Visibility = cli != null ? Visibility.Visible : Visibility.Collapsed;
             _isolationPanel.Visibility = cli != null ? Visibility.Collapsed : Visibility.Visible;
             _askAgent.Visibility = _askAgentHint.Visibility = cli != null ? Visibility.Collapsed : Visibility.Visible; // a catalog program always asks: it is not restricted by us
@@ -140,6 +147,7 @@ namespace NetIntelligentChat.Wpf
 
             if (cli != null)
                 ShowCliGuide(cli);
+            UpdateProgramStatus();
         }
 
         partial void LoadExternal()
@@ -228,6 +236,7 @@ namespace NetIntelligentChat.Wpf
             if (engineId != EngineIds.BuiltIn)
                 ReadFields(_engineDraft);
             _cliResult.Text = "";
+            _programResult.Text = "";
             _cliModelPanel.Visibility = Visibility.Collapsed;
         }
 
@@ -240,6 +249,8 @@ namespace NetIntelligentChat.Wpf
 
             BuildCliPanel();
             page.Children.Add(_cliPanel);
+            BuildProgramPanel();
+            page.Children.Add(_programPanel);
 
             var pathRow = new DockPanel();
             var browse = new Button { Content = Loc.T("Browse…"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
@@ -247,7 +258,11 @@ namespace NetIntelligentChat.Wpf
             browse.Click += (s, e) => BrowseForExecutable();
             pathRow.Children.Add(browse);
             pathRow.Children.Add(_path);
-            _path.TextChanged += (s, e) => UpdateCliStatus();
+            _path.TextChanged += (s, e) =>
+            {
+                UpdateCliStatus();
+                UpdateProgramStatus();
+            };
             page.Children.Add(Labeled(Loc.T("Path to the program (empty: look in PATH and the usual folders)"), pathRow));
             page.Children.Add(Labeled(Loc.T("Extra arguments (for “another engine” the whole command after the path, for example acp)"), _args));
 
@@ -312,6 +327,36 @@ namespace NetIntelligentChat.Wpf
             _cliPanel.Children.Add(_cliProblems);
         }
 
+        private void BuildProgramPanel()
+        {
+            AutomationProperties.SetAutomationId(_programInstall, UiIds.SettingsEngineInstall);
+            _programInstall.Click += async (s, e) => await InstallProgramAsync();
+            _programPanel.Children.Add(_programStatus);
+            _programPanel.Children.Add(_programInstall);
+            _programPanel.Children.Add(_programResult);
+        }
+
+        /// <summary>Whether OpenCode or Goose is found, and the Install button that downloads it from the vendor's release.</summary>
+        private void UpdateProgramStatus()
+        {
+            var id = _shownEngine;
+            if (!ExternalEnabled || !EngineInstaller.CanInstall(id) || CurrentCli != null)
+                return;
+            var typed = new ChatSettings { ExecutablePath = _path.Text.Trim() };
+            var context = Context(typed);
+            var found = EngineLocator.FindByNames(EngineLocator.ExecutableNames(id), typed.ExecutablePath, context.PathVariable, context.ExtraDirectories, out _);
+            _programStatus.SetResourceReference(TextBlock.ForegroundProperty, found == null ? "Danger" : "Success");
+            _programStatus.Text = found != null
+                ? Loc.F("Found: {0}", found)
+                : Loc.F("{0} was not found. Press Install to download it, or set the path to it above.", EngineIds.DisplayName(id));
+        }
+
+        private void ShowProgramResult(string text, string brush)
+        {
+            _programResult.SetResourceReference(TextBlock.ForegroundProperty, brush);
+            _programResult.Text = text;
+        }
+
         private void ShowCliGuide(CliEngine cli)
         {
             var lines = new List<string>();
@@ -345,8 +390,8 @@ namespace NetIntelligentChat.Wpf
             var resolution = CliLauncher.Resolve(cli, typed, context.PathVariable, context.ExtraDirectories);
             _cliStatus.SetResourceReference(TextBlock.ForegroundProperty, resolution.Availability == CliAvailability.Missing ? "Danger" : "Success");
             _cliStatus.Text = resolution.Summary; // the install hint is in the guide right below
-            // the button only exists for programs that are npm packages: the chat installs them for this user only, into its own data folder
-            _cliInstall.Visibility = string.IsNullOrWhiteSpace(cli.NpxPackage) ? Visibility.Collapsed : Visibility.Visible;
+            // the button exists for npm packages and for the programs the chat knows how to install: always for this user only, no administrator rights
+            _cliInstall.Visibility = EngineInstaller.CanInstall(cli) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // ---- check and sign in ----
@@ -406,6 +451,7 @@ namespace NetIntelligentChat.Wpf
         {
             _cliCheck.IsEnabled = !busy;
             _cliInstall.IsEnabled = !busy;
+            _programInstall.IsEnabled = !busy;
             _signInRunning = busy && signIn;
             _cliSignIn.IsEnabled = !busy || signIn; // the sign-in button turns into Cancel while a sign-in runs
             _cliSignIn.Content = _signInRunning ? Loc.T("Cancel") : Loc.T("Sign in");
@@ -513,8 +559,8 @@ namespace NetIntelligentChat.Wpf
         }
 
         /// <summary>
-        /// Installs an npm-based program for this user only (a private npm prefix in the chat's data folder). The exact command is shown first;
-        /// nothing is changed outside that folder and no administrator rights are needed.
+        /// Installs a catalog program for this user only: npm packages into a private prefix in the chat's data folder, the others with the vendor's own
+        /// installation command. The exact command is shown first and no administrator rights are needed.
         /// </summary>
         private async Task InstallEngineAsync()
         {
@@ -522,20 +568,36 @@ namespace NetIntelligentChat.Wpf
             if (cli == null)
                 return;
 
-            var typed = TypedSettings();
-            var context = Context(typed);
+            var context = Context(TypedSettings());
             var plan = EngineInstaller.Plan(cli, _host.Paths, context.PathVariable, context.ExtraDirectories);
+            await InstallAsync(plan, cli.Name, ShowCliResult, checkAfter: true);
+        }
+
+        /// <summary>Installs OpenCode 2 or Goose: downloads the vendor's release archive, checks its checksum and unpacks the program into the chat's own folder.</summary>
+        private async Task InstallProgramAsync()
+        {
+            var id = _shownEngine;
+            if (!EngineInstaller.CanInstall(id))
+                return;
+
+            var context = Context(TypedSettings());
+            var plan = EngineInstaller.PlanProgram(id, EngineIds.DisplayName(id), _host.Paths, context.PathVariable, context.ExtraDirectories);
+            await InstallAsync(plan, EngineIds.DisplayName(id), ShowProgramResult, checkAfter: false);
+        }
+
+        private async Task InstallAsync(EngineInstallPlan plan, string name, Action<string, string> show, bool checkAfter)
+        {
             if (!plan.Allowed)
             {
-                ShowCliResult(plan.Reason, "Danger");
+                show(plan.Reason, "Danger");
                 return;
             }
 
-            var question = Loc.F("This will install {0} for your account only, into the chat's own folder:\n{1}\n\nThis is what will run:\n\n{2}", cli.Name, plan.Prefix, plan.CommandLine)
+            var question = Loc.F("This will install {0} for your account only, into:\n{1}\n\nThis is what will happen:\n\n{2}", name, plan.Destination ?? plan.Prefix, plan.CommandLine)
                 + "\n\n" + Loc.T("Continue?");
             if (MessageBox.Show(this, question, Title, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             {
-                ShowCliResult(Loc.T("The installation was cancelled."), "Muted");
+                show(Loc.T("The installation was cancelled."), "Muted");
                 return;
             }
 
@@ -543,20 +605,29 @@ namespace NetIntelligentChat.Wpf
             var cancellation = _cliWork = new CancellationTokenSource();
             bool Live() => ReferenceEquals(_cliWork, cancellation);
             SetCliBusy(true, signIn: false);
-            ShowCliResult(Loc.T("Installing… this can take a minute or two."), "Muted");
+            show(Loc.T("Installing… this can take a minute or two."), "Muted");
             try
             {
-                var result = await Task.Run(() => EngineInstaller.RunAsync(plan, EngineInstaller.DefaultTimeout, cancellation.Token));
+                EngineInstallResult result;
+                using (var http = _host.CreateHttpClient())
+                    result = await Task.Run(() => EngineInstaller.RunAsync(plan, EngineInstaller.DefaultTimeout, cancellation.Token, http));
                 if (!Live())
                     return;
                 if (!result.Succeeded)
                 {
-                    ShowCliResult(Loc.F("The installation failed: {0}", result.Output), "Danger");
+                    show(Loc.F("The installation failed: {0}", result.Output), "Danger");
                     return;
                 }
 
                 UpdateCliStatus();
-                ShowCliResult(Loc.T("Installed. Checking the program…"), "Muted");
+                UpdateProgramStatus();
+                if (!checkAfter)
+                {
+                    show(Loc.F("Installed: {0}", result.Output), "Success");
+                    return;
+                }
+
+                show(Loc.T("Installed. Checking the program…"), "Muted");
                 if (!TryBuildLaunch(out var launch))
                     return;
                 var probe = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token, EngineProbe.DefaultTestMessage));
@@ -565,7 +636,7 @@ namespace NetIntelligentChat.Wpf
             }
             catch (Exception ex) when (Live() && (ex is OperationCanceledException || ex is InvalidOperationException || ex is IOException || ex is System.ComponentModel.Win32Exception))
             {
-                ShowCliResult(ex is OperationCanceledException ? Loc.T("The installation was cancelled.") : Loc.F("The installation failed: {0}", ex.Message), "Danger");
+                show(ex is OperationCanceledException ? Loc.T("The installation was cancelled.") : Loc.F("The installation failed: {0}", ex.Message), "Danger");
             }
             catch (OperationCanceledException)
             {
