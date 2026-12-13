@@ -326,6 +326,8 @@ namespace NetIntelligentChat.UiPreview
             var check = Find<Button>(window, button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) == UiIds.SettingsCheckServer);
             if (check == null)
                 throw new InvalidOperationException("The check button of the server form was not found.");
+            // The preview pumps the dispatcher by hand and never runs it, so the await in the button handler needs the UI context installed to come back on this thread.
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             check.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             for (var i = 0; i < 100 && !check.IsEnabled; i++)
             {
