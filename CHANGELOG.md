@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- The **Install** button now covers every built-in program, not only the npm packages: OpenCode 2 and Goose are downloaded from the vendors' GitHub releases (a tested version, SHA-256 checked, unpacked into `<data folder>\engines\bin`), Cursor and Junie run the vendors' PowerShell installation command, Mistral Vibe is installed with `uv` (which is installed first when missing). The confirmation shows exactly what will run or be downloaded. Windows only.
+- OpenCode and Goose show whether the program was found and have their own Install button on the **External engine** tab.
+- `CliLive install` accepts `opencode` and `goose`.
+
 ## [0.1.2] - 2026-12-13
 
 ### Added
