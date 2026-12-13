@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-13
+
 ### Fixed
 - **Sign in** for Qwen Code no longer ends with a request for an API key. Qwen Code offers only the key method over ACP and signs in through the browser on its own screen, so the button now opens the program in a console window (the confirmation says to choose the Qwen account sign-in in its menu, or type `/auth`, and finish it in the browser). New `engines.json` fields `loginInteractive` and `loginNote` give other programs the same.
 - Qwen Code is started with `--approval-mode default`. Its own default is `auto` (its model approves the actions it judges safe), which skipped the chat's confirmation cards for file edits and commands.
@@ -70,7 +72,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.1...v0.1.2
