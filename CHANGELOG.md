@@ -4,10 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-13
+
 ### Added
 - The **Install** button now covers every built-in program, not only the npm packages: OpenCode 2 and Goose are downloaded from the vendors' GitHub releases (a tested version, SHA-256 checked, unpacked into `<data folder>\engines\bin`), Cursor and Junie run the vendors' PowerShell installation command, Mistral Vibe is installed with `uv` (which is installed first when missing). The confirmation shows exactly what will run or be downloaded. Windows only.
 - OpenCode and Goose show whether the program was found and have their own Install button on the **External engine** tab.
 - `CliLive install` accepts `opencode` and `goose`.
+
+### Fixed
+- **New chat** after a long answer stayed scrolled to the bottom and hid the greeting; the window now scrolls to the top.
 
 ## [0.1.2] - 2026-12-13
 
@@ -56,7 +61,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mahach666/NetIntelligentChat/releases/tag/v0.1.0

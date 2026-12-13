@@ -1059,6 +1059,9 @@ namespace NetIntelligentChat.Wpf
             _transcript.Children.Clear();
             _welcome = null;
             ShowWelcome();
+            // After a long answer the transcript was scrolled to the bottom; the greeting of a new chat must be seen from its top.
+            _scroll.ScrollToHome();
+            _ui.BeginInvoke(new Action(_scroll.ScrollToHome), DispatcherPriority.Background);
             RefreshList();
             SetStatus(Loc.T("New chat."));
             CloseSidebarOverlay();
