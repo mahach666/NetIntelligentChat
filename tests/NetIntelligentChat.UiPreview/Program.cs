@@ -321,7 +321,37 @@ namespace NetIntelligentChat.UiPreview
             Pump();
             var content = (FrameworkElement)window.Content;
             Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-" + theme + "-settings-extensions.png"), existingWindow: window);
+
+            // The check button is below the fold: press it (nothing listens on localhost:8765 here, so the "cannot be reached" answer shows) and scroll to the result.
+            var check = Find<Button>(window, button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) == UiIds.SettingsCheckServer);
+            if (check == null)
+                throw new InvalidOperationException("The check button of the server form was not found.");
+            check.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            for (var i = 0; i < 100 && !check.IsEnabled; i++)
+            {
+                Pump();
+                Thread.Sleep(100);
+            }
+            Pump();
+            var panel = (Panel)check.Parent;
+            ((FrameworkElement)panel.Children[panel.Children.Count - 1]).BringIntoView();
+            Pump();
+            Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-" + theme + "-settings-extensions-check.png"), existingWindow: window);
             window.Close();
+        }
+
+        private static T Find<T>(DependencyObject root, Func<T, bool> match) where T : DependencyObject
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is T found && match(found))
+                    return found;
+                var deeper = Find(child, match);
+                if (deeper != null)
+                    return deeper;
+            }
+            return null;
         }
 
         /// <summary>The "Add a knowledge base" window: after a check that succeeded (a stand-in for an EzRag server answers) and after one that the server refused.</summary>
