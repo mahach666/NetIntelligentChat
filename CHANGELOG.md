@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-13
+
 ### Added
 - The **Install** button for command-line agents that are npm packages: shows the exact command, installs for the current user only into the chat's data folder and checks the program afterwards.
 - `tools/CliLive`, a console harness for live checks of the agent catalog (list, probe, a full chat turn with a tool call through the bridge, MCP servers over stdio and HTTP), and the PowerShell and Node scripts in `tools/cli-live`.
@@ -49,6 +51,7 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mahach666/NetIntelligentChat/releases/tag/v0.1.0
