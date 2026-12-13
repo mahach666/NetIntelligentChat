@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- **New chat** after a long answer stayed scrolled to the bottom and hid the greeting; the window now scrolls to the top.
+
 ## [0.1.2] - 2026-12-13
 
 ### Added
