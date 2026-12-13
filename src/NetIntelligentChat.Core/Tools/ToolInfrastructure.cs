@@ -14,6 +14,16 @@ namespace NetIntelligentChat.Core.Tools
         Task InitializeAsync(CancellationToken cancellation);
     }
 
+    /// <summary>
+    /// A provider with text for the system prompt that is known only after it has started: what the connected MCP servers say about
+    /// how to use their tools. The agent reads it before every request.
+    /// </summary>
+    public interface IPromptNoteSource
+    {
+        /// <summary>The notes, or null when there are none.</summary>
+        string PromptNotes();
+    }
+
     /// <summary>A provider that can name a call for the user ("File: read C:\work\a.txt").</summary>
     public interface IToolDescriber
     {
@@ -25,7 +35,7 @@ namespace NetIntelligentChat.Core.Tools
     /// Combines several providers into one set. A tool is found by name; when names collide, the one earlier in the list wins
     /// (the host's tools always come first). Prepares and releases the providers that need it.
     /// </summary>
-    public sealed class CompositeToolProvider : IToolSession, IToolDescriber
+    public sealed class CompositeToolProvider : IToolSession, IToolDescriber, IPromptNoteSource
     {
         private readonly IReadOnlyList<IMcpToolProvider> _providers;
         private readonly IReadOnlyCollection<IMcpToolProvider> _owned;
@@ -82,6 +92,13 @@ namespace NetIntelligentChat.Core.Tools
                     return describer.Describe(toolName, arguments);
             }
             return null;
+        }
+
+        public string PromptNotes()
+        {
+            var notes = _providers.Concat(_owned).Distinct().OfType<IPromptNoteSource>()
+                .Select(p => p.PromptNotes()).Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
+            return notes.Count == 0 ? null : string.Join("\n", notes);
         }
 
         public async Task InitializeAsync(CancellationToken cancellation)

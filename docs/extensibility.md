@@ -69,6 +69,23 @@ A source works **in the application's process with its rights**: it is ordinary 
 
 Settings → **Extensions** → add a server: an HTTP address (Streamable HTTP) and, if needed, headers (the values are stored encrypted). The server's tools get the prefix of its name (`rag_search`). The confirmation of calls is chosen per server: "ask before every call" (default), "no question only for the *read only* tools that the server itself marked so" or "do not ask" for a trusted server. Unlike sources, a server's tools are not hidden in Read only mode: the protection is the confirmation card, so do not choose "do not ask" for servers that can change data. A server that did not answer produces a remark in the conversation, and the others keep working. Ready-made server settings can be handed to users with the first-run settings (`ChatHostBuilder.Defaults`, the `McpServers` field).
 
+What a server sends back reaches the model in full:
+
+- **Pictures.** A tool that answers with a picture (MCP content of type `image`) gives it to the model like the application's own picture tools do: at most four pictures of one answer, each up to 8 MB as base64; a bigger or broken one becomes a note in the text. A model that does not accept images gets the note instead.
+- **The server's own notes.** The `instructions` a server sends in the handshake say how its tools work together. They are added to the system prompt (up to 2000 characters per server, control characters removed), marked as notes of the server: they explain the tools and cannot change the rules or the user's request. The notes use the server's tool names; the chat tells the model the prefix. Hosts with their own `IMcpToolProvider` get the same through `IPromptNoteSource`.
+
+### A knowledge base
+
+A knowledge base is a server that keeps the user's documents (regulations, standards, drawings, internal papers) and answers search, read and picture requests. [EzRag](https://github.com/mahach666/EzRag) is one. It needs no special support: it is an MCP server, and the two points above are what it needs, because its `get_image` returns the page or drawing behind a search hit and its notes tell the model to search first and cite the file and page.
+
+To save the user from typing headers, **Extensions → Add a knowledge base…** takes the address and the access key from the server's **Connect** tab:
+
+1. The address may be typed as `localhost:8765`, `http://host:8765` or the full `…/mcp`; the chat completes it to the MCP address. A key pasted inside the address (`?key=…`) is taken out of it.
+2. **Check** connects the way the chat will (handshake, list of tools) and says in one line what works, or what to do: the key was refused, nothing answers at that path, the server cannot be reached.
+3. **Add** creates an ordinary server entry named `ezrag` (`ezrag2`, … if taken) with the key in an encrypted `Authorization: Bearer …` header and the confirmation mode "no question only for read only tools". EzRag marks all four of its tools read only, so searching and reading do not ask; anything a server does not mark still does.
+
+Every server in the Extensions tab also has a **Check the server** button. The setup is available to hosts without a window as `KnowledgeBaseSetup` (`TryNormalizeAddress`, `Create`, `CheckAsync`).
+
 ## How a module and the chat find each other
 
 The application loads its modules in the order of their folder names, and a module that refers to a type from an assembly that is not loaded yet does not load at all (verified on the Pilot 26.20 client: a sample module with a shared contract assembly, placed in a folder "before" the chat, did not start). So a module has **no reference to the chat assembly**. The link is built like this:

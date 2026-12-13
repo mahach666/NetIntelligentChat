@@ -99,10 +99,17 @@ namespace NetIntelligentChat.Core.Extensions
             return tools;
         }
 
+        /// <summary>The most pictures of one answer that are passed to the model (every picture costs thousands of tokens).</summary>
+        public const int MaxImagesPerResult = 4;
+
+        /// <summary>The largest picture (its base64 text) that is passed on: a bigger one is replaced by a note instead of filling the request.</summary>
+        public const int MaxImageBase64Chars = 8000000;
+
         public async Task<McpToolResult> CallToolAsync(string name, JObject arguments, CancellationToken cancellation)
         {
             var result = await _transport.RequestAsync("tools/call", new JObject { ["name"] = name, ["arguments"] = arguments ?? new JObject() }, cancellation).ConfigureAwait(false);
             var text = new StringBuilder();
+            var images = new List<ToolImage>();
             foreach (var part in (result?["content"] as JArray) ?? new JArray())
             {
                 switch ((string)part["type"])
@@ -114,8 +121,10 @@ namespace NetIntelligentChat.Core.Extensions
                         text.AppendLine((string)part["resource"]?["text"] ?? "[resource " + (string)part["resource"]?["uri"] + "]");
                         break;
                     case "image":
+                        AddImage(part, images, text);
+                        break;
                     case "audio":
-                        text.AppendLine("[" + (string)part["type"] + ": binary content is not passed to the model]");
+                        text.AppendLine("[audio: binary content is not passed to the model]");
                         break;
                     default:
                         text.AppendLine(part.ToString(Formatting.None));
@@ -125,7 +134,40 @@ namespace NetIntelligentChat.Core.Extensions
             var content = text.ToString().TrimEnd();
             if (content.Length == 0 && result?["structuredContent"] != null)
                 content = result["structuredContent"].ToString(Formatting.None);
-            return (bool?)result?["isError"] == true ? McpToolResult.Error(content.Length == 0 ? "The server returned an error without text." : content) : McpToolResult.Ok(content);
+            if ((bool?)result?["isError"] == true)
+                return McpToolResult.Error(content.Length == 0 ? "The server returned an error without text." : content);
+            if (images.Count == 0)
+                return McpToolResult.Ok(content);
+            return McpToolResult.OkWithImages(content.Length == 0 ? "The server answered with a picture." : content, images);
+        }
+
+        /// <summary>A picture of the answer goes to the model as an image; one that cannot be passed (too many, too large, not base64) leaves a note in the text.</summary>
+        private static void AddImage(JToken part, List<ToolImage> images, StringBuilder text)
+        {
+            var data = (string)part["data"];
+            if (string.IsNullOrEmpty(data))
+            {
+                text.AppendLine("[image: the server sent no data]");
+                return;
+            }
+            if (images.Count >= MaxImagesPerResult)
+            {
+                text.AppendLine("[image skipped: only the first " + MaxImagesPerResult + " pictures of an answer are passed to the model]");
+                return;
+            }
+            if (data.Length > MaxImageBase64Chars)
+            {
+                text.AppendLine("[image skipped: " + data.Length / 1000000 + " MB is too large to pass to the model]");
+                return;
+            }
+            try
+            {
+                images.Add(new ToolImage((string)part["mimeType"], Convert.FromBase64String(data)));
+            }
+            catch (FormatException)
+            {
+                text.AppendLine("[image skipped: the data is not valid base64]");
+            }
         }
 
         public void Dispose() => _transport.Dispose();
@@ -134,6 +176,12 @@ namespace NetIntelligentChat.Core.Extensions
     /// <summary>MCP over HTTP (Streamable HTTP): a POST request, a JSON answer or an SSE event stream. The server session is passed in the Mcp-Session-Id header.</summary>
     public sealed class HttpMcpTransport : IMcpTransport
     {
+        /// <summary>The name of the field in <see cref="JsonRpcException.Data"/> that holds the HTTP status of a refused request.</summary>
+        public const string HttpStatusField = "httpStatus";
+
+        /// <summary>The name of the field in <see cref="JsonRpcException.Data"/> that holds the reason when the server could not be reached at all.</summary>
+        public const string UnreachableField = "unreachable";
+
         private readonly HttpClient _http;
         private readonly Uri _url;
         private readonly IReadOnlyList<EnvVarSetting> _headers;
@@ -163,7 +211,8 @@ namespace NetIntelligentChat.Core.Extensions
                 if (!response.IsSuccessStatusCode)
                 {
                     var body = await SafeReadAsync(response).ConfigureAwait(false);
-                    throw new JsonRpcException(RpcCodes.InternalError, "The MCP server answered " + (int)response.StatusCode + " " + response.ReasonPhrase + (body.Length == 0 ? "" : ": " + Truncate(body, 300)));
+                    throw new JsonRpcException(RpcCodes.InternalError, "The MCP server answered " + (int)response.StatusCode + " " + response.ReasonPhrase + (body.Length == 0 ? "" : ": " + Truncate(body, 300)),
+                        new JObject { [HttpStatusField] = (int)response.StatusCode });
                 }
 
                 var type = response.Content.Headers.ContentType?.MediaType ?? "";
@@ -207,7 +256,11 @@ namespace NetIntelligentChat.Core.Extensions
             }
             catch (HttpRequestException ex)
             {
-                throw new JsonRpcException(RpcCodes.InternalError, "Could not connect to the MCP server " + _url.Host + ": " + ex.Message);
+                Exception reason = ex;
+                while (reason.InnerException != null)
+                    reason = reason.InnerException;
+                throw new JsonRpcException(RpcCodes.InternalError, "Could not connect to the MCP server " + _url.Host + ": " + ex.Message,
+                    new JObject { [UnreachableField] = reason.Message });
             }
         }
 
@@ -273,6 +326,8 @@ namespace NetIntelligentChat.Core.Extensions
 
         private static async Task<string> SafeReadAsync(HttpResponseMessage response)
         {
+            // On .NET Framework a response built by a test handler or a proxy can come without any content.
+            if (response.Content == null) return "";
             try
             {
                 return (await response.Content.ReadAsStringAsync().ConfigureAwait(false)).Trim();
