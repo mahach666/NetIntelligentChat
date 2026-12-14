@@ -46,6 +46,12 @@ namespace NetIntelligentChat.Core.Rpc
 
         /// <summary>Identifiers of the ACP sign-in methods the chat may run; null: all. See <see cref="Acp.CliEngine.AuthMethods"/>.</summary>
         public string[] AllowedAuthMethods { get; set; }
+
+        /// <summary>true: the program is an npm package and runs on Node.js (the check of the settings window looks at how that Node.js trusts certificates).</summary>
+        public bool NodeBased { get; set; }
+
+        /// <summary>Secure hosts the program talks to (see <c>CliEngine.Hosts</c>); empty: the certificate test uses the npm registry.</summary>
+        public string[] Hosts { get; set; } = new string[0];
     }
 
     /// <summary>The engine's child process with redirected streams. It ends together with the chat and its descendants.</summary>
@@ -100,13 +106,7 @@ namespace NetIntelligentChat.Core.Rpc
                 StandardOutputEncoding = Utf8,
                 StandardErrorEncoding = Utf8,
             };
-            foreach (var pair in launch.Environment ?? new Dictionary<string, string>())
-            {
-                if (pair.Value == null)
-                    info.EnvironmentVariables.Remove(pair.Key);
-                else
-                    info.EnvironmentVariables[pair.Key] = pair.Value;
-            }
+            ApplyEnvironment(info, launch.Environment);
 
             var process = new Process { StartInfo = info, EnableRaisingEvents = true };
             var engine = new EngineProcess(process);
@@ -117,6 +117,18 @@ namespace NetIntelligentChat.Core.Rpc
             // A stdin stream without a BOM: the protocol is line-based, and extra bytes at the start break parsing in some engines.
             engine._input = new StreamWriter(process.StandardInput.BaseStream, Utf8) { AutoFlush = true, NewLine = "\n" };
             return engine;
+        }
+
+        /// <summary>The engine's variables on top of the inherited ones; a null value removes the variable.</summary>
+        internal static void ApplyEnvironment(ProcessStartInfo info, IDictionary<string, string> environment)
+        {
+            foreach (var pair in environment ?? new Dictionary<string, string>())
+            {
+                if (pair.Value == null)
+                    info.EnvironmentVariables.Remove(pair.Key);
+                else
+                    info.EnvironmentVariables[pair.Key] = pair.Value;
+            }
         }
 
         /// <summary>The last stderr lines: the reason for a crash, for the user and the log.</summary>

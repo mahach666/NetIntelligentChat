@@ -24,6 +24,15 @@ namespace NetIntelligentChat.Core.Acp
             var environment = new Dictionary<string, string>();
             var secrets = new List<string>();
             EngineProfiles.StripHostVariables(context, environment);
+            var nodeBased = !string.IsNullOrEmpty(engine.NpxPackage);
+            if (nodeBased && !(context.HostEnvironment ?? new Dictionary<string, string>()).Keys.Any(k => string.Equals(k, NodeTrust.SystemCaVariable, System.StringComparison.OrdinalIgnoreCase)))
+            {
+                // Node.js does not look into the Windows certificate store by itself. An antivirus or a company proxy that replaces the certificates of
+                // secure connections installs its own root there, and the program then fails with "self-signed certificate in certificate chain"
+                // (often only on some of the connections, so a short test passes). The variable makes Node.js trust what Windows trusts (Node.js 22.19+, 24+;
+                // older versions ignore it). Checking of certificates stays on. The user's own value of the variable (here or in the settings) wins.
+                environment[NodeTrust.SystemCaVariable] = "1";
+            }
             foreach (var pair in engine.Environment ?? new Dictionary<string, string>())
                 environment[pair.Key] = pair.Value;
             EngineProfiles.ApplyUserEnvironment(settings, environment, secrets);
@@ -56,6 +65,8 @@ namespace NetIntelligentChat.Core.Acp
                 Arguments = arguments.ToArray(),
                 WorkingDirectory = context.Paths.Workspace,
                 Environment = environment,
+                NodeBased = nodeBased,
+                Hosts = engine.Hosts ?? new string[0],
                 SecretValues = secrets,
                 RestrictedByUs = false,
                 SystemPromptDelivered = false,

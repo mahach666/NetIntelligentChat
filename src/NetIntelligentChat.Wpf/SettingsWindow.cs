@@ -191,6 +191,14 @@ namespace NetIntelligentChat.Wpf
             }
             AddExternalTab();
             _tabs.Items.Add(_generalTab);
+            // A tab that is hidden for the chosen engine must never stay selected: the control selects its first tab (the model tab) by itself when the
+            // window opens, and with an external program that left the built-in provider's page on screen with no tab marked.
+            _tabs.SelectionChanged += (s, e) =>
+            {
+                if (ReferenceEquals(e.OriginalSource, _tabs))
+                    EnsureVisibleTab();
+            };
+            Loaded += (s, e) => EnsureVisibleTab();
             Grid.SetRow(_tabs, 1);
             root.Children.Add(_tabs);
 
@@ -243,8 +251,22 @@ namespace NetIntelligentChat.Wpf
                 case "external": ExternalTab(ref tab); break;
                 case "general": tab = _generalTab; break;
             }
+            // The model tab belongs to the built-in agent: with an external program chosen, the settings of that program are what the model chip means.
+            if ((tab == null || tab.Visibility != Visibility.Visible) && name == "model")
+                ExternalTab(ref tab);
             if (tab != null && tab.Visibility == Visibility.Visible)
                 _tabs.SelectedItem = tab;
+            EnsureVisibleTab();
+        }
+
+        /// <summary>Selects the first visible tab when the selected one is hidden for the chosen engine (or nothing is selected yet).</summary>
+        private void EnsureVisibleTab()
+        {
+            if (_tabs.SelectedItem is TabItem current && current.Visibility == Visibility.Visible)
+                return;
+            var first = _tabs.Items.Cast<TabItem>().FirstOrDefault(t => t.Visibility == Visibility.Visible);
+            if (first != null)
+                _tabs.SelectedItem = first;
         }
 
         // ================= tab layout =================
@@ -507,8 +529,7 @@ namespace NetIntelligentChat.Wpf
             _test.Visibility = _testResult.Visibility = builtIn ? Visibility.Visible : Visibility.Collapsed;
             UpdateExternalPanels(id, builtIn);
 
-            if (_tabs.SelectedItem is TabItem current && current.Visibility != Visibility.Visible)
-                _tabs.SelectedItem = _tabs.Items.Cast<TabItem>().First(t => t.Visibility == Visibility.Visible);
+            EnsureVisibleTab();
         }
 
         private string SelectedEngine => (string)_engine.SelectedValue ?? EngineIds.BuiltIn;

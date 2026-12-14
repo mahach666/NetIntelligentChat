@@ -37,6 +37,7 @@ namespace NetIntelligentChat.Core.Acp
                 Name = "Claude (Agent SDK adapter)",
                 Executables = new[] { "claude-agent-acp.cmd", "claude-agent-acp.exe", "claude-agent-acp" },
                 NpxPackage = "@agentclientprotocol/claude-agent-acp",
+                Hosts = new[] { "api.anthropic.com" },
                 InstallHint = Loc.K("Install Node.js 22 or newer, then run: npm install -g @agentclientprotocol/claude-agent-acp"),
                 SignInHint = Loc.K("Add ANTHROPIC_API_KEY (or your Amazon Bedrock / Google Vertex credentials) to the environment variables below."),
                 Terms = Loc.K("Anthropic does not allow other applications to sign in with a Claude.ai subscription or to route requests through it. Use an API key or a cloud provider credential here; use your subscription only inside Claude Code itself."),
@@ -51,6 +52,7 @@ namespace NetIntelligentChat.Core.Acp
                 Name = "Codex (OpenAI)",
                 Executables = new[] { "codex-acp.cmd", "codex-acp.exe", "codex-acp" },
                 NpxPackage = "@agentclientprotocol/codex-acp",
+                Hosts = new[] { "api.openai.com", "chatgpt.com" },
                 InstallHint = Loc.K("Install Node.js, then run: npm install -g @agentclientprotocol/codex-acp"),
                 SignInHint = Loc.K("Press Sign in: the Codex program opens its own ChatGPT login page in your browser. Or add OPENAI_API_KEY to the environment variables below. The chat never sees the sign-in."),
                 Terms = Loc.K("The sign-in belongs to the Codex program on this computer and is used only by it."),
@@ -64,6 +66,7 @@ namespace NetIntelligentChat.Core.Acp
                 Executables = new[] { "gemini.cmd", "gemini.exe", "gemini" },
                 Arguments = new[] { "--acp" },
                 NpxPackage = "@google/gemini-cli",
+                Hosts = new[] { "generativelanguage.googleapis.com", "cloudcode-pa.googleapis.com" },
                 InstallHint = Loc.K("Install Node.js 20 or newer, then run: npm install -g @google/gemini-cli"),
                 SignInHint = Loc.K("Start gemini once in a terminal and choose how to sign in (Google account or API key), or add GEMINI_API_KEY to the environment variables below."),
                 ApiKeyVariables = new[] { "GEMINI_API_KEY" },
@@ -76,6 +79,7 @@ namespace NetIntelligentChat.Core.Acp
                 Executables = new[] { "copilot.cmd", "copilot.exe", "copilot" },
                 Arguments = new[] { "--acp" },
                 NpxPackage = "@github/copilot",
+                Hosts = new[] { "api.github.com", "api.githubcopilot.com" },
                 InstallHint = Loc.K("Install with: npm install -g @github/copilot (or: winget install GitHub.Copilot)."),
                 SignInHint = Loc.K("Start copilot once in a terminal and run /login. A GitHub Copilot subscription is required; the sign-in stays inside the Copilot CLI."),
                 Terms = Loc.K("This uses your own Copilot subscription through GitHub's official CLI, so the chat never handles a Copilot token."),
@@ -89,6 +93,7 @@ namespace NetIntelligentChat.Core.Acp
                 // Qwen Code's own default is "auto" (its model approves the actions it judges safe), so the chat's confirmation cards would be skipped; "default" asks for file edits and commands over ACP.
                 Arguments = new[] { "--acp", "--approval-mode", "default" },
                 NpxPackage = "@qwen-code/qwen-code",
+                Hosts = new[] { "api.qwen.ai", "chat.qwen.ai" },
                 InstallHint = Loc.K("Install Node.js 22 or newer, then run: npm install -g @qwen-code/qwen-code"),
                 SignInHint = Loc.K("Press Sign in: Qwen Code opens in a console window. Choose the Qwen account sign-in in its menu (or type /auth) and finish it in the browser. Or add the provider's API key to the environment variables below."),
                 // Qwen Code lists only the "OpenAI key" method over ACP; its browser sign-in (Qwen OAuth) is done on its own screen (/auth), and there is no login command.
@@ -104,6 +109,7 @@ namespace NetIntelligentChat.Core.Acp
                 Executables = new[] { "kimi.cmd", "kimi.exe", "kimi" },
                 Arguments = new[] { "acp" },
                 NpxPackage = "@moonshot-ai/kimi-code",
+                Hosts = new[] { "api.kimi.com", "api.moonshot.ai" },
                 InstallHint = Loc.K("Install Node.js 22 or newer, then run: npm install -g @moonshot-ai/kimi-code"),
                 SignInHint = Loc.K("Start kimi once in a terminal and sign in."),
                 LoginArguments = new[] { "login" },
@@ -138,6 +144,7 @@ namespace NetIntelligentChat.Core.Acp
                 Executables = new[] { "cline.cmd", "cline.exe", "cline" },
                 Arguments = new[] { "--acp" },
                 NpxPackage = "cline",
+                Hosts = new[] { "api.cline.bot" },
                 InstallHint = Loc.K("Install Node.js, then run: npm install -g cline"),
                 SignInHint = Loc.K("Run cline auth once in a terminal to choose the provider and key."),
                 LoginArguments = new[] { "auth" },
@@ -163,6 +170,7 @@ namespace NetIntelligentChat.Core.Acp
                 Executables = new[] { "kilo.cmd", "kilo.exe", "kilo", "kilocode.cmd" },
                 Arguments = new[] { "acp" },
                 NpxPackage = "@kilocode/cli",
+                Hosts = new[] { "api.kilo.ai" },
                 InstallHint = Loc.K("Install Node.js, then run: npm install -g @kilocode/cli"),
                 SignInHint = Loc.K("Start kilo once in a terminal to sign in or to add a provider key."),
                 LoginArguments = new[] { "auth", "login" },
@@ -324,6 +332,14 @@ namespace NetIntelligentChat.Core.Acp
                 return null;
             }
 
+            var hosts = Strings(entry["hosts"]);
+            var badHost = hosts.FirstOrDefault(h => !NodeTrust.IsHostName(h));
+            if (badHost != null)
+            {
+                issues.Add(where + ": host \"" + badHost + "\" must be a plain host name (letters, digits, '.' and '-')");
+                return null;
+            }
+
             var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (entry["env"] is JObject env)
             {
@@ -342,6 +358,7 @@ namespace NetIntelligentChat.Core.Acp
                 Executables = executables,
                 Arguments = Strings(entry["arguments"]),
                 NpxPackage = npx.Length == 0 ? null : npx,
+                Hosts = hosts,
                 Environment = environment,
                 InstallHint = Text(entry["installHint"], null),
                 SignInHint = Text(entry["signInHint"], null),

@@ -57,7 +57,7 @@ If the browser cannot be opened, the authorization link is shown in a read-only 
    Entries replaced or added in `engines.json` get the button only when they name an npm package. The Windows installers are used on Windows only. A newer build of a downloaded program is installed by the program itself or by a newer chat (the versions are pinned together with their checksums).
 2. Choose it in the **Agent** list. A new **External engine** tab appears.
 3. The page shows whether the program was found (`PATH` and the usual install folders such as the npm, Cargo, Volta, WinGet and pnpm folders), how to sign in and the provider's terms.
-4. Press **Check the program**. The chat starts it, performs the ACP handshake, opens a test session without any tools and sends it one short message (“Reply with the single word OK.”). Opening a session is not enough: several programs (Claude adapter, Auggie) open one without a sign-in and only fail on the first message. It reports one of: ready (it answered, with the time it took and the number of models it offers), needs sign-in, failed (with the reason the program put into the error, or its last stderr lines). The models it offers are listed in a drop-down that fills the **Model** field.
+4. Press **Check the program**. The chat starts it, performs the ACP handshake, opens a test session without any tools and sends it one short message (“Reply with the single word OK.”). Opening a session is not enough: several programs (Claude adapter, Auggie) open one without a sign-in and only fail on the first message. It reports one of: ready (it answered, with the time it took and the number of models it offers), needs sign-in, failed (with the reason the program put into the error, or its last stderr lines). The **Model** field is a drop-down list with a field for typing: the list holds the models the program offered the last time it was asked (the chat remembers them in `engine-models.json` in its data folder, so the list is full when the window opens again), and opening an empty list asks the program for them once. Any identifier can still be typed by hand.
 5. If it needs a sign-in, press **Sign in** (below).
 
 A program must be the command-line one: the desktop editions of Qwen Code and OpenCode install an `.exe` with the same name and open a window instead of speaking ACP. The search passes over Windows `.exe` files of the graphical subsystem (and says that only a desktop application was found), and a path in the settings that points to one is refused with an explanation.
@@ -90,6 +90,14 @@ When a chat conversation starts and the program answers `auth_required`, a key-l
 ### Models
 
 The list comes from the legacy `models.availableModels` of `session/new`, or from the session option with the category `model` (`configOptions`). Choosing a model uses `session/set_model` or `session/set_config_option` accordingly. Programs that offer neither are started with their default model.
+
+### Antivirus or company proxy: “self-signed certificate in certificate chain”
+
+An antivirus or a company proxy that inspects secure connections replaces their certificates and installs its own root certificate in Windows. The programs of the catalog that are npm packages (Qwen Code, Gemini CLI, Copilot, Kimi, Cline, Auggie, Kilo and the Claude and Codex adapters) run on Node.js, which trusts only its own bundle of certificate authorities and ignores the Windows store, so the program fails with `Connection error. (cause: SELF_SIGNED_CERT_IN_CHAIN …)`. It can happen at random: Kaspersky was seen replacing about two of three new connections, a program retries, and only a request whose every attempt was replaced fails. A one-message check passes, a longer conversation does not.
+
+- The chat starts such programs with `NODE_USE_SYSTEM_CA=1`, which makes Node.js trust what Windows trusts. It needs Node.js 22.19 or newer (24 is fine); an older Node.js ignores the variable. The checking of certificates stays on. A value of `NODE_USE_SYSTEM_CA` that you set yourself (for the computer, or in the environment variables of the program in the settings, for example `0` to switch this off) is left as it is.
+- **Check the program** opens six secure connections (handshake only, no data) to each host the program's service uses (Qwen Code: `api.qwen.ai`, `chat.qwen.ai`; the npm registry when the catalog names none; an https address in an environment variable such as `OPENAI_BASE_URL` is tested first) with the Node.js and the environment the program will get. When some of them fail the certificate check, it shows a warning under the result: the way out is a newer Node.js, or `NODE_EXTRA_CA_CERTS` with the path to the root certificate (PEM) of the antivirus or the proxy in the program's environment variables. When the Node.js is new enough but `NODE_USE_SYSTEM_CA` is not 1 (the user or the computer set it to 0), the warning says to switch it on instead. It says so also when Node.js already looks into the Windows store and still fails (the root is missing there).
+- The same advice is added to a certificate error that the program reports during a conversation or as its answer to the test message.
 
 ### Not installed: running through npx
 
@@ -140,6 +148,7 @@ Any ACP-speaking command-line agent can be added without code. In the settings, 
 | `installHint`, `signInHint`, `terms`, `apiKeyVariables`, `homePage` | Shown on the settings page |
 | `loginArguments` | Arguments of the program's own console sign-in (`login`, `auth login`). **Sign in** offers it when the program has no usable ACP method. Plain arguments only |
 | `loginInteractive` | `true`: the program has no login command; **Sign in** starts it without arguments in a console window (its own screen signs the user in) |
+| `hosts` | Host names (no scheme or port) of the program's service. **Check the program** tests the certificates of these hosts: an antivirus can replace the certificates of one host and leave the npm registry alone. Not set: `registry.npmjs.org` |
 | `loginNote` | What to do in that window (shown in the confirmation before it opens) |
 | `authMethods` | The ACP sign-in method ids the chat may run. Not set: all; an empty list: none (the console command above is used) |
 

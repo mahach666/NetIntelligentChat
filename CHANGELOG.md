@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- **Qwen Code and the other npm programs failed behind an antivirus or a company proxy** (“Connection error. (cause: SELF_SIGNED_CERT_IN_CHAIN …)”), although **Check the program** passed. Node.js ignores the Windows certificate store, where such a proxy installs its root; a replaced certificate hit only some connections, so the one-message check usually passed. The chat now starts the npm programs with `NODE_USE_SYSTEM_CA=1` (Node.js 22.19+, 24+; a value you set yourself is kept), **Check the program** opens six test connections with the program's Node.js to the hosts of the program's own service (Qwen Code: `api.qwen.ai`; the antivirus replaced those and left the npm registry alone, so a test of the registry said “all well”) and warns when some fail the certificate check, new `engines.json` field `hosts` names them for other programs, a certificate error gets advice (a newer Node.js or `NODE_EXTRA_CA_CERTS`), and one that comes as the text of the test answer is a failure, not “works”. See [Connecting models](docs/connections.md).
+- With an external program chosen, the settings window opens on its **External engine** tab. Before, the model chip under the input field (and the engine chip) opened it with the built-in provider's page on screen and no tab marked.
+
+### Changed
+- The **Model** field of an external program is a drop-down list with a field for typing, not a bare text field. The list holds the models the program offered the last time it was asked (kept in `engine-models.json` in the data folder); opening an empty list asks the program once. Before, the models were shown only after **Check the program**, in a separate list below the field.
+
 ### Added
 - `tools/KnowledgeLive`: a console harness that runs the behaviour tests of EzRag with the chat's own engine (built-in agent, extension client, `KnowledgeBaseSetup`, `ChatPrompts.System`) to check that a connected model acts on what the knowledge base says. See [testing](docs/testing.md).
 

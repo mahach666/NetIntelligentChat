@@ -34,7 +34,9 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBox _args = new TextBox();
         private readonly TextBox _env = Multiline(80);
         private readonly TextBox _overrideJson = Multiline(80);
-        private readonly TextBox _externalModel = new TextBox();
+        // The model of the external program: an editable list. The list holds what the program offered when it was asked (remembered between runs),
+        // the field still takes any identifier typed by hand.
+        private readonly ComboBox _externalModel = new ComboBox { IsEditable = true };
         private readonly TextBlock _externalModelLabel = new TextBlock { Margin = new Thickness(0, 0, 0, 2), TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock _externalModelHint = Note();
         private readonly CheckBox _askAgent = new CheckBox
@@ -53,6 +55,7 @@ namespace NetIntelligentChat.Wpf
         private readonly Button _cliSignIn = new Button { Content = Loc.T("Sign in"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
         private readonly Button _cliInstall = new Button { Content = Loc.T("Install"), Padding = new Thickness(12, 4, 12, 4) };
         private readonly TextBlock _cliResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0) };
+        private readonly TextBlock _cliWarning = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
 
         // OpenCode and Goose: not in the catalog, but the chat can install them too (release archives from the vendors)
         private readonly StackPanel _programPanel = new StackPanel();
@@ -64,8 +67,6 @@ namespace NetIntelligentChat.Wpf
             Content = Wrapped(Loc.T("If the program is not installed, run it through npx")),
             Margin = new Thickness(0, 8, 0, 0),
         };
-        private readonly StackPanel _cliModelPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
-        private readonly ComboBox _cliModels = new ComboBox { DisplayMemberPath = "Name" };
         private readonly StackPanel _isolationPanel = new StackPanel();
         private readonly StackPanel _cliSafetyPanel = new StackPanel();
 
@@ -74,6 +75,7 @@ namespace NetIntelligentChat.Wpf
         private string _shownEngine = EngineIds.BuiltIn;
         private CancellationTokenSource _cliWork;
         private bool _signInRunning;
+        private bool _cliBusy;
         private bool _fillingModels;
 
         private bool ExternalEnabled => _host.HasModule(ModuleIds.ExternalEngines);
@@ -137,7 +139,7 @@ namespace NetIntelligentChat.Wpf
             else if (cli != null)
             {
                 _externalModelLabel.Text = Loc.T("Model (engine identifier; empty: default)");
-                _externalModelHint.Text = Loc.T("Press “Check the program” to list the models it offers; empty: the program's default model.");
+                _externalModelHint.Text = Loc.T("Open the list to see the models the program offers, or type an identifier. Empty: the program's default model.");
             }
             else
             {
@@ -157,6 +159,7 @@ namespace NetIntelligentChat.Wpf
             _engineDraft = _settings.Clone();
             _shownEngine = _settings.EngineId ?? EngineIds.BuiltIn;
             ReadFields(_settings);
+            FillModels(EngineModelCache.Load(_host.Paths, _shownEngine));
             _overrideJson.Text = _settings.OpenCodeConfigOverride ?? "";
             _askAgent.IsChecked = _settings.AskAgentPermissions;
             _allowRunners.IsChecked = _settings.AllowPackageRunners;
@@ -236,8 +239,9 @@ namespace NetIntelligentChat.Wpf
             if (engineId != EngineIds.BuiltIn)
                 ReadFields(_engineDraft);
             _cliResult.Text = "";
+            ShowCliWarning("");
             _programResult.Text = "";
-            _cliModelPanel.Visibility = Visibility.Collapsed;
+            FillModels(EngineModelCache.Load(_host.Paths, engineId));
         }
 
         // ---- page ----
@@ -268,19 +272,13 @@ namespace NetIntelligentChat.Wpf
 
             var modelPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
             AutomationProperties.SetAutomationId(_externalModel, UiIds.SettingsModel);
+            // The list shows the display name with the identifier; the field gets the identifier (it is what the program is asked for).
+            TextSearch.SetTextPath(_externalModel, nameof(AcpModelChoice.Id));
+            _externalModel.ItemTemplate = ModelItemTemplate();
+            _externalModel.DropDownOpened += async (s, e) => await LoadModelsOnOpenAsync();
             modelPanel.Children.Add(_externalModelLabel);
             modelPanel.Children.Add(_externalModel);
             modelPanel.Children.Add(_externalModelHint);
-            AutomationProperties.SetAutomationId(_cliModels, UiIds.SettingsEngineModels);
-            AutomationProperties.SetName(_cliModels, Loc.T("Models the program offers"));
-            NameItems(_cliModels, "Name", typeof(ComboBoxItem));
-            _cliModels.SelectionChanged += (s, e) =>
-            {
-                if (!_fillingModels && _cliModels.SelectedItem is AcpModelChoice choice)
-                    _externalModel.Text = choice.Id;
-            };
-            _cliModelPanel.Children.Add(Labeled(Loc.T("Models the program offers (choose one to fill the field above)"), _cliModels));
-            modelPanel.Children.Add(_cliModelPanel);
             page.Children.Add(modelPanel);
 
             page.Children.Add(Labeled(Loc.T("Environment variables for the engine (one per line: NAME=value; keys are encrypted)"), _env));
@@ -322,6 +320,8 @@ namespace NetIntelligentChat.Wpf
             _cliPanel.Children.Add(_cliGuide);
             _cliPanel.Children.Add(buttons);
             _cliPanel.Children.Add(_cliResult);
+            _cliWarning.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
+            _cliPanel.Children.Add(_cliWarning);
             _cliPanel.Children.Add(_allowRunners);
             _cliPanel.Children.Add(Hint(Loc.T("Off by default: running through npx downloads the program from the npm registry and runs it, which many companies do not allow.")));
             _cliPanel.Children.Add(_cliProblems);
@@ -424,6 +424,13 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
+        /// <summary>A problem the program will run into later (the check found it before it happened); empty text hides the line.</summary>
+        private void ShowCliWarning(string text)
+        {
+            _cliWarning.Text = text ?? "";
+            _cliWarning.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         private void ShowCliResult(string text, string brush)
         {
             _cliResult.SetResourceReference(TextBlock.ForegroundProperty, brush);
@@ -433,22 +440,92 @@ namespace NetIntelligentChat.Wpf
         private void ShowModels(EngineProbeResult result)
         {
             var models = result.Models ?? new AcpModelChoice[0];
+            if (models.Length == 0)
+                return; // a program that is signed out lists nothing: keep the list of the last time
+            FillModels(models);
+            EngineModelCache.Save(_host.Paths, _shownEngine, models);
+        }
+
+        /// <summary>Puts the models into the list of the model field without touching the text in it.</summary>
+        private void FillModels(IEnumerable<AcpModelChoice> models)
+        {
+            var typed = _externalModel.Text;
             _fillingModels = true;
             try
             {
-                _cliModels.ItemsSource = models;
-                var typed = _externalModel.Text.Trim();
-                _cliModels.SelectedItem = models.FirstOrDefault(m => m.Id == typed);
+                _externalModel.ItemsSource = (models ?? new AcpModelChoice[0]).ToArray();
+                _externalModel.Text = typed;
             }
             finally
             {
                 _fillingModels = false;
             }
-            _cliModelPanel.Visibility = models.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private static DataTemplate ModelItemTemplate()
+        {
+            var text = new FrameworkElementFactory(typeof(TextBlock));
+            text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(".") { Converter = ModelLine.Instance });
+            return new DataTemplate { VisualTree = text };
+        }
+
+        /// <summary>"Name (id)" for the list, just the name when it is the identifier itself.</summary>
+        private sealed class ModelLine : System.Windows.Data.IValueConverter
+        {
+            public static readonly ModelLine Instance = new ModelLine();
+
+            public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            {
+                var model = value as AcpModelChoice;
+                if (model == null)
+                    return "";
+                return string.IsNullOrWhiteSpace(model.Name) || model.Name == model.Id ? model.Id : model.Name + " (" + model.Id + ")";
+            }
+
+            public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
+        }
+
+        /// <summary>The list was opened while empty: ask the program once for its models (no test message), then open the list again.</summary>
+        private async Task LoadModelsOnOpenAsync()
+        {
+            if (_fillingModels || _cliBusy || CurrentCli == null || _externalModel.Items.Count > 0)
+                return;
+            if (!TryBuildLaunch(out var launch))
+                return;
+
+            _cliWork?.Cancel();
+            var cancellation = _cliWork = new CancellationTokenSource();
+            SetCliBusy(true, signIn: false);
+            ShowCliResult(Loc.T("Asking the program for its models…"), "Muted");
+            try
+            {
+                var result = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token));
+                if (!ReferenceEquals(_cliWork, cancellation))
+                    return;
+                ShowModels(result);
+                if (result.Models != null && result.Models.Length > 0)
+                {
+                    ShowCliResult(Loc.F("Models offered: {0}.", result.Models.Length), "Success");
+                    _externalModel.IsDropDownOpen = true;
+                }
+                else
+                    ShowProbe(result);
+            }
+            catch (OperationCanceledException)
+            {
+                if (ReferenceEquals(_cliWork, cancellation))
+                    ShowCliResult(Loc.T("The check was interrupted."), "Danger");
+            }
+            finally
+            {
+                if (ReferenceEquals(_cliWork, cancellation))
+                    SetCliBusy(false, signIn: false);
+            }
         }
 
         private void SetCliBusy(bool busy, bool signIn)
         {
+            _cliBusy = busy;
             _cliCheck.IsEnabled = !busy;
             _cliInstall.IsEnabled = !busy;
             _programInstall.IsEnabled = !busy;
@@ -466,6 +543,7 @@ namespace NetIntelligentChat.Wpf
             var cancellation = _cliWork = new CancellationTokenSource();
             SetCliBusy(true, signIn: false);
             ShowCliResult(Loc.T("Checking…"), "Muted");
+            ShowCliWarning("");
             try
             {
                 var result = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token, EngineProbe.DefaultTestMessage));
@@ -489,6 +567,7 @@ namespace NetIntelligentChat.Wpf
             ShowCliResult(result.Message, result.Status == EngineProbeStatus.Ready ? "Success" : "Danger");
             if (result.Status == EngineProbeStatus.SignInRequired)
                 _cliResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            ShowCliWarning(result.Warning);
             ShowModels(result);
         }
 
@@ -507,6 +586,7 @@ namespace NetIntelligentChat.Wpf
             bool Live() => ReferenceEquals(_cliWork, cancellation);
             SetCliBusy(true, signIn: true);
             ShowCliResult(Loc.T("Checking…"), "Muted");
+            ShowCliWarning("");
             try
             {
                 var probe = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token, EngineProbe.DefaultTestMessage));
