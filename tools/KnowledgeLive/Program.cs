@@ -27,7 +27,8 @@ namespace NetIntelligentChat.KnowledgeLive
     /// "Add a knowledge base" (KnowledgeBaseSetup) are the code the chat window uses. The company's application tools of the tests are stand-ins in this process that
     /// only record what the model asked for. One transcript per run, <c>{case}__{condition}__{repeat}.json</c>, in the schema of scripts/behavior_eval.py of EzRag:
     /// <c>python scripts/behavior_eval.py report &lt;out dir&gt;</c> scores it and puts it in the same table as the runs of the Python runner.
-    /// A condition named baseline runs without the knowledge base, every other name runs with it (the name is only a label of how the library was indexed).
+    /// A condition named baseline runs without the knowledge base, every other name runs with it (the name is only a label of how the library was indexed);
+    /// a name that ends with -plain (rag-ref-plain) runs with the prompt of the case alone, without the chat's own wording around it.
     /// </summary>
     internal static class Program
     {
@@ -171,7 +172,10 @@ namespace NetIntelligentChat.KnowledgeLive
                 recorder.Inner = composite;
 
                 var profile = new ChatProfile { AppName = "the Veltrane workspace", SystemPrompt = (string)context.Spec["system_prompt"] };
-                var prompt = context.PromptStyle == "plain"
+                // A condition whose name ends with -plain gets only the prompt of the case (no chat wording around it): the difference to the same
+                // condition without the suffix is the effect of the chat's own prompt. The notes of the knowledge base server come in both.
+                var plain = context.PromptStyle == "plain" || job.Condition.EndsWith("-plain", StringComparison.Ordinal);
+                var prompt = plain
                     ? (string)context.Spec["system_prompt"]
                     : ChatPrompts.System(profile, null, new PromptCapabilities { Extensions = withLibrary });
 
