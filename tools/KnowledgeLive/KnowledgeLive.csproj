@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Headless run of the chat's own engine against a knowledge base (EzRag) with the behaviour tests of the EzRag repository (tests/behavior):
+       the same system prompt, the same "Add a knowledge base" setup (KnowledgeBaseSetup), the same built-in agent and extension client
+       that the chat window uses, without the window. The company's "application tools" of the tests are in-process stand-ins that only record the calls.
+       net48 is the runtime of the Pilot client; net8.0 lets it run on Linux (and on a newer runtime through roll-forward). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net48</TargetFrameworks>
+    <RootNamespace>NetIntelligentChat.KnowledgeLive</RootNamespace>
+    <AssemblyName>KnowledgeLive</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetIntelligentChat.Core\NetIntelligentChat.Core.csproj" />
+  </ItemGroup>
+
+</Project>

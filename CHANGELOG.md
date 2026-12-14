@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- `tools/KnowledgeLive`: a console harness that runs the behaviour tests of EzRag with the chat's own engine (built-in agent, extension client, `KnowledgeBaseSetup`, `ChatPrompts.System`) to check that a connected model acts on what the knowledge base says. See [testing](docs/testing.md).
+
 ## [0.1.6] - 2026-12-13
 
 ### Added
