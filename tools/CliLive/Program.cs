@@ -145,6 +145,10 @@ namespace NetIntelligentChat.CliLive
                 var result = await EngineProbe.RunAsync(launch, launch.WorkingDirectory, timeout, CancellationToken.None, message).ConfigureAwait(false);
                 Console.WriteLine("{0,-9} {1,-15} {2:n1}s  {3}", id, result.Status, watch.Elapsed.TotalSeconds, First(result.Message));
                 Console.WriteLine("          start: {0} {1}", launch.FileName, string.Join(" ", launch.Arguments));
+                if (launch.NodeBased)
+                    Console.WriteLine("          node: {0}={1}", NodeTrust.SystemCaVariable, launch.Environment != null && launch.Environment.TryGetValue(NodeTrust.SystemCaVariable, out var system) ? system : "(inherited)");
+                if (!string.IsNullOrEmpty(result.Warning))
+                    Console.WriteLine("          WARNING: " + result.Warning);
                 if (result.AuthMethods.Length > 0)
                     Console.WriteLine("          sign-in: " + string.Join(", ", result.AuthMethods.Select(m => m.Id + "/" + m.Type + (m.Args.Length > 0 ? " args=" + string.Join(" ", m.Args) : ""))));
                 if (result.Models.Length > 0)
