@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Rpc;
@@ -25,11 +26,14 @@ namespace NetIntelligentChat.Core.Acp
         /// <summary>How many of them Node.js uses with the environment the program will get (more than zero: it looks into the system store).</summary>
         public int UsedExtra { get; set; }
 
-        /// <summary>Test connections made.</summary>
+        /// <summary>Test connections that got an answer about the certificate (accepted or refused); a refused or timed-out connection is not counted.</summary>
         public int Attempts { get; set; }
 
         /// <summary>Test connections that failed the certificate check (not the network: a refused or timed-out connection says nothing about certificates).</summary>
         public int CertificateFailures { get; set; }
+
+        /// <summary>The hosts (names) with at least one failed certificate check.</summary>
+        public IReadOnlyList<string> FailedHosts { get; set; } = new string[0];
 
         /// <summary>Some connections failed the certificate check: an antivirus or a proxy replaces the certificates.</summary>
         public bool AtRisk => CertificateFailures > 0;
@@ -44,27 +48,53 @@ namespace NetIntelligentChat.Core.Acp
     /// replaces the certificates of secure connections, the program then fails with "SELF_SIGNED_CERT_IN_CHAIN". The failure is random when only some
     /// connections are replaced (seen with Kaspersky: about two of three), so a one-message test usually passes while a longer conversation fails.
     /// This class asks the Node.js that will run the program, with the program's environment, to open several secure connections at once (the handshake
-    /// only, no data) to the npm registry and counts the ones that fail the certificate check, so the check does not depend on luck.
+    /// only, no data) to the hosts the program talks to (its service; the npm registry when none is known) and counts the ones that fail the certificate
+    /// check, so the check does not depend on luck. The host matters: Kaspersky replaced about two of three connections to the Qwen service and none to the
+    /// npm registry.
     /// </summary>
     public static class NodeTrust
     {
         public const string SystemCaVariable = "NODE_USE_SYSTEM_CA";
 
-        /// <summary>The host the test connections go to: the registry the chat's own Install button uses, so it is reachable wherever the programs can be installed.</summary>
+        /// <summary>The host the test connections go to when the program's hosts are not known: the registry the chat's own Install button uses.</summary>
         public const string TestHost = "registry.npmjs.org";
+
+        /// <summary>At most this many hosts are tested (six connections each).</summary>
+        private const int MaxHosts = 4;
 
         private const string Attempts = "6";
 
-        // Only single quotes inside: the script is one argument of the command line. Six handshakes at once (a replaced certificate hits only some of them),
-        // each ends at once after the certificate check; "n" counts the answers, "f" the certificate failures.
-        private const string Script =
-            "const t=require('tls');const o={v:process.versions.node,n:0,f:0};" +
-            "try{const b=new Set(t.rootCertificates);const s=t.getCACertificates('system').filter(c=>!b.has(c));const d=new Set(t.getCACertificates('default'));o.s=s.length;o.u=s.filter(c=>d.has(c)).length}catch(e){}" +
-            "let left=" + Attempts + ";" +
-            "const end=(code)=>{o.n++;if(/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER/.test(code||''))o.f++;if(--left===0)console.log(JSON.stringify(o))};" +
-            "for(let i=0;i<" + Attempts + ";i++){let fin=false;const once=(c)=>{if(!fin){fin=true;end(c)}};" +
-            "const x=t.connect({host:'" + TestHost + "',port:443,servername:'" + TestHost + "'},()=>{once('');x.destroy()});" +
-            "x.on('error',e=>once(e&&e.code));x.setTimeout(4000,()=>{once('TIMEOUT');x.destroy()})}";
+        private static readonly Regex HostName = new Regex(@"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$", RegexOptions.Compiled);
+
+        /// <summary>true: a plain host name, safe to put into the test script.</summary>
+        public static bool IsHostName(string value) => !string.IsNullOrEmpty(value) && HostName.IsMatch(value) && value.IndexOf("..", StringComparison.Ordinal) < 0;
+
+        // Only single quotes inside: the script is one argument of the command line. H is the list of hosts; six handshakes at once to each (a replaced
+        // certificate hits only some of them), each ends at once after the certificate check. "n" counts the connections that got an answer about the
+        // certificate (accepted or refused), "f" the certificate failures; "h" has the same per host. Network errors and timeouts count for nothing.
+        internal static string Script(IEnumerable<string> hosts, int port = 443)
+        {
+            var list = string.Join(",", hosts.Select(h => "'" + h + "'"));
+            return
+                "const t=require('tls');const o={v:process.versions.node,n:0,f:0,h:{}};const H=[" + list + "];" +
+                "try{const b=new Set(t.rootCertificates);const s=t.getCACertificates('system').filter(c=>!b.has(c));const d=new Set(t.getCACertificates('default'));o.s=s.length;o.u=s.filter(c=>d.has(c)).length}catch(e){}" +
+                "let left=H.length*" + Attempts + ";" +
+                "const done=()=>{if(--left===0)console.log(JSON.stringify(o))};" +
+                "for(const h of H){o.h[h]={n:0,f:0};for(let i=0;i<" + Attempts + ";i++){let fin=false;" +
+                "const once=(c)=>{if(fin)return;fin=true;const bad=/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER/.test(c||'');" +
+                "if(c===''||bad){o.n++;o.h[h].n++;if(bad){o.f++;o.h[h].f++}}done()};" +
+                "const x=t.connect({host:h,port:" + port.ToString(CultureInfo.InvariantCulture) + ",servername:h},()=>{once('');x.destroy()});" +
+                "x.on('error',e=>once(e&&e.code||'ERROR'));x.setTimeout(4000,()=>{once('TIMEOUT');x.destroy()})}}";
+        }
+
+        /// <summary>The hosts the test uses for a program: its own valid host names (at most four), else the npm registry.</summary>
+        public static IReadOnlyList<string> HostsFor(EngineLaunch launch)
+        {
+            var hosts = (launch?.Hosts ?? new string[0]).Where(IsHostName).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxHosts).ToList();
+            if (hosts.Count == 0)
+                hosts.Add(TestHost);
+            return hosts;
+        }
 
         /// <summary>Runs <c>node</c> with the launch's environment and reads what it says. Null when Node.js is not found or does not answer.</summary>
         public static NodeTrustReport Inspect(EngineLaunch launch, string pathVariable, TimeSpan timeout)
@@ -77,7 +107,7 @@ namespace NetIntelligentChat.Core.Acp
                 var info = new ProcessStartInfo
                 {
                     FileName = node,
-                    Arguments = ArgumentQuoting.Join(new[] { "-e", Script }),
+                    Arguments = ArgumentQuoting.Join(new[] { "-e", Script(HostsFor(launch)) }),
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
@@ -131,6 +161,9 @@ namespace NetIntelligentChat.Core.Acp
                     UsedExtra = known ? (int)json["u"] : 0,
                     Attempts = json["n"] != null ? (int)json["n"] : 0,
                     CertificateFailures = json["f"] != null ? (int)json["f"] : 0,
+                    FailedHosts = json["h"] is JObject hosts
+                        ? hosts.Properties().Where(h => h.Value["f"] != null && (int)h.Value["f"] > 0).Select(h => h.Name).ToList()
+                        : new List<string>(),
                 };
             }
             catch (Exception ex) when (ex is Newtonsoft.Json.JsonException || ex is InvalidCastException || ex is FormatException)
@@ -146,9 +179,10 @@ namespace NetIntelligentChat.Core.Acp
                 return "";
             var failed = report.CertificateFailures.ToString(CultureInfo.InvariantCulture);
             var total = Math.Max(report.Attempts, report.CertificateFailures).ToString(CultureInfo.InvariantCulture);
+            var hosts = report.FailedHosts != null && report.FailedHosts.Count > 0 ? string.Join(", ", report.FailedHosts) : TestHost;
             return report.UsesSystemStore
-                ? Loc.F("{0} of {1} test connections to registry.npmjs.org fail the certificate check in the Node.js of this program (version {2}), although it uses the Windows certificate store. The root certificate of the antivirus or the company proxy is probably not in that store: add NODE_EXTRA_CA_CERTS (the path to the root certificate in PEM format) to the environment variables of this program.", failed, total, report.Version)
-                : Loc.F("{0} of {1} test connections to registry.npmjs.org fail the certificate check in the Node.js of this program (version {2}). An antivirus or a company proxy replaces the certificates and installs its own root in Windows, which this Node.js ignores. The program can then fail at random with “self-signed certificate in certificate chain”, and a short test may pass. Update Node.js to version 22.19 or newer (24 is fine), or add NODE_EXTRA_CA_CERTS (the path to the root certificate in PEM format) to the environment variables of this program.", failed, total, report.Version);
+                ? Loc.F("{0} of {1} test connections to {3} fail the certificate check in the Node.js of this program (version {2}), although it uses the Windows certificate store. The root certificate of the antivirus or the company proxy is probably not in that store: add NODE_EXTRA_CA_CERTS (the path to the root certificate in PEM format) to the environment variables of this program.", failed, total, report.Version, hosts)
+                : Loc.F("{0} of {1} test connections to {3} fail the certificate check in the Node.js of this program (version {2}). An antivirus or a company proxy replaces the certificates and installs its own root in Windows, which this Node.js ignores. The program can then fail at random with “self-signed certificate in certificate chain”, and a short test may pass. Update Node.js to version 22.19 or newer (24 is fine), or add NODE_EXTRA_CA_CERTS (the path to the root certificate in PEM format) to the environment variables of this program.", failed, total, report.Version, hosts);
         }
     }
 }

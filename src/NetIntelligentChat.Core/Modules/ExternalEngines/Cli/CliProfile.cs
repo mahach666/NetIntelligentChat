@@ -66,6 +66,7 @@ namespace NetIntelligentChat.Core.Acp
                 WorkingDirectory = context.Paths.Workspace,
                 Environment = environment,
                 NodeBased = nodeBased,
+                Hosts = engine.Hosts ?? new string[0],
                 SecretValues = secrets,
                 RestrictedByUs = false,
                 SystemPromptDelivered = false,

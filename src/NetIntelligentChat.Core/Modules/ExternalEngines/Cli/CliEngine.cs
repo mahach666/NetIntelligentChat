@@ -27,6 +27,12 @@ namespace NetIntelligentChat.Core.Acp
         /// </summary>
         public string NpxPackage { get; set; }
 
+        /// <summary>
+        /// Secure hosts (name only) the program talks to when it works: its service, not the npm registry. The certificate test of the settings opens test
+        /// connections to them, because an antivirus can replace the certificates of one host and leave another alone. Empty: the npm registry is tested.
+        /// </summary>
+        public string[] Hosts { get; set; } = new string[0];
+
         /// <summary>Environment variables the engine always gets (for example to switch off auto-update). Values from the user's settings win.</summary>
         public IDictionary<string, string> Environment { get; set; } = new Dictionary<string, string>();
 

@@ -49,6 +49,9 @@ namespace NetIntelligentChat.Core.Rpc
 
         /// <summary>true: the program is an npm package and runs on Node.js (the check of the settings window looks at how that Node.js trusts certificates).</summary>
         public bool NodeBased { get; set; }
+
+        /// <summary>Secure hosts the program talks to (see <c>CliEngine.Hosts</c>); empty: the certificate test uses the npm registry.</summary>
+        public string[] Hosts { get; set; } = new string[0];
     }
 
     /// <summary>The engine's child process with redirected streams. It ends together with the chat and its descendants.</summary>

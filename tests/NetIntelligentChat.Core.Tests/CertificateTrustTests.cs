@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NetIntelligentChat.Core.Acp;
@@ -109,15 +110,155 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public void The_test_connections_script_runs_on_a_real_node_and_reports_in_the_expected_shape()
+        public void The_host_names_of_the_test_are_checked_and_default_to_the_registry()
         {
-            // Only where node is installed (the machines of the developers and of the CI runners usually have it); a refused network is a report, not a failure.
-            var launch = new EngineLaunch { DisplayName = "Fake", FileName = "node", Environment = new Dictionary<string, string>() };
-            var report = NodeTrust.Inspect(launch, System.Environment.GetEnvironmentVariable("PATH"), System.TimeSpan.FromSeconds(30));
-            if (report == null)
+            Assert.True(NodeTrust.IsHostName("api.qwen.ai"));
+            Assert.True(NodeTrust.IsHostName("localhost"));
+            Assert.False(NodeTrust.IsHostName(""));
+            Assert.False(NodeTrust.IsHostName("a b"));
+            Assert.False(NodeTrust.IsHostName("x'];process.exit();//"));
+            Assert.False(NodeTrust.IsHostName("a..b"));
+            Assert.False(NodeTrust.IsHostName("-a.example"));
+
+            Assert.Equal(new[] { NodeTrust.TestHost }, NodeTrust.HostsFor(new EngineLaunch()));
+            Assert.Equal(new[] { "api.qwen.ai", "chat.qwen.ai" }, NodeTrust.HostsFor(new EngineLaunch { Hosts = new[] { "api.qwen.ai", "bad host", "chat.qwen.ai", "API.qwen.ai" } }));
+            Assert.Equal(4, NodeTrust.HostsFor(new EngineLaunch { Hosts = new[] { "a.test", "b.test", "c.test", "d.test", "e.test" } }).Count);
+        }
+
+        [Fact]
+        public void The_catalog_names_the_service_of_the_program_not_only_the_registry()
+        {
+            // Kaspersky replaced the certificates of api.qwen.ai (about 21 of 30 connections) and left registry.npmjs.org alone (0 of 30): a test of the registry
+            // said "all well" while Qwen Code failed.
+            var qwen = CliCatalog.BuiltIn.Single(e => e.Id == "qwen");
+            Assert.Contains("api.qwen.ai", qwen.Hosts);
+            Assert.DoesNotContain(NodeTrust.TestHost, qwen.Hosts);
+            Assert.All(CliCatalog.BuiltIn.SelectMany(e => e.Hosts), host => Assert.True(NodeTrust.IsHostName(host), host));
+            Assert.Contains("api.qwen.ai", Launch("qwen").Hosts);
+        }
+
+        [Fact]
+        public void A_users_catalog_entry_may_name_its_hosts_and_a_bad_name_is_refused()
+        {
+            using (var dir = new TempDirectory())
+            {
+                var file = Path.Combine(dir.Path, "engines.json");
+                File.WriteAllText(file, "{ \"engines\": [ { \"id\": \"mine\", \"npx\": \"my-agent\", \"hosts\": [\"api.example.test\"] }, { \"id\": \"bad\", \"npx\": \"bad-agent\", \"hosts\": [\"x'];//\"] } ] }");
+                var engines = CliCatalog.Load(file, out var problems);
+                Assert.Equal(new[] { "api.example.test" }, engines.Single(e => e.Id == "mine").Hosts);
+                Assert.DoesNotContain(engines, e => e.Id == "bad");
+                Assert.Contains(problems, p => p.Contains("host"));
+            }
+        }
+
+        [Fact]
+        public void The_parsed_answer_names_the_failed_hosts_and_the_warning_shows_them()
+        {
+            var report = NodeTrust.Parse("{\"v\":\"22.14.0\",\"n\":12,\"f\":3,\"h\":{\"registry.npmjs.org\":{\"n\":6,\"f\":0},\"api.qwen.ai\":{\"n\":6,\"f\":3}}}");
+            Assert.Equal(new[] { "api.qwen.ai" }, report.FailedHosts);
+            var warning = NodeTrust.Warning(report);
+            Assert.Contains("3 of 12 test connections to api.qwen.ai", warning);
+            Assert.DoesNotContain("registry.npmjs.org", warning);
+        }
+
+        private static string RunNode(string script)
+        {
+            var node = EngineLocator.FindByNames(new[] { "node.exe", "node" }, null, System.Environment.GetEnvironmentVariable("PATH"), null);
+            if (node == null)
+                return null;
+            var info = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = node,
+                Arguments = ArgumentQuoting.Join(new[] { "-e", script }),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = true,
+            };
+            using (var process = System.Diagnostics.Process.Start(info))
+            {
+                process.StandardInput.Close();
+                var output = process.StandardOutput.ReadToEndAsync();
+                process.StandardError.ReadToEndAsync();
+                if (!process.WaitForExit(30000))
+                {
+                    process.Kill();
+                    return null;
+                }
+                return output.GetAwaiter().GetResult();
+            }
+        }
+
+        [Fact]
+        public void The_script_on_a_real_node_counts_refused_connections_as_nothing_and_a_replaced_certificate_as_a_failure()
+        {
+            // Only where node is installed (the machines of the developers and of the CI runners usually have it).
+            var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            free.Start();
+            var closedPort = ((System.Net.IPEndPoint)free.LocalEndpoint).Port;
+            free.Stop();
+            var refused = RunNode(NodeTrust.Script(new[] { "localhost" }, closedPort));
+            if (refused == null)
                 return;
-            Assert.False(string.IsNullOrEmpty(report.Version));
-            Assert.Equal(6, report.Attempts);
+            var none = NodeTrust.Parse(refused);
+            Assert.False(string.IsNullOrEmpty(none.Version));
+            Assert.Equal(0, none.Attempts);       // nobody answered: that says nothing about certificates
+            Assert.False(none.AtRisk);
+
+            // A server with a self-signed certificate: every handshake is refused by the certificate check, for this host only.
+            using (var rsa = System.Security.Cryptography.RSA.Create(2048))
+            {
+                var request = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=localhost", rsa, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+                using (var generated = request.CreateSelfSigned(System.DateTimeOffset.UtcNow.AddDays(-1), System.DateTimeOffset.UtcNow.AddDays(1)))
+                using (var certificate = new System.Security.Cryptography.X509Certificates.X509Certificate2(generated.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx)))
+                {
+                    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+                    listener.Start();
+                    var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+                    var stop = false;
+                    var accepting = Task.Run(async () =>
+                    {
+                        while (!stop)
+                        {
+                            try
+                            {
+                                var client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                                var ignored = Task.Run(() =>
+                                {
+                                    try
+                                    {
+                                        using (client)
+                                        using (var ssl = new System.Net.Security.SslStream(client.GetStream(), false))
+                                            ssl.AuthenticateAsServer(certificate);
+                                    }
+                                    catch (System.Exception)
+                                    {
+                                    }
+                                });
+                            }
+                            catch (System.Exception)
+                            {
+                                return;
+                            }
+                        }
+                    });
+                    try
+                    {
+                        var output = RunNode(NodeTrust.Script(new[] { "localhost" }, port));
+                        var report = NodeTrust.Parse(output);
+                        Assert.Equal(6, report.Attempts);
+                        Assert.Equal(6, report.CertificateFailures);
+                        Assert.True(report.AtRisk);
+                        Assert.Equal(new[] { "localhost" }, report.FailedHosts);
+                    }
+                    finally
+                    {
+                        stop = true;
+                        listener.Stop();
+                    }
+                }
+            }
         }
 
         [Theory]

@@ -26,7 +26,7 @@ namespace NetIntelligentChat.Core.Acp
             if (GooseProvider.IsMatch(output))
                 return Loc.T("Goose needs a provider and a model: type them as provider/model in the Model field (for example openai/gpt-4o-mini) and add the provider's key (for example OPENAI_API_KEY) to the environment variables. The chat does not read the settings made by goose configure.");
             if (CertificateChain.IsMatch(output))
-                return Loc.T("The program does not trust the certificate it was given. An antivirus or a company proxy that replaces the certificates of secure connections is the usual cause: Node.js, which runs the program, ignores the Windows certificate store. The chat asks it to use the store (NODE_USE_SYSTEM_CA=1), which works with Node.js 22.19 or newer (24 is fine): update Node.js, or add NODE_EXTRA_CA_CERTS (the path to the root certificate in PEM format) to the environment variables of the program.");
+                return Loc.T("The program does not trust the certificate it was given. An antivirus or a company proxy that replaces the certificates of secure connections is the usual cause: Node.js, which runs the program, ignores the Windows certificate store. It uses the store when NODE_USE_SYSTEM_CA=1 is set (the chat sets it for the programs it starts, unless the environment variables of the program say otherwise), which works with Node.js 22.19 or newer (24 is fine): update Node.js, or add NODE_EXTRA_CA_CERTS (the path to the root certificate in PEM format) to the environment variables of the program.");
             return "";
         }
 
