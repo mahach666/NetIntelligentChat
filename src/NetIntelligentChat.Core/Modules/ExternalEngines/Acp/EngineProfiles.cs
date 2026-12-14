@@ -322,6 +322,38 @@ namespace NetIntelligentChat.Core.Acp
             };
         }
 
+        /// <summary>
+        /// The provider the model of Goose is looked for with: the part before the first "/" of the typed model, else GOOSE_PROVIDER from the variables of the
+        /// program in the settings, else from the computer (<paramref name="hostVariable"/>). Empty when there is none.
+        /// </summary>
+        public static string ProviderOf(ChatSettings settings, Func<string, string> hostVariable)
+        {
+            var model = (settings?.ModelId ?? "").Trim();
+            var slash = model.IndexOf('/');
+            if (slash > 0)
+                return model.Substring(0, slash).Trim();
+            var typed = (settings?.Environment ?? new List<EnvVarSetting>())
+                .LastOrDefault(e => e != null && string.Equals((e.Name ?? "").Trim(), "GOOSE_PROVIDER", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.Value));
+            if (typed != null)
+                return typed.Value.Trim();
+            return (hostVariable?.Invoke("GOOSE_PROVIDER") ?? "").Trim();
+        }
+
+        /// <summary>
+        /// Goose names the models of the provider it was started with without the provider ("gpt-4o-mini"), while the chat takes the model as
+        /// "provider/model" (the part before the first "/" is the provider, the rest is the model, which may itself contain "/"). The list of the settings
+        /// window therefore offers "provider/model", so a chosen entry works as it stands. Without a provider the list is returned unchanged.
+        /// </summary>
+        public static AcpModelChoice[] QualifyModels(IEnumerable<AcpModelChoice> models, string provider)
+        {
+            var list = (models ?? new AcpModelChoice[0]).Where(m => m != null && !string.IsNullOrWhiteSpace(m.Id)).ToArray();
+            provider = (provider ?? "").Trim();
+            if (provider.Length == 0)
+                return list;
+            // Always, even when the model's own name starts with the provider's ("openrouter/auto" of OpenRouter): Goose gave bare names in the live check.
+            return list.Select(m => new AcpModelChoice { Id = provider + "/" + m.Id, Name = string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name }).ToArray();
+        }
+
         public static string ConfigYaml()
         {
             var sb = new StringBuilder();
