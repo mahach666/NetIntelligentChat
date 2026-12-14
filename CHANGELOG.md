@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-14
+
 ### Fixed
 - The model drop-down also works for **OpenCode**, **Goose** and your own ACP program. It was filled only for the programs of the catalog, so for these the list stayed empty without a word. The result of asking (or the reason the program cannot start, for example a missing Goose provider) is shown under the field, and a list that came back empty closes instead of hiding that line. Goose names the models of its provider without the provider, so its list offers `provider/model` (the provider is the typed prefix or `GOOSE_PROVIDER`) and a chosen entry works as it stands; the Goose list is not remembered between windows because it depends on the provider.
 
@@ -113,7 +115,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.5...v0.1.6
