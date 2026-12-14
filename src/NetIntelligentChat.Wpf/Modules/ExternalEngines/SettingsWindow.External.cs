@@ -131,6 +131,7 @@ namespace NetIntelligentChat.Wpf
             _isolationPanel.Visibility = cli != null ? Visibility.Collapsed : Visibility.Visible;
             _askAgent.Visibility = _askAgentHint.Visibility = cli != null ? Visibility.Collapsed : Visibility.Visible; // a catalog program always asks: it is not restricted by us
 
+            _externalModelHint.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); // a line of the last model request is gone with the engine
             if (engineId == EngineIds.OpenCode)
             {
                 _externalModelLabel.Text = Loc.T("Model as provider/model");
@@ -419,7 +420,7 @@ namespace NetIntelligentChat.Wpf
             }
             catch (EngineConfigurationException ex)
             {
-                ShowCliResult(ex.Message, "Danger");
+                ShowModelStatus(ex.Message, "Danger");
                 return false;
             }
         }
@@ -429,6 +430,21 @@ namespace NetIntelligentChat.Wpf
         {
             _cliWarning.Text = text ?? "";
             _cliWarning.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>
+        /// A line about the program's models or about what stops the program from starting. A catalog program has the check panel for it; OpenCode, Goose and
+        /// an own ACP program have none, so the line goes under the model field.
+        /// </summary>
+        private void ShowModelStatus(string text, string brush)
+        {
+            if (CurrentCli != null)
+            {
+                ShowCliResult(text, brush);
+                return;
+            }
+            _externalModelHint.Text = text ?? "";
+            _externalModelHint.SetResourceReference(TextBlock.ForegroundProperty, brush);
         }
 
         private void ShowCliResult(string text, string brush)
@@ -488,7 +504,7 @@ namespace NetIntelligentChat.Wpf
         /// <summary>The list was opened while empty: ask the program once for its models (no test message), then open the list again.</summary>
         private async Task LoadModelsOnOpenAsync()
         {
-            if (_fillingModels || _cliBusy || CurrentCli == null || _externalModel.Items.Count > 0)
+            if (_fillingModels || _cliBusy || _shownEngine == EngineIds.BuiltIn || _externalModel.Items.Count > 0)
                 return;
             if (!TryBuildLaunch(out var launch))
                 return;
@@ -496,7 +512,7 @@ namespace NetIntelligentChat.Wpf
             _cliWork?.Cancel();
             var cancellation = _cliWork = new CancellationTokenSource();
             SetCliBusy(true, signIn: false);
-            ShowCliResult(Loc.T("Asking the program for its models…"), "Muted");
+            ShowModelStatus(Loc.T("Asking the program for its models…"), "Muted");
             try
             {
                 var result = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token));
@@ -505,16 +521,18 @@ namespace NetIntelligentChat.Wpf
                 ShowModels(result);
                 if (result.Models != null && result.Models.Length > 0)
                 {
-                    ShowCliResult(Loc.F("Models offered: {0}.", result.Models.Length), "Success");
+                    ShowModelStatus(Loc.F("Models offered: {0}.", result.Models.Length), "Success");
                     _externalModel.IsDropDownOpen = true;
                 }
-                else
+                else if (CurrentCli != null)
                     ShowProbe(result);
+                else
+                    ShowModelStatus(result.Message, result.Status == EngineProbeStatus.Ready ? "Muted" : "Danger"); // OpenCode, Goose, an own program
             }
             catch (OperationCanceledException)
             {
                 if (ReferenceEquals(_cliWork, cancellation))
-                    ShowCliResult(Loc.T("The check was interrupted."), "Danger");
+                    ShowModelStatus(Loc.T("The check was interrupted."), "Danger");
             }
             finally
             {
