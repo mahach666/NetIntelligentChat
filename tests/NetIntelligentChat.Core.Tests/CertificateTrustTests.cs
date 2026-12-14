@@ -151,6 +151,70 @@ namespace NetIntelligentChat.Core.Tests
             }
         }
 
+        [Theory]
+        [InlineData("24.22.3", true)]
+        [InlineData("24.0.0", true)]
+        [InlineData("22.19.0", true)]
+        [InlineData("22.23.5", true)]
+        [InlineData("22.18.9", false)]
+        [InlineData("22.14.0", false)]
+        [InlineData("20.11.1", false)]
+        [InlineData("", false)]
+        public void Only_a_node_that_obeys_the_variable_is_told_to_set_it(string version, bool supported)
+        {
+            Assert.Equal(supported, new NodeTrustReport { Version = version }.SupportsVariable);
+        }
+
+        [Theory]
+        [InlineData("0", true)]
+        [InlineData("", true)]
+        [InlineData("false", true)]
+        [InlineData("1", false)]
+        [InlineData(null, false)]   // not known: no claim
+        public void The_variable_counts_as_off_unless_it_is_1(string value, bool off)
+        {
+            Assert.Equal(off, new NodeTrustReport { Version = "24.22.3", SystemCaValue = value }.VariableOff);
+        }
+
+        [Fact]
+        public void A_node_that_could_use_the_store_but_is_told_not_to_gets_the_advice_to_switch_it_on_not_to_update_node()
+        {
+            // seen on the test PC: Node.js 24.22.3 with NODE_USE_SYSTEM_CA=0 set by the user; the advice to update Node.js to 22.19 was wrong there
+            var report = NodeTrust.Parse("{\"v\":\"24.22.3\",\"e\":\"0\",\"s\":40,\"u\":0,\"n\":12,\"f\":8,\"h\":{\"api.qwen.ai\":{\"n\":6,\"f\":4},\"chat.qwen.ai\":{\"n\":6,\"f\":4}}}");
+            Assert.Equal("0", report.SystemCaValue);
+            var warning = NodeTrust.Warning(report);
+            Assert.Contains("8 of 12 test connections to api.qwen.ai, chat.qwen.ai", warning);
+            Assert.Contains("NODE_USE_SYSTEM_CA to 1", warning);
+            Assert.DoesNotContain("22.19", warning);
+            Assert.DoesNotContain("NODE_EXTRA_CA_CERTS", warning);
+
+            // switched on and still failing: the root of the proxy is not in the store
+            var on = NodeTrust.Warning(NodeTrust.Parse("{\"v\":\"24.22.3\",\"e\":\"1\",\"s\":40,\"u\":40,\"n\":6,\"f\":2}"));
+            Assert.Contains("NODE_EXTRA_CA_CERTS", on);
+            Assert.DoesNotContain("NODE_USE_SYSTEM_CA to 1", on);
+
+            // an old Node.js ignores the variable: update it
+            var old = NodeTrust.Warning(NodeTrust.Parse("{\"v\":\"22.14.0\",\"e\":\"1\",\"n\":6,\"f\":2}"));
+            Assert.Contains("22.19", old);
+        }
+
+        [Fact]
+        public void An_address_the_user_gave_the_program_is_tested_first()
+        {
+            var launch = new EngineLaunch
+            {
+                Hosts = new[] { "api.qwen.ai", "chat.qwen.ai" },
+                Environment = new Dictionary<string, string>
+                {
+                    ["OPENAI_BASE_URL"] = "https://api.deepseek.com/v1",
+                    ["OPENAI_API_KEY"] = "https://not-an-address-variable.test",
+                    ["PLAIN_HTTP_BASE_URL"] = "http://insecure.test",
+                    ["BROKEN_ENDPOINT"] = "x'];process.exit();//",
+                },
+            };
+            Assert.Equal(new[] { "api.deepseek.com", "api.qwen.ai", "chat.qwen.ai" }, NodeTrust.HostsFor(launch));
+        }
+
         [Fact]
         public void The_parsed_answer_names_the_failed_hosts_and_the_warning_shows_them()
         {
@@ -203,6 +267,7 @@ namespace NetIntelligentChat.Core.Tests
                 return;
             var none = NodeTrust.Parse(refused);
             Assert.False(string.IsNullOrEmpty(none.Version));
+            Assert.NotNull(none.SystemCaValue);   // the script reports what the variable is in the program's environment (empty: not set)
             Assert.Equal(0, none.Attempts);       // nobody answered: that says nothing about certificates
             Assert.False(none.AtRisk);
 

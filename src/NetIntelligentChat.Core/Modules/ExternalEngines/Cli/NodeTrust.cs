@@ -40,6 +40,25 @@ namespace NetIntelligentChat.Core.Acp
 
         /// <summary>Node.js already looks into the Windows store, so a failure means the root of the proxy is not there.</summary>
         public bool UsesSystemStore => Known && UsedExtra > 0;
+
+        /// <summary>What NODE_USE_SYSTEM_CA is in the program's environment: empty when it is not set, null when not known.</summary>
+        public string SystemCaValue { get; set; }
+
+        /// <summary>This Node.js obeys NODE_USE_SYSTEM_CA (22.19 and newer in the 22 line, 24 and newer).</summary>
+        public bool SupportsVariable
+        {
+            get
+            {
+                Version version;
+                var text = (Version ?? "").Split('-')[0];
+                if (!System.Version.TryParse(text, out version))
+                    return false;
+                return version.Major >= 24 || (version.Major == 22 && version.Minor >= 19);
+            }
+        }
+
+        /// <summary>The variable is known not to be 1 (not set, or set to 0 by the user or by this computer), so Node.js ignores the Windows store.</summary>
+        public bool VariableOff => SystemCaValue != null && SystemCaValue.Trim() != "1";
     }
 
     /// <summary>
@@ -76,7 +95,7 @@ namespace NetIntelligentChat.Core.Acp
         {
             var list = string.Join(",", hosts.Select(h => "'" + h + "'"));
             return
-                "const t=require('tls');const o={v:process.versions.node,n:0,f:0,h:{}};const H=[" + list + "];" +
+                "const t=require('tls');const o={v:process.versions.node,e:process.env.NODE_USE_SYSTEM_CA||'',n:0,f:0,h:{}};const H=[" + list + "];" +
                 "try{const b=new Set(t.rootCertificates);const s=t.getCACertificates('system').filter(c=>!b.has(c));const d=new Set(t.getCACertificates('default'));o.s=s.length;o.u=s.filter(c=>d.has(c)).length}catch(e){}" +
                 "let left=H.length*" + Attempts + ";" +
                 "const done=()=>{if(--left===0)console.log(JSON.stringify(o))};" +
@@ -87,10 +106,22 @@ namespace NetIntelligentChat.Core.Acp
                 "x.on('error',e=>once(e&&e.code||'ERROR'));x.setTimeout(4000,()=>{once('TIMEOUT');x.destroy()})}}";
         }
 
-        /// <summary>The hosts the test uses for a program: its own valid host names (at most four), else the npm registry.</summary>
+        private static readonly Regex AddressVariable = new Regex(@"(BASE_URL|API_BASE|API_URL|ENDPOINT)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>
+        /// The hosts the test uses for a program: the https addresses the user gave it in its environment variables (OPENAI_BASE_URL and the like: the
+        /// program talks to that server then), then its own valid host names, at most four; the npm registry when there are none.
+        /// </summary>
         public static IReadOnlyList<string> HostsFor(EngineLaunch launch)
         {
-            var hosts = (launch?.Hosts ?? new string[0]).Where(IsHostName).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxHosts).ToList();
+            var typed = new List<string>();
+            foreach (var pair in launch?.Environment ?? new Dictionary<string, string>())
+            {
+                Uri address;
+                if (pair.Value != null && AddressVariable.IsMatch(pair.Key) && Uri.TryCreate(pair.Value.Trim(), UriKind.Absolute, out address) && address.Scheme == Uri.UriSchemeHttps)
+                    typed.Add(address.IdnHost);
+            }
+            var hosts = typed.Concat(launch?.Hosts ?? new string[0]).Where(IsHostName).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxHosts).ToList();
             if (hosts.Count == 0)
                 hosts.Add(TestHost);
             return hosts;
@@ -161,6 +192,7 @@ namespace NetIntelligentChat.Core.Acp
                     UsedExtra = known ? (int)json["u"] : 0,
                     Attempts = json["n"] != null ? (int)json["n"] : 0,
                     CertificateFailures = json["f"] != null ? (int)json["f"] : 0,
+                    SystemCaValue = (string)json["e"],
                     FailedHosts = json["h"] is JObject hosts
                         ? hosts.Properties().Where(h => h.Value["f"] != null && (int)h.Value["f"] > 0).Select(h => h.Name).ToList()
                         : new List<string>(),
@@ -180,7 +212,9 @@ namespace NetIntelligentChat.Core.Acp
             var failed = report.CertificateFailures.ToString(CultureInfo.InvariantCulture);
             var total = Math.Max(report.Attempts, report.CertificateFailures).ToString(CultureInfo.InvariantCulture);
             var hosts = report.FailedHosts != null && report.FailedHosts.Count > 0 ? string.Join(", ", report.FailedHosts) : TestHost;
-            return report.UsesSystemStore
+            if (report.SupportsVariable && report.VariableOff)
+                return Loc.F("{0} of {1} test connections to {3} fail the certificate check in the Node.js of this program (version {2}). This Node.js can use the Windows certificate store, where an antivirus or a company proxy installs its root, but NODE_USE_SYSTEM_CA is not 1 for it. Set NODE_USE_SYSTEM_CA to 1 in the environment variables of the program, or remove it there and in the environment of this computer (the chat then sets it).", failed, total, report.Version, hosts);
+            return report.UsesSystemStore || report.SupportsVariable
                 ? Loc.F("{0} of {1} test connections to {3} fail the certificate check in the Node.js of this program (version {2}), although it uses the Windows certificate store. The root certificate of the antivirus or the company proxy is probably not in that store: add NODE_EXTRA_CA_CERTS (the path to the root certificate in PEM format) to the environment variables of this program.", failed, total, report.Version, hosts)
                 : Loc.F("{0} of {1} test connections to {3} fail the certificate check in the Node.js of this program (version {2}). An antivirus or a company proxy replaces the certificates and installs its own root in Windows, which this Node.js ignores. The program can then fail at random with “self-signed certificate in certificate chain”, and a short test may pass. Update Node.js to version 22.19 or newer (24 is fine), or add NODE_EXTRA_CA_CERTS (the path to the root certificate in PEM format) to the environment variables of this program.", failed, total, report.Version, hosts);
         }
