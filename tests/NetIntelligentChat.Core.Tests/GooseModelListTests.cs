@@ -38,7 +38,7 @@ namespace NetIntelligentChat.Core.Tests
             {
                 new AcpModelChoice { Id = "gpt-6.2-sol", Name = "GPT 6.2 Sol" },
                 new AcpModelChoice { Id = "gpt-4o-mini", Name = null },
-                new AcpModelChoice { Id = "openai/o3", Name = "o3" },       // already has it
+                new AcpModelChoice { Id = "o3", Name = "o3" },
                 new AcpModelChoice { Id = "  ", Name = "empty" },            // nothing to choose
                 null,
             }, "openai");
@@ -55,6 +55,9 @@ namespace NetIntelligentChat.Core.Tests
             var chosen = GooseProfile.QualifyModels(new[] { new AcpModelChoice { Id = "anthropic/claude-sonnet" } }, "openrouter").Single().Id;
             Assert.Equal("openrouter/anthropic/claude-sonnet", chosen);
             Assert.Equal("openrouter", GooseProfile.ProviderOf(Settings(chosen), null));
+
+            // a model of OpenRouter that is itself called openrouter/auto still gets the provider in front
+            Assert.Equal("openrouter/openrouter/auto", GooseProfile.QualifyModels(new[] { new AcpModelChoice { Id = "openrouter/auto" } }, "openrouter").Single().Id);
         }
 
         [Fact]

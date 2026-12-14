@@ -350,9 +350,8 @@ namespace NetIntelligentChat.Core.Acp
             provider = (provider ?? "").Trim();
             if (provider.Length == 0)
                 return list;
-            return list.Select(m => m.Id.StartsWith(provider + "/", StringComparison.Ordinal)
-                ? m
-                : new AcpModelChoice { Id = provider + "/" + m.Id, Name = string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name }).ToArray();
+            // Always, even when the model's own name starts with the provider's ("openrouter/auto" of OpenRouter): Goose gave bare names in the live check.
+            return list.Select(m => new AcpModelChoice { Id = provider + "/" + m.Id, Name = string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name }).ToArray();
         }
 
         public static string ConfigYaml()
