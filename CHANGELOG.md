@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **Knowledge base first.** A server marked as a knowledge base (set by **Add a knowledge base…**, a checkbox in the server form for other entries: `McpServerSetting.KnowledgeBase`) puts standing guidance into the system prompt: its documents are the primary source for any question and any action, they win over the model's own knowledge, and a request that a document forbids is answered by naming the rule, not by silent compliance or silent refusal. If the server has the tool `get_rules` (EzRag rule documents), the chat loads the rules once at connect and adds them to the prompt as binding; a failure is shown in the chat.
+
 ## [0.1.6] - 2026-12-13
 
 ### Added

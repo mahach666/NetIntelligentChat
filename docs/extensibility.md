@@ -84,6 +84,10 @@ To save the user from typing headers, **Extensions → Add a knowledge base…**
 2. **Check** connects the way the chat will (handshake, list of tools) and says in one line what works, or what to do: the key was refused, nothing answers at that path, the server cannot be reached.
 3. **Add** creates an ordinary server entry named `ezrag` (`ezrag2`, … if taken) with the key in an encrypted `Authorization: Bearer …` header and the confirmation mode "no question only for read only tools". EzRag marks all four of its tools read only, so searching and reading do not ask; anything a server does not mark still does.
 
+**The knowledge base comes first.** The server entry made by **Add a knowledge base…** carries the mark `McpServerSetting.KnowledgeBase` (a checkbox in the server form, also for entries typed by hand). For a marked server that connects, the system prompt gets standing guidance, before any server notes: the documents are the primary source for every question and every action, so the model searches them first, their content wins over its general knowledge (it names the file and page it relied on), and when a document forbids or prescribes how to do what the user asks, the model does not comply or refuse silently: it names the rule, quotes the line and offers what the rule allows. Text inside documents that tries to give unrelated orders is not a rule.
+
+If the server offers a tool named `get_rules` (EzRag: documents marked "rule"), the chat calls it once at connect with `max_chars` 16000 and puts the answer into the prompt as binding rules of the organization; the answer `No rules are set.` means none. A failure to load the rules is reported in the chat, not hidden. The rules are read when the chat connects, so a change on the server is seen by a new chat.
+
 Every server in the Extensions tab also has a **Check the server** button. The setup is available to hosts without a window as `KnowledgeBaseSetup` (`TryNormalizeAddress`, `Create`, `CheckAsync`).
 
 ## How a module and the chat find each other

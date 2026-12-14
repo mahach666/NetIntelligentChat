@@ -118,6 +118,8 @@ namespace NetIntelligentChat.Core.Localization
             { "Access key", "アクセスキー" },
             { "Check the server", "サーバーを確認" },
             { "Add a knowledge base…", "ナレッジベースを追加…" },
+            { "Knowledge base: the agent looks in it first and follows its documents", "ナレッジベース：エージェントはまずここを調べ、文書に従います" },
+            { "The rules of the knowledge base “{0}” could not be loaded: {1}", "ナレッジベース「{0}」のルールを読み込めませんでした：{1}" },
             { "Name (Latin letters, digits, “_” and “-”)", "名前（ラテン文字、数字、「_」、「-」）" },
             { "MCP server address over HTTP (for example http://rag.corp.local/mcp)", "HTTP で接続する MCP サーバーのアドレス（例：http://rag.corp.local/mcp）" },
             { "Headers (one per line: Name: value; values are encrypted)", "ヘッダー（1 行に 1 つ：名前: 値。値は暗号化されます）" },
