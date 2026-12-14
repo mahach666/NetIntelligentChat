@@ -23,6 +23,19 @@ Unit tests use a fake engine; they cannot tell that a real program changed its s
 - `CliLive chat <id> "prompt" --bridge nic-bridge.exe --allow` runs a whole turn with two sample tools of the application served over the bridge, so a tool call can be seen going out and coming back;
 - `CliLive mcp stdio <command> [args]` and `CliLive mcp http <url> [--header N=V] [--call tool --json {…}]` connect an MCP server the way the MCP module does.
 
+## Does a model act on a knowledge base?
+
+`tools/KnowledgeLive` runs the behaviour tests of the [EzRag](https://github.com/mahach666/EzRag) repository (`tests/behavior`: a made-up company whose rules, codes and numbers exist only in documents of every format) with the chat's own engine, without the window: the built-in agent, the extension client and the "Add a knowledge base" setup (`KnowledgeBaseSetup`) are the code the chat uses, and the system prompt is `ChatPrompts.System` with the extension block, so it shows whether the chat's own wording makes the model look into the library before it acts. The application tools of the tests are in-process stand-ins that only record the call.
+
+```
+set EZRAG_KEY=<access key of the EzRag server>
+set MODEL_KEY=<key of the model provider>
+dotnet run --project tools/KnowledgeLive -f net8.0 -- --cases <EzRag>/tests/behavior/cases.json --base-url https://api.provider/v1 --model <model> --api-key-env MODEL_KEY --ezrag http://localhost:8765 --conditions baseline,rag-ref --out runs
+python <EzRag>/scripts/behavior_eval.py report runs
+```
+
+Keys come only from environment variables. A condition named `baseline` runs without the knowledge base, any other name runs with it. The transcripts have the schema of the Python runner of EzRag, so `behavior_eval.py report` scores both in one table.
+
 `tools/cli-live` has the PowerShell scripts for a Windows PC (inventory, `npm install -g` of the npm CLIs, probe of everything installed) and `acp-probe.mjs`, which speaks ACP without any chat code. Sign-in always stays with the person: no script signs in to an account.
 
 ## Package consumers
