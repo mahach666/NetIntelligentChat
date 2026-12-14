@@ -475,32 +475,59 @@ namespace NetIntelligentChat.UiPreview
         public static void Connections(string work, string theme, string output, string language, bool check = true)
         {
             var texts = new List<KeyValuePair<string, string>>();
-            var window = OpenConnections(work, theme, language);
+            var window = OpenConnections(work, theme, language, engine: null);
             var content = (FrameworkElement)window.Content;
+            AssertSelectedTab(window, Loc.T("Model"), "the built-in agent opens on its model tab");
             Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-" + theme + "-settings-signin.png"), existingWindow: window);
             texts.AddRange(Untranslated.Texts(content));
-            window.ShowTab("external");
-            Pump();
+            window.Close();
+
+            // A command-line program is chosen: the model chip (ShowTab("model")) must open its own tab, not leave the built-in provider's page on screen.
+            window = OpenConnections(work, theme, language, engine: "gemini");
+            content = (FrameworkElement)window.Content;
+            AssertSelectedTab(window, Loc.T("External engine"), "with an external program the settings open on its tab");
             Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-" + theme + "-settings-cli.png"), existingWindow: window);
             texts.AddRange(Untranslated.Texts(content));
             window.Close();
             if (check)
                 AssertTranslated("connections", language, texts, () =>
                 {
-                    var twin = OpenConnections(work, theme, "en");
                     var english = new List<KeyValuePair<string, string>>();
+                    var twin = OpenConnections(work, theme, "en", engine: null);
                     english.AddRange(Untranslated.Texts((FrameworkElement)twin.Content));
-                    twin.ShowTab("external");
-                    Pump();
+                    twin.Close();
+                    twin = OpenConnections(work, theme, "en", engine: "gemini");
                     english.AddRange(Untranslated.Texts((FrameworkElement)twin.Content));
                     twin.Close();
                     return english;
                 });
         }
 
-        private static SettingsWindow OpenConnections(string work, string theme, string language)
+        /// <summary>The settings window must show the tab that fits the chosen engine: its header is marked and its page is on screen.</summary>
+        private static void AssertSelectedTab(SettingsWindow window, string expectedHeader, string why)
         {
-            var host = CreateHost(work, theme, configured: true, language: language, effortModel: true, engine: "gemini");
+            var tabs = FindTabs((DependencyObject)window.Content);
+            var header = (tabs?.SelectedItem as TabItem)?.Header as string;
+            if (header != expectedHeader)
+                throw new InvalidOperationException("Settings window: " + why + ", but the selected tab is “" + header + "” instead of “" + expectedHeader + "”.");
+        }
+
+        private static TabControl FindTabs(DependencyObject node)
+        {
+            if (node is TabControl found && System.Windows.Automation.AutomationProperties.GetAutomationId(found) == UiIds.SettingsTabs)
+                return found;
+            foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())
+            {
+                var inner = FindTabs(child);
+                if (inner != null)
+                    return inner;
+            }
+            return null;
+        }
+
+        private static SettingsWindow OpenConnections(string work, string theme, string language, string engine)
+        {
+            var host = CreateHost(work, theme, configured: true, language: language, effortModel: true, engine: engine);
             var window = new SettingsWindow(host) { Width = 780, Height = 900, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
             window.ShowTab("model");
             window.Show();

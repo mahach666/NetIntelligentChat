@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- With an external program chosen, the settings window opens on its **External engine** tab. Before, the model chip under the input field (and the engine chip) opened it with the built-in provider's page on screen and no tab marked.
+
+### Changed
+- The **Model** field of an external program is a drop-down list with a field for typing, not a bare text field. The list holds the models the program offered the last time it was asked (kept in `engine-models.json` in the data folder); opening an empty list asks the program once. Before, the models were shown only after **Check the program**, in a separate list below the field.
+
 ### Added
 - `tools/KnowledgeLive`: a console harness that runs the behaviour tests of EzRag with the chat's own engine (built-in agent, extension client, `KnowledgeBaseSetup`, `ChatPrompts.System`) to check that a connected model acts on what the knowledge base says. See [testing](docs/testing.md).
 
