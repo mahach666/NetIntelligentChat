@@ -126,7 +126,8 @@ namespace NetIntelligentChat.Core.Chat
             catch (JsonRpcException ex)
             {
                 _log?.Invoke("prompt-error", new { ex.Code, ex.Message });
-                throw new AgentException(Loc.F("The engine returned an error: {0}", AcpClient.Describe(ex)), false, ex);
+                var described = AcpClient.Describe(ex);
+                throw new AgentException(EngineHints.Add(Loc.F("The engine returned an error: {0}", described), described), false, ex);
             }
         }
 

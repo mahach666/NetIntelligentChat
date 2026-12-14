@@ -91,6 +91,14 @@ When a chat conversation starts and the program answers `auth_required`, a key-l
 
 The list comes from the legacy `models.availableModels` of `session/new`, or from the session option with the category `model` (`configOptions`). Choosing a model uses `session/set_model` or `session/set_config_option` accordingly. Programs that offer neither are started with their default model.
 
+### Antivirus or company proxy: “self-signed certificate in certificate chain”
+
+An antivirus or a company proxy that inspects secure connections replaces their certificates and installs its own root certificate in Windows. The programs of the catalog that are npm packages (Qwen Code, Gemini CLI, Copilot, Kimi, Cline, Auggie, Kilo and the Claude and Codex adapters) run on Node.js, which trusts only its own bundle of certificate authorities and ignores the Windows store, so the program fails with `Connection error. (cause: SELF_SIGNED_CERT_IN_CHAIN …)`. It can happen at random: Kaspersky was seen replacing about two of three new connections, a program retries, and only a request whose every attempt was replaced fails. A one-message check passes, a longer conversation does not.
+
+- The chat starts such programs with `NODE_USE_SYSTEM_CA=1`, which makes Node.js trust what Windows trusts. It needs Node.js 22.19 or newer (24 is fine); an older Node.js ignores the variable. The checking of certificates stays on. A value of `NODE_USE_SYSTEM_CA` that you set yourself (for the computer, or in the environment variables of the program in the settings, for example `0` to switch this off) is left as it is.
+- **Check the program** opens six secure connections (handshake only, no data) to `registry.npmjs.org` with the Node.js and the environment the program will get. When some of them fail the certificate check, it shows a warning under the result: the way out is a newer Node.js, or `NODE_EXTRA_CA_CERTS` with the path to the root certificate (PEM) of the antivirus or the proxy in the program's environment variables. It says so also when Node.js already looks into the Windows store and still fails (the root is missing there).
+- The same advice is added to a certificate error that the program reports during a conversation or as its answer to the test message.
+
 ### Not installed: running through npx
 
 For entries that have an npm package, **If the program is not installed, run it through npx** starts `npx -y <package>` instead. It is **off by default**: it downloads and runs code from the npm registry on first use, which many companies do not allow. An explicit path in the settings is never silently replaced by npx.

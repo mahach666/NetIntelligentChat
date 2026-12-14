@@ -55,6 +55,7 @@ namespace NetIntelligentChat.Wpf
         private readonly Button _cliSignIn = new Button { Content = Loc.T("Sign in"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
         private readonly Button _cliInstall = new Button { Content = Loc.T("Install"), Padding = new Thickness(12, 4, 12, 4) };
         private readonly TextBlock _cliResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0) };
+        private readonly TextBlock _cliWarning = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
 
         // OpenCode and Goose: not in the catalog, but the chat can install them too (release archives from the vendors)
         private readonly StackPanel _programPanel = new StackPanel();
@@ -238,6 +239,7 @@ namespace NetIntelligentChat.Wpf
             if (engineId != EngineIds.BuiltIn)
                 ReadFields(_engineDraft);
             _cliResult.Text = "";
+            ShowCliWarning("");
             _programResult.Text = "";
             FillModels(EngineModelCache.Load(_host.Paths, engineId));
         }
@@ -318,6 +320,8 @@ namespace NetIntelligentChat.Wpf
             _cliPanel.Children.Add(_cliGuide);
             _cliPanel.Children.Add(buttons);
             _cliPanel.Children.Add(_cliResult);
+            _cliWarning.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
+            _cliPanel.Children.Add(_cliWarning);
             _cliPanel.Children.Add(_allowRunners);
             _cliPanel.Children.Add(Hint(Loc.T("Off by default: running through npx downloads the program from the npm registry and runs it, which many companies do not allow.")));
             _cliPanel.Children.Add(_cliProblems);
@@ -418,6 +422,13 @@ namespace NetIntelligentChat.Wpf
                 ShowCliResult(ex.Message, "Danger");
                 return false;
             }
+        }
+
+        /// <summary>A problem the program will run into later (the check found it before it happened); empty text hides the line.</summary>
+        private void ShowCliWarning(string text)
+        {
+            _cliWarning.Text = text ?? "";
+            _cliWarning.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void ShowCliResult(string text, string brush)
@@ -532,6 +543,7 @@ namespace NetIntelligentChat.Wpf
             var cancellation = _cliWork = new CancellationTokenSource();
             SetCliBusy(true, signIn: false);
             ShowCliResult(Loc.T("Checking…"), "Muted");
+            ShowCliWarning("");
             try
             {
                 var result = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token, EngineProbe.DefaultTestMessage));
@@ -555,6 +567,7 @@ namespace NetIntelligentChat.Wpf
             ShowCliResult(result.Message, result.Status == EngineProbeStatus.Ready ? "Success" : "Danger");
             if (result.Status == EngineProbeStatus.SignInRequired)
                 _cliResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            ShowCliWarning(result.Warning);
             ShowModels(result);
         }
 
@@ -573,6 +586,7 @@ namespace NetIntelligentChat.Wpf
             bool Live() => ReferenceEquals(_cliWork, cancellation);
             SetCliBusy(true, signIn: true);
             ShowCliResult(Loc.T("Checking…"), "Muted");
+            ShowCliWarning("");
             try
             {
                 var probe = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token, EngineProbe.DefaultTestMessage));

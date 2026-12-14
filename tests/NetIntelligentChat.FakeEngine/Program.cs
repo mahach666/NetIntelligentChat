@@ -14,6 +14,8 @@ using Newtonsoft.Json.Linq;
 //   mcp      - answers with the description of the MCP server from session/new;
 //   noauth   - fails with -32603 "Internal error" whose data.details says that no API key was found (a program that opens a session without a sign-in);
 //   textauth - answers with the text "Authentication error: not signed in";
+//   certrpc  - fails with -32603 "Connection error. (cause: SELF_SIGNED_CERT_IN_CHAIN: ...)" (a Node.js program behind an antivirus that replaces certificates);
+//   certtext - answers with that same text as the answer;
 //   silent   - ends the turn without any text;
 //   model    - answers with the model chosen through session/set_config_option (or "<none>").
 // Command-line parameters: --fail-new-session, --no-set-model, --print-env NAME, --auth agent|terminal|announce, --die-now, --hang, --hang-prompt, --config-options (models as a session option).
@@ -246,6 +248,18 @@ internal static class Program
                 break;
             case "textauth":
                 Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "Authentication error: not signed in" } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+            case "certrpc":
+                Send(new JObject
+                {
+                    ["jsonrpc"] = "2.0",
+                    ["id"] = id,
+                    ["error"] = new JObject { ["code"] = -32603, ["message"] = "Connection error. (cause: SELF_SIGNED_CERT_IN_CHAIN: self-signed certificate in certificate chain)" },
+                });
+                break;
+            case "certtext":
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "Connection error. (cause: SELF_SIGNED_CERT_IN_CHAIN: self-signed certificate in certificate chain)" } });
                 Reply(id, new JObject { ["stopReason"] = "end_turn" });
                 break;
             case "silent":

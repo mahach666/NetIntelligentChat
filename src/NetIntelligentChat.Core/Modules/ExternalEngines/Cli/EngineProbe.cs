@@ -34,6 +34,9 @@ namespace NetIntelligentChat.Core.Acp
         public AcpModelChoice[] Models { get; set; } = new AcpModelChoice[0];
         public AcpAuthMethod[] AuthMethods { get; set; } = new AcpAuthMethod[0];
 
+        /// <summary>A problem the program did not show yet but will (empty: none). Now: the program's Node.js ignores the certificates Windows trusts, see <see cref="NodeTrust"/>.</summary>
+        public string Warning { get; set; } = "";
+
         /// <summary>The last lines the engine wrote to stderr (helps when it failed to start).</summary>
         public string Diagnostics { get; set; }
     }
@@ -66,6 +69,9 @@ namespace NetIntelligentChat.Core.Acp
                 AcpClient acp = null;
                 var initialized = new AcpInitializeResult();
                 var sessionOpened = false;
+                var warning = launch.NodeBased
+                    ? NodeTrust.Warning(await Task.Run(() => NodeTrust.Inspect(launch, System.Environment.GetEnvironmentVariable("PATH"), TimeSpan.FromSeconds(10)), CancellationToken.None).ConfigureAwait(false))
+                    : "";
                 try
                 {
                     engine = EngineProcess.Start(launch);
@@ -86,6 +92,7 @@ namespace NetIntelligentChat.Core.Acp
                         Models = info.Models,
                         AuthMethods = initialized.AuthMethodDetails,
                         Message = Describe(initialized, info),
+                        Warning = warning,
                     };
                     if (!string.IsNullOrEmpty(testMessage))
                         await AskAsync(acp, handler, info, launch, testMessage, result, limit.Token).ConfigureAwait(false);
@@ -100,6 +107,7 @@ namespace NetIntelligentChat.Core.Acp
                         AgentVersion = initialized.AgentVersion,
                         AuthMethods = initialized.AuthMethodDetails,
                         Message = Loc.F("{0} started but needs you to sign in. Press Sign in.", launch.DisplayName),
+                        Warning = warning,
                     };
                 }
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
@@ -114,13 +122,16 @@ namespace NetIntelligentChat.Core.Acp
                     silent.AuthMethods = initialized.AuthMethodDetails;
                     silent.AgentName = initialized.AgentName;
                     silent.AgentVersion = initialized.AgentVersion;
+                    silent.Warning = warning;
                     if (canSignIn)
                         silent.Status = EngineProbeStatus.SignInRequired;
                     return silent;
                 }
                 catch (Exception ex) when (ex is PeerClosedException || ex is JsonRpcException || ex is System.ComponentModel.Win32Exception || ex is System.IO.IOException)
                 {
-                    return Failed(launch, engine, Loc.F("Could not start {0}: {1}", launch.DisplayName, ex is JsonRpcException rpc ? AcpClient.Describe(rpc) : ex.Message));
+                    var failed = Failed(launch, engine, Loc.F("Could not start {0}: {1}", launch.DisplayName, ex is JsonRpcException rpc ? AcpClient.Describe(rpc) : ex.Message));
+                    failed.Warning = warning;
+                    return failed;
                 }
                 finally
                 {
@@ -152,7 +163,7 @@ namespace NetIntelligentChat.Core.Acp
                 result.Status = AcpClient.IsAuthRequired(ex) || NotSignedIn.IsMatch(detail) ? EngineProbeStatus.SignInRequired : EngineProbeStatus.Failed;
                 result.Message = result.Status == EngineProbeStatus.SignInRequired
                     ? Loc.F("{0} started but is not signed in: {1}", launch.DisplayName, detail)
-                    : Loc.F("{0} started but could not answer the test message: {1}", launch.DisplayName, detail);
+                    : EngineHints.Add(Loc.F("{0} started but could not answer the test message: {1}", launch.DisplayName, detail), detail);
                 return;
             }
 
@@ -161,6 +172,13 @@ namespace NetIntelligentChat.Core.Acp
             {
                 result.Status = EngineProbeStatus.Failed;
                 result.Message = Loc.F("{0} started but sent no answer to the test message (it stopped with “{1}”).", launch.DisplayName, stop);
+                return;
+            }
+            if (answer.Length < 600 && EngineHints.IsCertificateError(answer))
+            {
+                // Some programs report a failed connection as the text of the answer.
+                result.Status = EngineProbeStatus.Failed;
+                result.Message = EngineHints.Add(Loc.F("{0} started but could not answer the test message: {1}", launch.DisplayName, answer), answer);
                 return;
             }
             if (NotSignedIn.IsMatch(answer) && answer.Length < 400)
