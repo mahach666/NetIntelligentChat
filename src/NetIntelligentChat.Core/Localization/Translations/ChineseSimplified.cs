@@ -118,6 +118,8 @@ namespace NetIntelligentChat.Core.Localization
             { "Access key", "访问密钥" },
             { "Check the server", "检查服务器" },
             { "Add a knowledge base…", "添加知识库…" },
+            { "Knowledge base: the agent looks in it first and follows its documents", "知识库：智能体优先查阅并遵循其中的文档" },
+            { "The rules of the knowledge base “{0}” could not be loaded: {1}", "无法加载知识库“{0}”的规则：{1}" },
             { "Name (Latin letters, digits, “_” and “-”)", "名称（拉丁字母、数字、“_”和“-”）" },
             { "MCP server address over HTTP (for example http://rag.corp.local/mcp)", "通过 HTTP 访问的 MCP 服务器地址（例如 http://rag.corp.local/mcp）" },
             { "Headers (one per line: Name: value; values are encrypted)", "请求头（每行一个：名称: 值；值会被加密）" },

@@ -669,7 +669,7 @@ namespace NetIntelligentChat.UiPreview
                 }
                 if (knowledgeBase)
                 {
-                    var server = new McpServerSetting { Name = "ezrag", Url = "http://localhost:8765/mcp", Confirm = McpConfirm.ReadOnlyAuto };
+                    var server = new McpServerSetting { Name = "ezrag", Url = "http://localhost:8765/mcp", Confirm = McpConfirm.ReadOnlyAuto, KnowledgeBase = true };
                     server.Headers.Add(new EnvVarSetting { Name = "Authorization", Value = "Bearer sample-key", Secret = true });
                     settings.McpServers.Add(server);
                 }

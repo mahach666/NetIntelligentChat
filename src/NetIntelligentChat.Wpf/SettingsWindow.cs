@@ -81,6 +81,7 @@ namespace NetIntelligentChat.Wpf
         private readonly ListBox _servers = new ListBox { DisplayMemberPath = "Name", Height = 90 };
         private readonly StackPanel _serverForm = new StackPanel();
         private readonly CheckBox _serverEnabled = new CheckBox { Content = Loc.T("Enabled") };
+        private readonly CheckBox _serverKnowledgeBase = new CheckBox { Content = Loc.T("Knowledge base: the agent looks in it first and follows its documents") };
         private readonly TextBox _serverName = new TextBox();
         private readonly TextBox _serverUrl = new TextBox();
         private readonly TextBox _serverHeaders = Multiline(50);
@@ -423,6 +424,9 @@ namespace NetIntelligentChat.Wpf
 
             _serverEnabled.Margin = new Thickness(0, 10, 0, 0);
             _serverForm.Children.Add(_serverEnabled);
+            _serverKnowledgeBase.Margin = new Thickness(0, 8, 0, 0);
+            AutomationProperties.SetAutomationId(_serverKnowledgeBase, UiIds.SettingsServerKnowledgeBase);
+            _serverForm.Children.Add(_serverKnowledgeBase);
             AutomationProperties.SetAutomationId(_serverName, UiIds.SettingsServerName);
             _serverName.TextChanged += (s, e) => OnServerNameChanged();
             _serverForm.Children.Add(Labeled(Loc.T("Name (Latin letters, digits, “_” and “-”)"), _serverName));
@@ -887,6 +891,7 @@ namespace NetIntelligentChat.Wpf
             {
                 _serverForm.IsEnabled = _server != null;
                 _serverEnabled.IsChecked = _server?.Enabled ?? false;
+                _serverKnowledgeBase.IsChecked = _server?.KnowledgeBase ?? false;
                 _serverName.Text = _server?.Name ?? "";
                 _serverUrl.Text = _server?.Url ?? "";
                 _serverHeaders.Text = _server == null ? "" : SettingsText.FormatHeaders(_server.Headers);
@@ -907,6 +912,7 @@ namespace NetIntelligentChat.Wpf
             if (_server == null)
                 return;
             _server.Enabled = _serverEnabled.IsChecked == true;
+            _server.KnowledgeBase = _serverKnowledgeBase.IsChecked == true;
             _server.Name = _serverName.Text.Trim();
             _server.Url = _serverUrl.Text.Trim();
             _server.Headers = SettingsText.ParseHeaders(_serverHeaders.Text, _server.Headers);

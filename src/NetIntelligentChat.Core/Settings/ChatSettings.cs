@@ -181,6 +181,12 @@ namespace NetIntelligentChat.Core.Settings
         public List<EnvVarSetting> Environment { get; set; } = new List<EnvVarSetting>();
 
         public string Confirm { get; set; } = McpConfirm.Ask;
+
+        /// <summary>
+        /// The server is the user's knowledge base (for example EzRag). The agent is told to look in it first, to follow its documents over its
+        /// own knowledge, and the rules the server hands out (the <c>get_rules</c> tool) go into the system prompt as binding.
+        /// </summary>
+        public bool KnowledgeBase { get; set; }
     }
 
     /// <summary>What the user typed for one external engine: path, arguments, model and environment. Kept per engine so switching engines does not mix them up.</summary>
