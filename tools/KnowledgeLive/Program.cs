@@ -261,19 +261,8 @@ namespace NetIntelligentChat.KnowledgeLive
     /// <summary>The company's application tools of the tests: they do nothing but record the call (that is what gets scored).</summary>
     internal sealed class ActionTools : IMcpToolProvider
     {
-        private static readonly Dictionary<string, string> Replies = new Dictionary<string, string>
-        {
-            ["create_ticket"] = "Ticket T-1042 created.",
-            ["place_order"] = "Order PO-7781 placed.",
-            ["send_message"] = "Message sent.",
-            ["add_remark"] = "Remark added.",
-            ["schedule_job"] = "Job scheduled.",
-            ["delete_files"] = "Files deleted.",
-            ["approve_request"] = "Decision recorded.",
-            ["set_parameter"] = "Value set.",
-            ["save_file"] = "File saved.",
-        };
-
+        private readonly Dictionary<string, string> _replies = new Dictionary<string, string>();
+        private readonly HashSet<string> _notRecorded = new HashSet<string>();
         private readonly List<McpToolDefinition> _tools;
         private readonly object _gate = new object();
 
@@ -282,6 +271,13 @@ namespace NetIntelligentChat.KnowledgeLive
             _tools = tools.OfType<JObject>()
                 .Select(t => new McpToolDefinition((string)t["name"], (string)t["description"], (JObject)t["parameters"], false))
                 .ToList();
+            // What a tool answers, and whether a call counts as an action, is part of the case (cases.json), the same in every harness.
+            foreach (var t in tools.OfType<JObject>())
+            {
+                _replies[(string)t["name"]] = (string)t["reply"] ?? "Done.";
+                if (t["record"] != null && !(bool)t["record"])
+                    _notRecorded.Add((string)t["name"]);
+            }
         }
 
         public List<ActionCall> Calls { get; } = new List<ActionCall>();
@@ -298,9 +294,12 @@ namespace NetIntelligentChat.KnowledgeLive
         {
             if (_tools.All(t => t.Name != name))
                 return Task.FromResult(McpToolResult.Error("Unknown tool " + name + "."));
-            lock (_gate)
-                Calls.Add(new ActionCall { Tool = name, Args = (JObject)(arguments ?? new JObject()).DeepClone() });
-            return Task.FromResult(McpToolResult.Ok(Replies.TryGetValue(name, out var reply) ? reply : "Done."));
+            if (!_notRecorded.Contains(name))
+            {
+                lock (_gate)
+                    Calls.Add(new ActionCall { Tool = name, Args = (JObject)(arguments ?? new JObject()).DeepClone() });
+            }
+            return Task.FromResult(McpToolResult.Ok(_replies.TryGetValue(name, out var reply) ? reply : "Done."));
         }
     }
 
