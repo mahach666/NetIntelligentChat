@@ -5,7 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Fixed
-- The model drop-down also works for **OpenCode**, **Goose** and your own ACP program. It was filled only for the programs of the catalog, so for these the list stayed empty without a word. The result of asking (or the reason the program cannot start, for example a missing Goose provider) is shown under the field.
+- The model drop-down also works for **OpenCode**, **Goose** and your own ACP program. It was filled only for the programs of the catalog, so for these the list stayed empty without a word. The result of asking (or the reason the program cannot start, for example a missing Goose provider) is shown under the field, and a list that came back empty closes instead of hiding that line. Goose names the models of its provider without the provider, so its list offers `provider/model` (the provider is the typed prefix or `GOOSE_PROVIDER`) and a chosen entry works as it stands; the Goose list is not remembered between windows because it depends on the provider.
 
 ## [0.1.8] - 2026-12-14
 

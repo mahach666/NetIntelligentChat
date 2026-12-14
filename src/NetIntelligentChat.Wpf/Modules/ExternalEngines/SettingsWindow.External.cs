@@ -78,6 +78,9 @@ namespace NetIntelligentChat.Wpf
         private bool _cliBusy;
         private bool _fillingModels;
 
+        /// <summary>The provider the models of the Goose list were asked for (they are offered as provider/model); a list for another provider is asked again.</summary>
+        private string _gooseListProvider = "";
+
         private bool ExternalEnabled => _host.HasModule(ModuleIds.ExternalEngines);
 
         private CliEngine CurrentCli => CliCatalog.Find(CliCatalog.Current, _shownEngine);
@@ -453,14 +456,18 @@ namespace NetIntelligentChat.Wpf
             _cliResult.Text = text;
         }
 
-        private void ShowModels(EngineProbeResult result)
+        private void ShowModels(EngineProbeResult result) => ShowModels(result.Models ?? new AcpModelChoice[0], remember: true);
+
+        private void ShowModels(AcpModelChoice[] models, bool remember)
         {
-            var models = result.Models ?? new AcpModelChoice[0];
             if (models.Length == 0)
                 return; // a program that is signed out lists nothing: keep the list of the last time
             FillModels(models);
-            EngineModelCache.Save(_host.Paths, _shownEngine, models);
+            if (remember)
+                EngineModelCache.Save(_host.Paths, _shownEngine, models);
         }
+
+        private static string HostVariable(string name) => Environment.GetEnvironmentVariable(name);
 
         /// <summary>Puts the models into the list of the model field without touching the text in it.</summary>
         private void FillModels(IEnumerable<AcpModelChoice> models)
@@ -504,10 +511,19 @@ namespace NetIntelligentChat.Wpf
         /// <summary>The list was opened while empty: ask the program once for its models (no test message), then open the list again.</summary>
         private async Task LoadModelsOnOpenAsync()
         {
-            if (_fillingModels || _cliBusy || _shownEngine == EngineIds.BuiltIn || _externalModel.Items.Count > 0)
+            if (_fillingModels || _cliBusy || _shownEngine == EngineIds.BuiltIn)
+                return;
+            var goose = _shownEngine == EngineIds.Goose;
+            var provider = goose ? GooseProfile.ProviderOf(TypedSettings(), HostVariable) : "";
+            if (goose && _externalModel.Items.Count > 0 && !string.Equals(provider, _gooseListProvider, StringComparison.Ordinal))
+                FillModels(null); // the list is for another provider
+            if (_externalModel.Items.Count > 0)
                 return;
             if (!TryBuildLaunch(out var launch))
+            {
+                CloseModelList(); // an empty list would stay open over the line that says what is wrong
                 return;
+            }
 
             _cliWork?.Cancel();
             var cancellation = _cliWork = new CancellationTokenSource();
@@ -518,21 +534,30 @@ namespace NetIntelligentChat.Wpf
                 var result = await Task.Run(() => EngineProbe.RunAsync(launch, launch.WorkingDirectory, EngineProbe.DefaultTimeout, cancellation.Token));
                 if (!ReferenceEquals(_cliWork, cancellation))
                     return;
-                ShowModels(result);
-                if (result.Models != null && result.Models.Length > 0)
+                // Goose names the models without the provider, the field takes provider/model; the models of Goose depend on the provider, so they are not remembered
+                var models = goose ? GooseProfile.QualifyModels(result.Models, provider) : (result.Models ?? new AcpModelChoice[0]);
+                ShowModels(models, remember: !goose);
+                if (goose && models.Length > 0)
+                    _gooseListProvider = provider;
+                if (models.Length > 0)
                 {
-                    ShowModelStatus(Loc.F("Models offered: {0}.", result.Models.Length), "Success");
+                    ShowModelStatus(Loc.F("Models offered: {0}.", models.Length), "Success");
                     _externalModel.IsDropDownOpen = true;
                 }
-                else if (CurrentCli != null)
-                    ShowProbe(result);
                 else
-                    ShowModelStatus(result.Message, result.Status == EngineProbeStatus.Ready ? "Muted" : "Danger"); // OpenCode, Goose, an own program
+                {
+                    if (CurrentCli != null)
+                        ShowProbe(result);
+                    else
+                        ShowModelStatus(result.Message, result.Status == EngineProbeStatus.Ready ? "Muted" : "Danger"); // OpenCode, Goose, an own program
+                    CloseModelList();
+                }
             }
             catch (OperationCanceledException)
             {
                 if (ReferenceEquals(_cliWork, cancellation))
                     ShowModelStatus(Loc.T("The check was interrupted."), "Danger");
+                CloseModelList();
             }
             finally
             {
@@ -540,6 +565,9 @@ namespace NetIntelligentChat.Wpf
                     SetCliBusy(false, signIn: false);
             }
         }
+
+        /// <summary>Closes the model list (it was opened by the user and found nothing to show).</summary>
+        private void CloseModelList() => Dispatcher.BeginInvoke(new Action(() => _externalModel.IsDropDownOpen = false));
 
         private void SetCliBusy(bool busy, bool signIn)
         {
