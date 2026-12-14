@@ -118,6 +118,8 @@ namespace NetIntelligentChat.Core.Localization
             { "Access key", "액세스 키" },
             { "Check the server", "서버 확인" },
             { "Add a knowledge base…", "지식 베이스 추가…" },
+            { "Knowledge base: the agent looks in it first and follows its documents", "지식 베이스: 에이전트가 먼저 찾아보고 문서를 따릅니다" },
+            { "The rules of the knowledge base “{0}” could not be loaded: {1}", "지식 베이스 “{0}”의 규칙을 불러오지 못했습니다: {1}" },
             { "Name (Latin letters, digits, “_” and “-”)", "이름(라틴 문자, 숫자, “_”, “-”)" },
             { "MCP server address over HTTP (for example http://rag.corp.local/mcp)", "HTTP로 접속하는 MCP 서버 주소(예: http://rag.corp.local/mcp)" },
             { "Headers (one per line: Name: value; values are encrypted)", "헤더(한 줄에 하나: 이름: 값, 값은 암호화됩니다)" },

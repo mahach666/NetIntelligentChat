@@ -75,6 +75,7 @@ namespace NetIntelligentChat.Wpf
         public static string SettingsServerCommand => Prefix + "SettingsServerCommand";
         public static string SettingsAddKnowledgeBase => Prefix + "SettingsAddKnowledgeBase";
         public static string SettingsCheckServer => Prefix + "SettingsCheckServer";
+        public static string SettingsServerKnowledgeBase => Prefix + "SettingsServerKnowledgeBase";
         public static string KnowledgeBaseAddress => Prefix + "KnowledgeBaseAddress";
         public static string KnowledgeBaseKey => Prefix + "KnowledgeBaseKey";
         public static string KnowledgeBaseCheck => Prefix + "KnowledgeBaseCheck";

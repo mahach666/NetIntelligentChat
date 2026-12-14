@@ -118,6 +118,8 @@ namespace NetIntelligentChat.Core.Localization
             { "Access key", "Chave de acesso" },
             { "Check the server", "Verificar o servidor" },
             { "Add a knowledge base…", "Adicionar uma base de conhecimento…" },
+            { "Knowledge base: the agent looks in it first and follows its documents", "Base de conhecimento: o agente a consulta primeiro e segue os documentos dela" },
+            { "The rules of the knowledge base “{0}” could not be loaded: {1}", "Não foi possível carregar as regras da base de conhecimento «{0}»: {1}" },
             { "Name (Latin letters, digits, “_” and “-”)", "Nome (letras latinas, dígitos, «_» e «-»)" },
             { "MCP server address over HTTP (for example http://rag.corp.local/mcp)", "Endereço do servidor MCP por HTTP (por exemplo http://rag.corp.local/mcp)" },
             { "Headers (one per line: Name: value; values are encrypted)", "Cabeçalhos (um por linha: Nome: valor; os valores são criptografados)" },

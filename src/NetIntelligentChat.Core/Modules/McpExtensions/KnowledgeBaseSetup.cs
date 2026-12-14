@@ -91,6 +91,7 @@ namespace NetIntelligentChat.Core.Extensions
                 Name = name,
                 Url = address.AbsoluteUri,
                 Confirm = McpConfirm.ReadOnlyAuto,
+                KnowledgeBase = true,
             };
             if (!string.IsNullOrWhiteSpace(key))
                 server.Headers.Add(new EnvVarSetting { Name = "Authorization", Value = "Bearer " + key.Trim(), Secret = true });
