@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-14
+
 ### Fixed
 - **Qwen Code and the other npm programs failed behind an antivirus or a company proxy** (“Connection error. (cause: SELF_SIGNED_CERT_IN_CHAIN …)”), although **Check the program** passed. Node.js ignores the Windows certificate store, where such a proxy installs its root; a replaced certificate hit only some connections, so the one-message check usually passed. The chat now starts the npm programs with `NODE_USE_SYSTEM_CA=1` (Node.js 22.19+, 24+; a value you set yourself is kept), **Check the program** opens six test connections with the program's Node.js to the hosts of the program's own service (Qwen Code: `api.qwen.ai`; the antivirus replaced those and left the npm registry alone, so a test of the registry said “all well”) and warns when some fail the certificate check, new `engines.json` field `hosts` names them for other programs, a certificate error gets advice (a newer Node.js or `NODE_EXTRA_CA_CERTS`), and one that comes as the text of the test answer is a failure, not “works”. See [Connecting models](docs/connections.md).
 - With an external program chosen, the settings window opens on its **External engine** tab. Before, the model chip under the input field (and the engine chip) opened it with the built-in provider's page on screen and no tab marked.
@@ -108,7 +110,10 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.7...v0.1.8
+[0.1.7]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.6...v0.1.7
+[0.1.6]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.2...v0.1.3
