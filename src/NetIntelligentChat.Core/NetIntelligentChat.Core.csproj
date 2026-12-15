@@ -21,9 +21,10 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
-  <!-- The translation tables are checked by a test: it needs access to the internal Translations registry. -->
+  <!-- The translation tables are checked by a test: it needs access to the internal Translations registry. The chat window reads the internal ColorTokens (swatches on the confirmation card). -->
   <ItemGroup>
     <InternalsVisibleTo Include="NetIntelligentChat.Core.Tests" />
+    <InternalsVisibleTo Include="NetIntelligentChat.Wpf" />
   </ItemGroup>
 
 </Project>

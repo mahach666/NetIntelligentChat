@@ -4,7 +4,9 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
+using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Wpf
@@ -101,7 +103,8 @@ namespace NetIntelligentChat.Wpf
             if (key != null && key.IndexOfAny(new[] { '{', '}', '[', ']', '"', '\n' }) < 0)
             {
                 var label = new TextBlock { Text = key, FontSize = Ui.Small, Margin = new Thickness(0, 3, 16, 3), VerticalAlignment = VerticalAlignment.Top }.Themed(TextBlock.ForegroundProperty, "Muted");
-                var value = new TextBlock { Text = line.Substring(split + 2), FontSize = Ui.Body, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }.Themed(TextBlock.ForegroundProperty, "Text");
+                var value = new TextBlock { FontSize = Ui.Body, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }.Themed(TextBlock.ForegroundProperty, "Text");
+                Fill(value, line.Substring(split + 2));
                 Grid.SetRow(label, row);
                 Grid.SetRow(value, row);
                 Grid.SetColumn(value, 1);
@@ -109,10 +112,49 @@ namespace NetIntelligentChat.Wpf
                 grid.Children.Add(value);
                 return;
             }
-            var plain = new TextBlock { Text = line, FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3) }.Themed(TextBlock.ForegroundProperty, "Muted");
+            var plain = new TextBlock { FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3) }.Themed(TextBlock.ForegroundProperty, "Muted");
+            Fill(plain, line);
             Grid.SetRow(plain, row);
             Grid.SetColumnSpan(plain, 2);
             grid.Children.Add(plain);
+        }
+
+        /// <summary>
+        /// The text of a line. A colour written in it as <c>#RRGGBB</c> or <c>#AARRGGBB</c> gets a small swatch in front of it, so the user sees the colour
+        /// a tool is about to use (the remark, the highlight) and does not have to read the code. The text of the colour stays next to the swatch.
+        /// </summary>
+        private static void Fill(TextBlock block, string text)
+        {
+            if (!ColorTokens.HasColor(text))
+            {
+                block.Text = text;
+                return;
+            }
+            foreach (var part in ColorTokens.Split(text))
+            {
+                if (part.IsColor)
+                    block.Inlines.Add(new InlineUIContainer(Swatch(part)) { BaselineAlignment = BaselineAlignment.Center });
+                block.Inlines.Add(new Run(part.Text));
+            }
+        }
+
+        /// <summary>A rounded square in the given colour. The thin frame keeps a white or a very dark colour visible on the card; a transparent colour shows the card through.</summary>
+        private static Border Swatch(ColorPart part)
+        {
+            var brush = new SolidColorBrush(Color.FromArgb((byte)(part.Argb >> 24), (byte)(part.Argb >> 16), (byte)(part.Argb >> 8), (byte)part.Argb));
+            brush.Freeze();
+            var swatch = new Border
+            {
+                Width = 14,
+                Height = 14,
+                CornerRadius = new CornerRadius(3),
+                BorderThickness = new Thickness(1),
+                Background = brush,
+                Margin = new Thickness(0, 0, 5, 0),
+            }.Themed(Border.BorderBrushProperty, "BorderStrong");
+            AutomationProperties.SetAutomationId(swatch, UiIds.ColorSwatch);
+            AutomationProperties.SetName(swatch, part.Text);
+            return swatch;
         }
 
         public string AccentKey { get; }

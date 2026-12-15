@@ -46,6 +46,8 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("palette-contrast", PaletteContrast);
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
                 failures += Run(theme + "-answer", () => Scenarios.Answer(work, theme, output));
+            foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
+                failures += Run(theme + "-confirmation-colors", () => Scenarios.ConfirmationColors(work, theme, output));
             failures += Run("light-narrow-welcome", () => Scenarios.NarrowWelcome(work, ThemeModes.Light, output));
             failures += Run("dark-narrow-overlay", () => Scenarios.NarrowOverlay(work, ThemeModes.Dark, output));
             failures += Run("light-focus-ring", () => Scenarios.FocusRing(work, ThemeModes.Light, output));
@@ -226,6 +228,53 @@ namespace NetIntelligentChat.UiPreview
             view.PreviewSetInput("");
             view.PreviewRefreshList();
             Capture(view, 1280, 900, Path.Combine(output, theme + "-answer.png"), before: () => view.PreviewScrollTop());
+        }
+
+        /// <summary>
+        /// The card of a write that draws in a colour (remarks on a document): a swatch stands in front of every colour written in the lines as #RRGGBB / #AARRGGBB,
+        /// in the two-column lines and in a long plain line, and the other lines stay as they were. The colour of each swatch is checked, not only that it exists.
+        /// </summary>
+        public static void ConfirmationColors(string work, string theme, string output)
+        {
+            var host = CreateHost(work, theme, configured: true);
+            var view = new ChatView(host);
+            view.OpenChat("sample-open");
+            view.PreviewSetInput("");
+            var request = new ConfirmationRequest
+            {
+                Title = "Draw remarks: 5",
+                Lines = new[]
+                {
+                    "Remarks: 5 in documents: 2",
+                    "“Supply contract”: highlight “burned” p. 1, color #FFFF00 (yellow) — Typo in the word",
+                    "“Supply contract”: underline “Pilot” p. 2, color #FF0000 (red)",
+                    "“Site plan”: rectangle p. 1, color #FF8C00 (orange) — Check the opening",
+                    "“Site plan”: ellipse p. 1, color #FFFFFF (white), second round: #80008000",
+                    "“Reinforced concrete structures of the main building, volume 3”: strikeout “1,5” p. 4, color #FF1493 (pink)",
+                },
+            };
+            _ = view.RequestConfirmationAsync(request, TimeSpan.FromMinutes(5), CancellationToken.None);
+            view.PreviewBusy();
+            Capture(view, 1100, 640, Path.Combine(output, theme + "-confirmation-colors.png"), before: () =>
+            {
+                var swatches = new List<Border>();
+                CollectSwatches(view, swatches);
+                var colors = swatches.Select(border => ((SolidColorBrush)border.Background).Color.ToString()).ToArray();
+                var expected = new[] { "#FFFFFF00", "#FFFF0000", "#FFFF8C00", "#FFFFFFFF", "#80008000", "#FFFF1493" };
+                if (!colors.SequenceEqual(expected))
+                    throw new InvalidOperationException("The swatches of the confirmation card are wrong: " + string.Join(" ", colors) + ", expected " + string.Join(" ", expected));
+            });
+        }
+
+        private static void CollectSwatches(DependencyObject root, List<Border> found)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is Border border && System.Windows.Automation.AutomationProperties.GetAutomationId(border) == UiIds.ColorSwatch)
+                    found.Add(border);
+                CollectSwatches(child, found);
+            }
         }
 
         public static void Narrow(string work, string theme, string output)
