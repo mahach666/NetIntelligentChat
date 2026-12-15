@@ -90,6 +90,7 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("de-light-connections", () => Scenarios.Connections(work, ThemeModes.Light, output, "de", check: false));
             failures += Run("ja-light-connections", () => Scenarios.Connections(work, ThemeModes.Dark, output, "ja", check: false));
             failures += Run("language-switch", () => Scenarios.LanguageSwitch(work, output));
+            failures += Run("settings-changed-while-busy", () => Scenarios.SettingsChangedWhileBusy(work));
 
             app.Shutdown();
             Console.WriteLine(failures == 0 ? "UI-PREVIEW OK" : "UI-PREVIEW FAILED: " + failures);
@@ -650,6 +651,38 @@ namespace NetIntelligentChat.UiPreview
             var again = Untranslated.Texts(view).Select(pair => pair.Value).ToList();
             var missing = english.Where(pair => !IsConversationData(pair.Key)).Select(pair => pair.Value).Distinct().Where(text => !again.Contains(text)).ToList();
             Require(missing.Count <= 3, "the interface did not return to English:\n" + string.Join("\n", missing));
+        }
+
+        /// <summary>
+        /// The settings are saved while the agent is answering: the answer is cut off and the blinking dots must go. They used to stay in the conversation
+        /// (blinking forever, above the notice) because the chat forgot the element without taking it out of the transcript.
+        /// </summary>
+        public static void SettingsChangedWhileBusy(string work)
+        {
+            var host = CreateHost(work, ThemeModes.Light, configured: true, language: "en");
+            var view = new ChatView(host);
+            view.OpenChat("sample-open");
+            view.PreviewBusy();
+            Pump();
+            Require(view.PreviewIsBusy, "the chat did not show that the agent is working");
+            Require(view.PreviewThinkingCount == 1, "while the agent works there must be one set of blinking dots, but there are " + view.PreviewThinkingCount);
+
+            var changed = host.Settings.Clone();
+            changed.ModelId = "another-model";
+            host.ApplySettings(changed);
+            Pump();
+            Require(!view.PreviewIsBusy, "the chat still shows the agent as working after the settings changed");
+            Require(view.PreviewThinkingCount == 0, "the blinking dots stayed in the conversation after the answer was interrupted: " + view.PreviewThinkingCount);
+
+            // A second round: another work and another change must not leave a trace either.
+            view.PreviewBusy();
+            Pump();
+            Require(view.PreviewThinkingCount == 1, "the dots did not come back for the next answer");
+            changed = host.Settings.Clone();
+            changed.ModelId = "yet-another-model";
+            host.ApplySettings(changed);
+            Pump();
+            Require(view.PreviewThinkingCount == 0, "the blinking dots stayed in the conversation after the second interruption: " + view.PreviewThinkingCount);
         }
 
         private static void Require(bool condition, string message)

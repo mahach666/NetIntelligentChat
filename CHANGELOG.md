@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- **The blinking dots stayed in the conversation forever** after an answer was interrupted because the settings changed (the notice “The answer was interrupted because the settings changed…” appeared, but the dots above it kept blinking and the chat looked as if the agent was still working). The chat forgot the dots element without taking it out of the conversation; now every place that ends or restarts the connection removes it, and a stale one can no longer survive a later update. A UI preview scenario (`settings-changed-while-busy`) changes the settings in the middle of an answer, twice, and fails the step if dots are left.
+
 ## [0.1.10] - 2026-12-15
 
 ### Added
