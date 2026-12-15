@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-15
+
+### Fixed
+- **The blinking dots stayed in the conversation forever** after an answer was interrupted because the settings changed (the notice “The answer was interrupted because the settings changed…” appeared, but the dots above it kept blinking and the chat looked as if the agent was still working). The chat forgot the dots element without taking it out of the conversation; now every place that ends or restarts the connection removes it, and a stale one can no longer survive a later update. A UI preview scenario (`settings-changed-while-busy`) changes the settings in the middle of an answer, twice, and fails the step if dots are left.
+
 ## [0.1.10] - 2026-12-15
 
 ### Added
@@ -120,7 +125,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.10...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.11...HEAD
+[0.1.11]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.7...v0.1.8

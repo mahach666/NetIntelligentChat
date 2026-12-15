@@ -1098,7 +1098,8 @@ namespace NetIntelligentChat.Wpf
                 Task.Run(() => old.Dispose());
             _assistant = null;
             _toolLines.Clear();
-            _thinking = null;
+            // Forgetting the dots is not enough: the element stays in the transcript and blinks forever.
+            HideThinking();
             SetBusy(false);
         }
 
@@ -1475,8 +1476,7 @@ namespace NetIntelligentChat.Wpf
         private void Add(UIElement element)
         {
             var atBottom = IsAtBottom();
-            if (_thinking != null)
-                _transcript.Children.Remove(_thinking);
+            HideThinking();
             _transcript.Children.Add(element);
             if (!_restoring)
                 Ui.Appear(element);
@@ -1498,18 +1498,28 @@ namespace NetIntelligentChat.Wpf
         /// <summary>Blinking dots under the conversation while the agent works, there is no answer text yet and no question to the user.</summary>
         private void UpdateThinking()
         {
-            if (_thinking != null)
-                _transcript.Children.Remove(_thinking);
+            HideThinking();
             var last = _transcript.Children.Cast<UIElement>().LastOrDefault();
             var answering = last is AssistantMessage message && message.Text.Length > 0;
             var asking = last is DecisionCard card && !card.Result.IsCompleted;
             if (!_busy || answering || asking)
-            {
-                _thinking = null;
                 return;
-            }
             _thinking = new ThinkingDots();
             _transcript.Children.Add(_thinking);
+        }
+
+        /// <summary>
+        /// Takes the blinking dots out of the conversation. It removes every dots element, not only the one <c>_thinking</c> points to: the field must never be
+        /// cleared while the element is still in the transcript (that is how the dots stayed after an answer was interrupted by a settings change).
+        /// </summary>
+        private void HideThinking()
+        {
+            for (var i = _transcript.Children.Count - 1; i >= 0; i--)
+            {
+                if (_transcript.Children[i] is ThinkingDots)
+                    _transcript.Children.RemoveAt(i);
+            }
+            _thinking = null;
         }
 
         private void OnTranscriptWheel(object sender, MouseWheelEventArgs e)
@@ -1606,6 +1616,12 @@ namespace NetIntelligentChat.Wpf
         internal string PreviewInput => _input.Text;
 
         internal int PreviewTranscriptCount => _transcript.Children.Count;
+
+        /// <summary>How many blinking-dots elements are in the conversation (must be 0 when the agent is not working).</summary>
+        internal int PreviewThinkingCount => _transcript.Children.OfType<ThinkingDots>().Count();
+
+        /// <summary>The chat thinks the agent is working (the Stop button is shown).</summary>
+        internal bool PreviewIsBusy => _busy;
 
         /// <summary>Redraws the chat list so that the open chat is selected in it (in a live window the user's choice does this itself).</summary>
         internal void PreviewRefreshList() => RefreshList();
