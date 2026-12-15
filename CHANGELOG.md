@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-15
+
 ### Added
 - The confirmation card shows a **colour swatch** next to a colour that a tool is about to use. A colour written in a line of the card as `#RRGGBB` or `#AARRGGBB` (on its own, not inside a word or a link) gets a small rounded square in that colour in front of it; the text stays. A host or a module that draws in a colour (remarks and highlights on a document) writes the resolved value into the line, for example `color #FFFF00 (yellow)`, and the user sees the colour before approving, not just a name or a code. Nothing changes for lines without colours.
 
@@ -118,7 +120,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.10...HEAD
+[0.1.10]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.6...v0.1.7
