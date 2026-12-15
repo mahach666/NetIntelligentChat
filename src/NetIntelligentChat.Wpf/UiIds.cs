@@ -22,6 +22,7 @@ namespace NetIntelligentChat.Wpf
         public static string Approve => Prefix + "Approve";
         public static string Reject => Prefix + "Reject";
         public static string ApproveAlways => Prefix + "ApproveAlways";
+        public static string ColorSwatch => Prefix + "ColorSwatch";
         public static string PermissionPrefix => Prefix + "Permission";
         public static string AssistantMessage => Prefix + "Assistant";
         public static string UserMessage => Prefix + "User";
