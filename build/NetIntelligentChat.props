@@ -8,7 +8,7 @@
 
     How to connect (in the host csproj, after the PropertyGroup with TargetFramework):
         <Import Project="path\to\NetIntelligentChat\build\NetIntelligentChat.props" />
-    The host references Newtonsoft.Json itself (its own package or an application library) and, on net48, the WPF assemblies
+    The host references Newtonsoft.Json and Jint itself (its own packages or application libraries) and, on net48, the WPF assemblies
     (this file adds them itself); net8.0-windows needs <UseWPF>true</UseWPF>.
 
     Modules. The module that launches external programs can be removed from the build entirely:

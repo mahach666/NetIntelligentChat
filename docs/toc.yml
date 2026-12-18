@@ -8,6 +8,8 @@
   items:
     - name: Extensibility
       href: extensibility.md
+    - name: Code Mode
+      href: code-mode.md
     - name: Connecting models
       href: connections.md
     - name: Localization

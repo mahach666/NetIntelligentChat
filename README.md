@@ -24,6 +24,7 @@ A ready-made AI chat with an agent for desktop applications on .NET: Pilot, Revi
 - **Chat history**, encrypted with the Windows data protection API (DPAPI), as are the secrets in the settings.
 - **Modules** that the host switches on one by one: files, web, MCP extensions, the external MCP server, rules and commands, result sets, tools from other modules of the application, and external engines (OpenCode, Goose and twelve command-line agents over ACP).
 - **Three ways to connect a model**: an API key, a sign-in in the browser (OpenRouter) and the user's own command-line agent that does its own sign-in. See [docs/connections.md](docs/connections.md).
+- **Code Mode for large tool catalogs.** Wrap any `IMcpToolProvider` with `CodeModeToolProvider` to expose only `search` and `execute`: the model discovers tools through code and runs a JavaScript async arrow function in a local Jint sandbox against the same tools, with the same access mode, confirmation cards, file policy, result sets and logging, returning only compact JSON ([docs/code-mode.md](docs/code-mode.md)).
 
 ## Install
 

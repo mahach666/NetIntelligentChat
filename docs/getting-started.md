@@ -25,7 +25,7 @@ dotnet add package NetIntelligentChat.Sources
 dotnet add package Newtonsoft.Json
 ```
 
-The package declares no dependencies: your project references `Newtonsoft.Json` itself, the way your application already does. On `net48` the WPF references are added for you; on `net8.0-windows` set `<UseWPF>true</UseWPF>`.
+The package brings `Jint` (used by the optional Code Mode gateway) automatically; your project still references `Newtonsoft.Json` itself, the way your application already does. On `net48` the WPF references are added for you; on `net8.0-windows` set `<UseWPF>true</UseWPF>`.
 
 Options go into your project file and are read after the package props:
 
@@ -52,6 +52,7 @@ In the host project (`net48`, or `net8.0-windows` with `UseWPF`):
 <Import Project="..\external\NetIntelligentChat\build\NetIntelligentChat.props" />
 <ItemGroup>
   <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  <PackageReference Include="Jint" Version="4.18.2" />
 </ItemGroup>
 ```
 

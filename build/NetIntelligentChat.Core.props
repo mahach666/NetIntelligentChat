@@ -3,6 +3,7 @@
   <!--
     Only the chat core (no WPF): for host libraries on netstandard2.0 that are tested without Windows.
     The windows are added by NetIntelligentChat.props (it includes this file).
+    The host references Newtonsoft.Json and Jint itself (Jint is used by the Code Mode gateway).
     The parameters are the same: NicRoot, NicWithExternalEngines.
   -->
 

@@ -5,7 +5,7 @@ you decide which tools the model can call, what it sees, and what needs the user
 
 - **Your tools.** Describe the tools of your application once; the agent calls them. Reading is on by default, every write waits behind a confirmation card.
 - **Any model.** OpenAI-compatible providers (OpenRouter, OpenCode, local servers and others), a model picker, and a reasoning-effort setting.
-- **MCP and modules.** Connect MCP servers, plug in tools from other modules of the same application, expose the application's tools to other agents over an opt-in loopback MCP endpoint, or add file, web and content tools.
+- **MCP and modules.** Connect MCP servers, plug in tools from other modules of the same application, expose the application's tools to other agents over an opt-in loopback MCP endpoint, or add file, web and content tools. For large catalogs, `CodeModeToolProvider` exposes only `search` and `execute` and runs model-written JavaScript against the same tools in a local Jint sandbox, keeping confirmations, access mode and policies.s.
 - **Ten interface languages.** English, Russian, Spanish, Portuguese, French, German, Italian, Chinese (Simplified), Japanese and Korean; the host can add more.
 - **Light and dark themes**, keyboard and screen-reader friendly.
 
