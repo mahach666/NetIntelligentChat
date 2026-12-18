@@ -438,5 +438,52 @@ namespace NetIntelligentChat.Core.Tests
             }
             Assert.True(bad.Count == 0, string.Join("\n", bad));
         }
+
+        [Theory]
+        [MemberData(nameof(TranslatedLanguages))]
+        public void Translations_contain_no_question_marks_or_replacement_characters_the_english_text_does_not_have(string language)
+        {
+            // A table written through a non-UTF-8 code page turns letters into question marks and U+FFFD; keys and placeholders stay ASCII, so the other guards pass.
+            var bad = new List<string>();
+            foreach (var pair in Translations.Build(language))
+            {
+                if (pair.Value.IndexOf('\uFFFD') >= 0 || (pair.Key.IndexOf('?') < 0 && pair.Value.IndexOf('?') >= 0))
+                    bad.Add(pair.Key + "  =>  " + pair.Value);
+            }
+            Assert.True(bad.Count == 0, "A " + language + " translation contains question marks or replacement characters (the file was likely saved in a non-UTF-8 code page):\n" + string.Join("\n", bad));
+        }
+
+        [Theory]
+        [InlineData(LanguageCodes.Russian)]
+        [InlineData(LanguageCodes.ChineseSimplified)]
+        [InlineData(LanguageCodes.Japanese)]
+        [InlineData(LanguageCodes.Korean)]
+        public void Translations_of_non_latin_languages_keep_their_script(string language)
+        {
+            var bad = new List<string>();
+            foreach (var pair in Translations.Build(language))
+            {
+                if (!HasScriptLetter(pair.Value, language))
+                    bad.Add(pair.Key + "  =>  " + pair.Value);
+            }
+            Assert.True(bad.Count == 0, "A " + language + " translation has no letters of its own script (the file was likely saved in a non-UTF-8 code page):\n" + string.Join("\n", bad));
+        }
+
+        private static bool HasScriptLetter(string value, string language)
+        {
+            foreach (var c in value ?? "")
+            {
+                if (language == LanguageCodes.Russian && c >= '\u0400' && c <= '\u04FF')
+                    return true;
+                if ((language == LanguageCodes.ChineseSimplified || language == LanguageCodes.Japanese)
+                    && (c >= '\u4E00' && c <= '\u9FFF'))
+                    return true;
+                if (language == LanguageCodes.Japanese && c >= '\u3040' && c <= '\u30FF')
+                    return true;
+                if (language == LanguageCodes.Korean && ((c >= '\uAC00' && c <= '\uD7AF') || (c >= '\u1100' && c <= '\u11FF') || (c >= '\u3130' && c <= '\u318F')))
+                    return true;
+            }
+            return false;
+        }
     }
 }

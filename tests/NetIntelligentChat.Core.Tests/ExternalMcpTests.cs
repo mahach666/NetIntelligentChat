@@ -10,8 +10,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Extensions;
+using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Mcp;
 using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Tools;
 using Xunit;
 
 namespace NetIntelligentChat.Core.Tests
@@ -40,6 +42,78 @@ namespace NetIntelligentChat.Core.Tests
                 if (name == "get_test_model")
                     return Task.FromResult(McpToolResult.Ok(new JObject { ["name"] = name, ["value"] = 42 }));
                 return Task.FromResult(McpToolResult.Error("unknown tool: " + name));
+            }
+        }
+
+        private sealed class PendingConfirmations : IConfirmationService
+        {
+            public readonly TaskCompletionSource<ConfirmationRequest> Requested = new TaskCompletionSource<ConfirmationRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+            public readonly TaskCompletionSource<bool> Completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            public int Requests;
+
+            public async Task<ConfirmationDecision> RequestAsync(ConfirmationRequest request, TimeSpan timeout, CancellationToken cancellation)
+            {
+                Interlocked.Increment(ref Requests);
+                Requested.TrySetResult(request);
+                var decision = new TaskCompletionSource<ConfirmationDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using (cancellation.Register(() => decision.TrySetResult(ConfirmationDecision.Cancelled)))
+                {
+                    try
+                    {
+                        return await decision.Task.ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        Completed.TrySetResult(cancellation.IsCancellationRequested);
+                    }
+                }
+            }
+        }
+
+        private sealed class SlowTools : IMcpToolProvider
+        {
+            private readonly object _gate = new object();
+            private int _active;
+            private int _maxActive;
+
+            public int MaxActive
+            {
+                get
+                {
+                    lock (_gate)
+                        return _maxActive;
+                }
+            }
+
+            public event EventHandler ToolsChanged
+            {
+                add { }
+                remove { }
+            }
+
+            public IReadOnlyList<McpToolDefinition> ListTools() => new[]
+            {
+                new McpToolDefinition("slow_tool", "Waits briefly", new JObject { ["type"] = "object", ["properties"] = new JObject() }, true),
+            };
+
+            public async Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation)
+            {
+                lock (_gate)
+                {
+                    _active++;
+                    if (_active > _maxActive)
+                        _maxActive = _active;
+                }
+                try
+                {
+                    await Task.Delay(400, cancellation).ConfigureAwait(false);
+                    return McpToolResult.Ok(new JObject { ["ok"] = true });
+                }
+                finally
+                {
+                    lock (_gate)
+                        _active--;
+                }
             }
         }
 
@@ -342,6 +416,152 @@ namespace NetIntelligentChat.Core.Tests
             server.Stop();
             Assert.False(server.IsRunning);
             Assert.True(first > 0);
+        }
+
+        [Fact]
+        public async Task Http_server_rejects_invalid_utf8_conflicting_framing_and_oversized_expect_before_continue()
+        {
+            using var server = new McpHttpServer(new FakeTools(), "test-server", "1.0");
+
+            server.Start(0);
+            var port = server.Port;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+            using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
+            {
+                using var content = new ByteArrayContent(new byte[] { 0x7B, 0x22, 0xFF, 0x22, 0x7D });
+                content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+                using var response = await http.PostAsync(server.Endpoint, content);
+                Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+                Assert.Equal(-32700, (int)JObject.Parse(await response.Content.ReadAsStringAsync())["error"]["code"]);
+            }
+
+            using (var client = new TcpClient())
+            {
+                await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+                using var stream = client.GetStream();
+                var request = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                    + "\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nContent-Length: 2\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\n\r\n";
+                var bytes = Encoding.ASCII.GetBytes(request);
+                await stream.WriteAsync(bytes, 0, bytes.Length, timeout.Token);
+                var response = await ReadAllAsync(stream, timeout.Token);
+                Assert.StartsWith("HTTP/1.1 400 Bad Request", response);
+            }
+
+            using (var client = new TcpClient())
+            {
+                await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+                using var stream = client.GetStream();
+                var request = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                    + "\r\nContent-Type: application/json\r\nContent-Length: 5000000\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n";
+                var bytes = Encoding.ASCII.GetBytes(request);
+                await stream.WriteAsync(bytes, 0, bytes.Length, timeout.Token);
+                var response = await ReadAllAsync(stream, timeout.Token);
+                Assert.StartsWith("HTTP/1.1 400 Bad Request", response);
+                Assert.DoesNotContain("100 Continue", response);
+            }
+        }
+
+        [Fact]
+        public async Task Http_server_runs_tool_calls_one_at_a_time()
+        {
+            var tools = new SlowTools();
+            using var server = new McpHttpServer(tools, "test-server", "1.0");
+
+            server.Start(0);
+            var endpoint = server.Endpoint;
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            var body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"slow_tool\",\"arguments\":{}}}";
+
+            var results = await Task.WhenAll(PostRawAsync(http, endpoint, body), PostRawAsync(http, endpoint, body));
+
+            Assert.All(results, result =>
+            {
+                Assert.Equal(HttpStatusCode.OK, result.Status);
+                var answer = JObject.Parse(result.Body);
+                Assert.Contains("\"ok\":true", (string)answer["result"]["content"][0]["text"]);
+            });
+            Assert.Equal(1, tools.MaxActive);
+        }
+
+        [Fact]
+        public async Task Http_server_answers_503_when_the_connection_limit_is_reached()
+        {
+            using var server = new McpHttpServer(new FakeTools(), "test-server", "1.0");
+
+            server.Start(0);
+            var port = server.Port;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var idle = new List<TcpClient>();
+            try
+            {
+                for (var i = 0; i < 16; i++)
+                {
+                    var client = new TcpClient();
+                    await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+                    idle.Add(client);
+                }
+                // Let the accept loop take all 16 idle connections before the next one arrives.
+                await Task.Delay(500, timeout.Token);
+                using var busy = new TcpClient();
+                await busy.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+                using var stream = busy.GetStream();
+                var request = Encoding.ASCII.GetBytes("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                    + "\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+                await stream.WriteAsync(request, 0, request.Length, timeout.Token);
+                var response = await ReadAllAsync(stream, timeout.Token);
+                Assert.StartsWith("HTTP/1.1 503 Service Unavailable", response);
+            }
+            finally
+            {
+                foreach (var client in idle)
+                    client.Dispose();
+            }
+        }
+
+        [Fact]
+        public async Task Stopping_the_server_cancels_a_pending_write_confirmation_and_does_not_run_the_write()
+        {
+            var mode = new WriteModeSwitch(WriteMode.ReadWrite);
+            var confirmations = new PendingConfirmations();
+            var written = 0;
+            var tools = new ToolSet(mode, confirmations, null, TimeSpan.FromMinutes(5))
+                .Write("set_value", "Changes the value", new JObject { ["type"] = "object", ["properties"] = new JObject() },
+                    args => new ConfirmationRequest { Title = "set_value", Lines = new[] { "value: 1" } },
+                    (args, ct) =>
+                    {
+                        Interlocked.Increment(ref written);
+                        return Task.FromResult<object>(new { ok = true });
+                    });
+            using var server = new McpHttpServer(tools, "test-server", "1.0");
+
+            server.Start(0);
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            var call = http.PostAsync(server.Endpoint,
+                new StringContent("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"set_value\",\"arguments\":{}}}", Encoding.UTF8, "application/json"));
+
+            var request = await confirmations.Requested.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal("set_value", request.Title);
+            Assert.Equal(1, Volatile.Read(ref confirmations.Requests));
+
+            server.Stop();
+
+            Assert.True(await confirmations.Completed.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+            try
+            {
+                using var response = await call.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            catch (HttpRequestException)
+            {
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (IOException)
+            {
+            }
+            Assert.Equal(0, Volatile.Read(ref written));
+            Assert.Null(server.Endpoint);
         }
 
         [Fact]

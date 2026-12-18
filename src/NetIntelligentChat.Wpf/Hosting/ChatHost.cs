@@ -92,13 +92,25 @@ namespace NetIntelligentChat.Wpf.Hosting
                     _externalMcp = new ExternalMcpHost(Tools, Profile.ToolServerName, Profile.Version,
                         "Tools of the application the chat is embedded in. Read-only tools read its data; write tools change it and are confirmed by the user in the chat window, following the access mode of the chat.",
                         Log.Write);
-                    _externalMcp.Apply(Settings.ExternalMcp);
                 }
                 catch (Exception ex)
                 {
-                    // An MCP endpoint that cannot start must not prevent the chat from opening.
+                    // An MCP endpoint that cannot be prepared must not prevent the chat from opening.
                     Log.Write("external-mcp-start-failed", new { error = ex.Message });
                 }
+            }
+        }
+
+        /// <summary>Starts the external MCP endpoint from the saved setting once the host is fully built (called by <see cref="ChatHostBuilder.Build"/>).</summary>
+        internal void StartExternalMcp()
+        {
+            try
+            {
+                _externalMcp?.Apply(Settings.ExternalMcp);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("external-mcp-start-failed", new { error = ex.Message });
             }
         }
 

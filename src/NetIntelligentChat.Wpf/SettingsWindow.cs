@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -101,7 +102,7 @@ namespace NetIntelligentChat.Wpf
             Content = Wrapped(Loc.T("Enable the external MCP server")),
             Margin = new Thickness(0, 4, 0, 0),
         };
-        private readonly TextBox _externalMcpPort = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
+        private readonly TextBox _externalMcpPort = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left, MaxLength = 5 };
         private readonly TextBlock _externalMcpStatus = Note();
 
         // ---- the General tab ----
@@ -1148,7 +1149,7 @@ namespace NetIntelligentChat.Wpf
         private bool TryReadExternalMcpPort(out int port)
         {
             port = 0;
-            return int.TryParse((_externalMcpPort.Text ?? "").Trim(), out port)
+            return int.TryParse((_externalMcpPort.Text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port)
                 && port >= ExternalMcpSettings.MinPort && port <= ExternalMcpSettings.MaxPort;
         }
 

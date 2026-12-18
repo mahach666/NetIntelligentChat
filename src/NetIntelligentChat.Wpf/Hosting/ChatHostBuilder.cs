@@ -151,7 +151,9 @@ namespace NetIntelligentChat.Wpf.Hosting
         {
             if (ToolsFactory == null)
                 throw new InvalidOperationException("The application's tools are not set: call Tools(...) (an empty set is fine).");
-            return new ChatHost(this);
+            var host = new ChatHost(this);
+            host.StartExternalMcp();
+            return host;
         }
     }
 }

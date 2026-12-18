@@ -18,20 +18,26 @@ namespace NetIntelligentChat.Core.Mcp
     /// Every tool call goes through the given <see cref="IMcpToolProvider"/>, so the access mode and the confirmation cards of the chat stay in force.
     /// Stateless: no session id is issued and GET /mcp (the event stream) is not supported. Requests that are not addressed to the loopback
     /// host and browser cross-origin requests (the Origin header) are refused.
+    /// At most 16 connections are served at once (the next ones get 503); tool calls are serialized and run on background threads, never on the
+    /// application's UI thread. The listener does not authenticate local callers: any process on the machine can reach it while it runs.
     /// </summary>
     public sealed class McpHttpServer : IDisposable
     {
         private const int MaxRequestBytes = 4 * 1024 * 1024;
         private const int MaxHeaderBytes = 64 * 1024;
         private const int MaxLineBytes = 8192;
+        private const int MaxConnections = 16;
         private const int ReadTimeoutSeconds = 30;
         private const string EndpointPath = "/mcp";
         private const string JsonContentType = "application/json; charset=utf-8";
         private const string TextContentType = "text/plain; charset=utf-8";
+        private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
         private readonly McpServer _server;
         private readonly Action<string, object> _log;
         private readonly object _gate = new object();
+        private readonly SemaphoreSlim _connections = new SemaphoreSlim(MaxConnections, MaxConnections);
+        private readonly SemaphoreSlim _toolCalls = new SemaphoreSlim(1, 1);
         private TcpListener _listener;
         private CancellationTokenSource _stop;
         private bool _running;
@@ -190,7 +196,56 @@ namespace NetIntelligentChat.Core.Mcp
                     _log?.Invoke("external-mcp-accept-error", new { error = ex.Message });
                     break;
                 }
+                if (!_connections.Wait(0))
+                {
+                    _ = Task.Run(() => RejectBusyAsync(client, stop));
+                    continue;
+                }
                 _ = Task.Run(() => HandleClientAsync(client, port, stop));
+            }
+        }
+
+        private static async Task RejectBusyAsync(TcpClient client, CancellationToken stop)
+        {
+            using (client)
+            {
+                try
+                {
+                    var stream = client.GetStream();
+                    using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop))
+                    {
+                        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                        await WriteResponseAsync(stream, 503, "Service Unavailable", TextContentType, "Too many connections", null, timeout.Token).ConfigureAwait(false);
+                        try
+                        {
+                            client.Client.Shutdown(SocketShutdown.Send);
+                        }
+                        catch (SocketException)
+                        {
+                        }
+                        // Drain what the client has sent so closing the socket sends FIN, not RST, and the 503 response is not lost.
+                        using (var drain = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token))
+                        {
+                            drain.CancelAfter(TimeSpan.FromSeconds(1));
+                            var buffer = new byte[1024];
+                            while (await stream.ReadAsync(buffer, 0, buffer.Length, drain.Token).ConfigureAwait(false) > 0)
+                            {
+                            }
+                        }
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (IOException)
+                {
+                }
+                catch (SocketException)
+                {
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
         }
 
@@ -232,6 +287,10 @@ namespace NetIntelligentChat.Core.Mcp
                 catch (Exception ex)
                 {
                     _log?.Invoke("external-mcp-error", new { error = ex.GetType().Name + ": " + ex.Message });
+                }
+                finally
+                {
+                    _connections.Release();
                 }
             }
         }
@@ -313,20 +372,15 @@ namespace NetIntelligentChat.Core.Mcp
             var initial = new byte[initialLength];
             Buffer.BlockCopy(buffered, headerEnd + 4, initial, 0, initialLength);
 
-            string expectation;
-            if (request.Headers.TryGetValue("Expect", out expectation) && expectation.IndexOf("100-continue", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                var proceed = Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n");
-                await stream.WriteAsync(proceed, 0, proceed.Length, stop).ConfigureAwait(false);
-                await stream.FlushAsync(stop).ConfigureAwait(false);
-            }
-
+            var chunked = false;
             string transferEncoding;
-            if (request.Headers.TryGetValue("Transfer-Encoding", out transferEncoding)
-                && transferEncoding.IndexOf("chunked", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (request.Headers.TryGetValue("Transfer-Encoding", out transferEncoding))
             {
-                request.Body = await ReadChunkedBodyAsync(stream, initial, stop).ConfigureAwait(false);
-                return request.Body == null ? null : request;
+                if (!string.Equals(transferEncoding.Trim(), "chunked", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                if (request.Headers.ContainsKey("Content-Length"))
+                    return null; // both framings at once are refused
+                chunked = true;
             }
 
             var contentLength = 0;
@@ -337,6 +391,21 @@ namespace NetIntelligentChat.Core.Mcp
                     || contentLength < 0
                     || contentLength > MaxRequestBytes)
                     return null;
+            }
+
+            // Only a request whose framing is valid gets the go-ahead to send its body.
+            string expectation;
+            if (request.Headers.TryGetValue("Expect", out expectation) && expectation.IndexOf("100-continue", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                var proceed = Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n");
+                await stream.WriteAsync(proceed, 0, proceed.Length, stop).ConfigureAwait(false);
+                await stream.FlushAsync(stop).ConfigureAwait(false);
+            }
+
+            if (chunked)
+            {
+                request.Body = await ReadChunkedBodyAsync(stream, initial, stop).ConfigureAwait(false);
+                return request.Body == null ? null : request;
             }
             if (contentLength == 0)
             {
@@ -532,9 +601,9 @@ namespace NetIntelligentChat.Core.Mcp
             JToken token;
             try
             {
-                token = JToken.Parse(Encoding.UTF8.GetString(request.Body));
+                token = JToken.Parse(StrictUtf8.GetString(request.Body));
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException || ex is DecoderFallbackException)
             {
                 await WriteResponseAsync(stream, 400, "Bad Request", JsonContentType, ParseErrorJson(), null, stop).ConfigureAwait(false);
                 return;
@@ -587,7 +656,18 @@ namespace NetIntelligentChat.Core.Mcp
             var method = message["method"];
             if (method == null || method.Type != JTokenType.String)
                 return InvalidRequest(message["id"]);
-            return await _server.HandleAsync(message, stop).ConfigureAwait(false);
+            if (!string.Equals((string)method, "tools/call", StringComparison.Ordinal))
+                return await _server.HandleAsync(message, stop).ConfigureAwait(false);
+            // Host tools are often not thread-safe (the Revit and Pilot APIs live on one thread): the endpoint runs one tool call at a time.
+            await _toolCalls.WaitAsync(stop).ConfigureAwait(false);
+            try
+            {
+                return await _server.HandleAsync(message, stop).ConfigureAwait(false);
+            }
+            finally
+            {
+                _toolCalls.Release();
+            }
         }
 
         private static JObject InvalidRequest(JToken id)
