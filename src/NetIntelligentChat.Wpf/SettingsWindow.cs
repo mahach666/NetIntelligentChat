@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -96,6 +97,13 @@ namespace NetIntelligentChat.Wpf
             Content = Wrapped(Loc.T("Allow launching local MCP servers (child processes of the application)")),
             Margin = new Thickness(0, 4, 0, 0),
         };
+        private readonly CheckBox _externalMcp = new CheckBox
+        {
+            Content = Wrapped(Loc.T("Enable the external MCP server")),
+            Margin = new Thickness(0, 4, 0, 0),
+        };
+        private readonly TextBox _externalMcpPort = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left, MaxLength = 10 };
+        private readonly TextBlock _externalMcpStatus = Note();
 
         // ---- the General tab ----
         private readonly ComboBox _defaultMode = new ComboBox { ItemsSource = new[] { Loc.T("Read only"), Loc.T("Write with confirmation") } };
@@ -159,7 +167,7 @@ namespace NetIntelligentChat.Wpf
             NameItems(_servers, "Name", typeof(ListBoxItem));
             NameItems(_serverConfirm, "Value", typeof(ComboBoxItem));
             NameItems(_language, "Value", typeof(ComboBoxItem));
-            foreach (var box in new[] { _allowLocal, _saveHistory, _allowUnattended, _alwaysEffort, _filesAnywhere, _webAnyHost })
+            foreach (var box in new[] { _allowLocal, _externalMcp, _saveHistory, _allowUnattended, _alwaysEffort, _filesAnywhere, _webAnyHost })
                 AutomationProperties.SetName(box, ((TextBlock)box.Content).Text); // the checkbox name for UIA does not depend on the nested text block
             AutomationProperties.SetAutomationId(_engine, UiIds.SettingsEngine);
             AutomationProperties.SetAutomationId(_preset, UiIds.SettingsPreset);
@@ -476,6 +484,20 @@ namespace NetIntelligentChat.Wpf
 
             }
 
+            if (_host.HasModule(ModuleIds.ExternalMcp))
+            {
+                page.Children.Add(Heading(Loc.T("External MCP"), first: !_host.HasModule(ModuleIds.McpExtensions)));
+                AutomationProperties.SetAutomationId(_externalMcp, UiIds.SettingsExternalMcp);
+                page.Children.Add(_externalMcp);
+                page.Children.Add(Hint(Loc.T("External MCP agents connect over HTTP on the loopback interface (127.0.0.1) to the tools of this application. Writes still follow the access mode and the confirmation cards of the chat.")));
+                AutomationProperties.SetAutomationId(_externalMcpPort, UiIds.SettingsExternalMcpPort);
+                page.Children.Add(Labeled(Loc.T("Port (127.0.0.1 only)"), _externalMcpPort));
+                page.Children.Add(_externalMcpStatus);
+                _externalMcp.Checked += (s, e) => UpdateExternalMcpStatus();
+                _externalMcp.Unchecked += (s, e) => UpdateExternalMcpStatus();
+                _externalMcpPort.TextChanged += (s, e) => UpdateExternalMcpStatus();
+            }
+
             if (_host.HasModule(ModuleIds.UserContent))
             {
             page.Children.Add(Heading(Loc.T("Instructions and commands"), first: !_host.HasModule(ModuleIds.McpExtensions)));
@@ -535,7 +557,7 @@ namespace NetIntelligentChat.Wpf
         private string SelectedEngine => (string)_engine.SelectedValue ?? EngineIds.BuiltIn;
 
         private bool HasAccess => _host.HasModule(ModuleIds.Files) || _host.HasModule(ModuleIds.Web) || _host.Profile.ToolGroups.Count > 0 || _host.ToolSources.Count > 0;
-        private bool HasExtensions => _host.HasModule(ModuleIds.McpExtensions) || _host.HasModule(ModuleIds.UserContent);
+        private bool HasExtensions => _host.HasModule(ModuleIds.McpExtensions) || _host.HasModule(ModuleIds.UserContent) || _host.HasModule(ModuleIds.ExternalMcp);
 
         // ---- hook points of the Accounts module (Modules\Accounts) ----
         partial void AddAccountSignIn(StackPanel page);
@@ -970,6 +992,8 @@ namespace NetIntelligentChat.Wpf
                 _webAnyHost.IsChecked = _settings.Web.AllowAllHosts;
 
                 _allowLocal.IsChecked = _settings.AllowLocalMcpServers;
+                _externalMcp.IsChecked = _settings.ExternalMcp.Enabled;
+                _externalMcpPort.Text = ExternalMcpSettings.NormalizePort(_settings.ExternalMcp.Port).ToString();
 
                 LoadExternal();
 
@@ -990,6 +1014,7 @@ namespace NetIntelligentChat.Wpf
             ShowProvider();
             ShowServer();
             UpdatePanels();
+            UpdateExternalMcpStatus();
         }
 
         private ChatSettings Collect()
@@ -1018,6 +1043,16 @@ namespace NetIntelligentChat.Wpf
             result.AllowLocalMcpServers = _allowLocal.IsChecked == true;
             foreach (var pair in _toolGroups)
                 result.ToolGroups[pair.Key] = pair.Value.IsChecked == true;
+            if (_host.HasModule(ModuleIds.ExternalMcp))
+            {
+                int port;
+                var validPort = TryReadExternalMcpPort(out port);
+                result.ExternalMcp = new ExternalMcpSettings
+                {
+                    Enabled = _externalMcp.IsChecked == true,
+                    Port = validPort ? port : 0,
+                };
+            }
 
             CollectExternal(result);
 
@@ -1052,6 +1087,8 @@ namespace NetIntelligentChat.Wpf
                 MessageBox.Show(this, Loc.F("Could not save the settings: {0}", ex.Message), Title, MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
+            if (_host.HasModule(ModuleIds.ExternalMcp) && settings.ExternalMcp.Enabled && !string.IsNullOrEmpty(_host.ExternalMcpError))
+                MessageBox.Show(this, Loc.F("The server could not start: {0}", _host.ExternalMcpError), Title, MessageBoxButton.OK, MessageBoxImage.Warning);
             Close();
         }
 
@@ -1100,9 +1137,55 @@ namespace NetIntelligentChat.Wpf
                 }
             }
 
+            if (_host.HasModule(ModuleIds.ExternalMcp)
+                && (settings.ExternalMcp == null || settings.ExternalMcp.Port < ExternalMcpSettings.MinPort || settings.ExternalMcp.Port > ExternalMcpSettings.MaxPort))
+                return Loc.F("The port must be a number from {0} to {1}.", ExternalMcpSettings.MinPort, ExternalMcpSettings.MaxPort);
+
             string external = null;
             ValidateExternal(settings, ref external);
             return external;
+        }
+
+        private bool TryReadExternalMcpPort(out int port)
+        {
+            port = 0;
+            return int.TryParse((_externalMcpPort.Text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port)
+                && port >= ExternalMcpSettings.MinPort && port <= ExternalMcpSettings.MaxPort;
+        }
+
+        private void UpdateExternalMcpStatus()
+        {
+            if (_loading || _externalMcpStatus == null)
+                return;
+            int port;
+            if (!TryReadExternalMcpPort(out port))
+            {
+                _externalMcpStatus.Text = Loc.F("The port must be a number from {0} to {1}.", ExternalMcpSettings.MinPort, ExternalMcpSettings.MaxPort);
+                return;
+            }
+            var endpoint = ExternalMcpSettings.Endpoint(port);
+            if (_externalMcp.IsChecked != true)
+            {
+                _externalMcpStatus.Text = Loc.F("The server is disabled. External agents connect to {0} when it is enabled.", endpoint);
+                return;
+            }
+            var saved = _host.Settings.ExternalMcp;
+            if (saved != null && saved.Enabled && ExternalMcpSettings.NormalizePort(saved.Port) == port)
+            {
+                var error = _host.ExternalMcpError;
+                if (!string.IsNullOrEmpty(error))
+                {
+                    _externalMcpStatus.Text = Loc.F("The server could not start: {0}", error);
+                    return;
+                }
+                var live = _host.ExternalMcpEndpoint;
+                if (!string.IsNullOrEmpty(live))
+                {
+                    _externalMcpStatus.Text = Loc.F("Listening on {0}", live);
+                    return;
+                }
+            }
+            _externalMcpStatus.Text = Loc.F("Click Save to start the server at {0}.", endpoint);
         }
 
         // ================= small things =================

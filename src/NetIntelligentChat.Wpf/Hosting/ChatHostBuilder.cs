@@ -93,7 +93,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             return this;
         }
 
-        /// <summary>Plugs in all the built-in tool modules: files, web, MCP extensions, rules and commands, result sets, plugged-in application modules.</summary>
+        /// <summary>Plugs in all the built-in tool modules: files, web, MCP extensions, the external MCP server, rules and commands, result sets, plugged-in application modules.</summary>
         public ChatHostBuilder StandardModules()
         {
             Module(new Core.Modules.UserContentModule());
@@ -102,6 +102,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             Module(new Core.Modules.WebModule());
             Module(new Core.Modules.AccountsModule());
             Module(new Core.Modules.ToolSourcesModule());
+            Module(new Core.Modules.ExternalMcpModule());
             return Module(new Core.Modules.McpExtensionsModule());
         }
 
@@ -150,7 +151,9 @@ namespace NetIntelligentChat.Wpf.Hosting
         {
             if (ToolsFactory == null)
                 throw new InvalidOperationException("The application's tools are not set: call Tools(...) (an empty set is fine).");
-            return new ChatHost(this);
+            var host = new ChatHost(this);
+            host.StartExternalMcp();
+            return host;
         }
     }
 }
