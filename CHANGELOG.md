@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **External MCP server** (Settings → Extensions → **External MCP**): an opt-in switch and port expose the application's tools to external MCP agents over a loopback-only HTTP endpoint (`http://127.0.0.1:37500/mcp` by default, Streamable HTTP, POST JSON-RPC). It is **off by default**. The endpoint listens on `127.0.0.1` only and refuses foreign `Host` headers and browser cross-origin requests (`Origin`); the protocol is stateless (no session id, GET returns 405). Every list and call goes through the application's `IMcpToolProvider`, so the chat's access mode and confirmation cards stay in force (a write called from outside opens the confirmation card in the chat window). The setting is saved with the other settings (`ChatSettings.ExternalMcp`: `Enabled`, `Port`), takes effect immediately on `ChatHost.ApplySettings` and on the next host start, and a port that cannot be bound is reported as text without failing the settings save. The live endpoint and the last start error are exposed as `ChatHost.ExternalMcpEndpoint` and `ChatHost.ExternalMcpError`; the new `externalmcp` module (`ExternalMcpModule`) is part of `StandardModules()` and can be left out like the other modules. A host that must provide the endpoint before the chat window is opened only needs to create its `ChatHost` when the saved setting is enabled.
+
 ## [0.1.11] - 2026-12-15
 
 ### Fixed

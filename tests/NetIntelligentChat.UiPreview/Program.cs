@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Windows;
@@ -91,6 +92,7 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("ja-light-connections", () => Scenarios.Connections(work, ThemeModes.Dark, output, "ja", check: false));
             failures += Run("language-switch", () => Scenarios.LanguageSwitch(work, output));
             failures += Run("settings-changed-while-busy", () => Scenarios.SettingsChangedWhileBusy(work));
+            failures += Run("external-mcp", () => Scenarios.ExternalMcp(work));
 
             app.Shutdown();
             Console.WriteLine(failures == 0 ? "UI-PREVIEW OK" : "UI-PREVIEW FAILED: " + failures);
@@ -218,6 +220,79 @@ namespace NetIntelligentChat.UiPreview
             var host = CreateHost(work, theme, configured: false);
             var view = new ChatView(host);
             Capture(view, 1280, 820, Path.Combine(output, theme + "-setup.png"));
+        }
+
+        /// <summary>
+        /// The chat's own MCP server for external agents: off by default, starts from the setting, serves the application's tools through the chat
+        /// provider (read-only mode hides write tools), stops when the setting is switched off and starts again from the saved setting on the next host.
+        /// </summary>
+        public static void ExternalMcp(string work)
+        {
+            var root = Path.Combine(work, Guid.NewGuid().ToString("N"));
+            var host = DemoChat.Create(Dispatcher.CurrentDispatcher, new PreviewSurface(), root, "Warehouse-2025", new PlainSecretProtector());
+            var port = FreePort();
+            var endpoint = "http://127.0.0.1:" + port + "/mcp";
+            try
+            {
+                if (host.ExternalMcpEndpoint != null)
+                    throw new InvalidOperationException("The external MCP server must be off by default.");
+                var settings = host.Settings.Clone();
+                settings.ExternalMcp.Enabled = true;
+                settings.ExternalMcp.Port = port;
+                host.ApplySettings(settings);
+                if (host.ExternalMcpEndpoint != endpoint)
+                    throw new InvalidOperationException("Expected " + endpoint + ", got " + (host.ExternalMcpEndpoint ?? "null") + " (" + (host.ExternalMcpError ?? "no error") + ")");
+                using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
+                using (var client = new McpClient(new HttpMcpTransport(http, new Uri(endpoint), null), "ui-preview"))
+                {
+                    client.InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
+                    if (client.ServerName != host.Profile.ToolServerName)
+                        throw new InvalidOperationException("Unexpected server name " + client.ServerName);
+                    var tools = client.ListToolsAsync(CancellationToken.None).GetAwaiter().GetResult();
+                    if (!tools.Any(t => t.Name == "get_time"))
+                        throw new InvalidOperationException("The read tool get_time is missing: " + string.Join(", ", tools.Select(t => t.Name)));
+                    if (tools.Any(t => t.Name == "add_note"))
+                        throw new InvalidOperationException("Write tools must stay hidden in Read only mode.");
+                    var result = client.CallToolAsync("get_time", new JObject(), CancellationToken.None).GetAwaiter().GetResult();
+                    if (result.IsError || string.IsNullOrWhiteSpace(result.Text))
+                        throw new InvalidOperationException("get_time failed: " + result.Text);
+                }
+                var off = host.Settings.Clone();
+                off.ExternalMcp.Enabled = false;
+                host.ApplySettings(off);
+                if (host.ExternalMcpEndpoint != null)
+                    throw new InvalidOperationException("The endpoint must stop when the setting is switched off.");
+                var again = host.Settings.Clone();
+                again.ExternalMcp.Enabled = true;
+                host.ApplySettings(again);
+                if (host.ExternalMcpEndpoint != endpoint)
+                    throw new InvalidOperationException("The server did not restart on the same port: " + (host.ExternalMcpError ?? "no endpoint"));
+            }
+            finally
+            {
+                host.Dispose();
+            }
+
+            // The enabled setting was saved: the next host starts the server by itself, before the chat window is opened.
+            var next = DemoChat.Create(Dispatcher.CurrentDispatcher, new PreviewSurface(), root, "Warehouse-2025", new PlainSecretProtector());
+            try
+            {
+                if (next.ExternalMcpEndpoint != endpoint)
+                    throw new InvalidOperationException("A saved enabled setting must start the server on the next host: " + (next.ExternalMcpError ?? "no endpoint"));
+            }
+            finally
+            {
+                next.Dispose();
+            }
+        }
+
+        private static int FreePort()
+        {
+            var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            return port;
         }
 
         /// <summary>A long answer with a heading, lists, code and a table, scrolled to the top: how the text itself looks, not the tail of the conversation.</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
@@ -142,6 +143,29 @@ namespace NetIntelligentChat.Core.Settings
         public bool AllowAllHosts { get; set; }
     }
 
+    /// <summary>
+    /// The chat's own MCP server for external agents: a loopback HTTP endpoint that exposes the application's tools with the same
+    /// access mode and confirmation cards. Off by default.
+    /// </summary>
+    public sealed class ExternalMcpSettings
+    {
+        public const int DefaultPort = 37500;
+        public const int MinPort = 1024;
+        public const int MaxPort = 65535;
+
+        /// <summary>Whether the endpoint listens on 127.0.0.1. Off by default.</summary>
+        public bool Enabled { get; set; }
+
+        /// <summary>The TCP port on 127.0.0.1; the endpoint is <c>http://127.0.0.1:&lt;port&gt;/mcp</c>.</summary>
+        public int Port { get; set; } = DefaultPort;
+
+        /// <summary>An out-of-range port becomes the default one.</summary>
+        public static int NormalizePort(int port) => port >= MinPort && port <= MaxPort ? port : DefaultPort;
+
+        /// <summary>The endpoint address of a port; an out-of-range port gives the endpoint of the default port.</summary>
+        public static string Endpoint(int port) => "http://127.0.0.1:" + NormalizePort(port).ToString(CultureInfo.InvariantCulture) + "/mcp";
+    }
+
     /// <summary>Confirmation modes for calls to the tools of an external MCP server.</summary>
     public static class McpConfirm
     {
@@ -234,6 +258,9 @@ namespace NetIntelligentChat.Core.Settings
 
         /// <summary>External MCP servers: extensions of the tool set.</summary>
         public List<McpServerSetting> McpServers { get; set; } = new List<McpServerSetting>();
+
+        /// <summary>The chat's own MCP server for external agents on the loopback interface. Off by default.</summary>
+        public ExternalMcpSettings ExternalMcp { get; set; } = new ExternalMcpSettings();
 
         /// <summary>
         /// Allow starting local MCP servers (child processes of the host). Off by default: many companies
@@ -501,6 +528,8 @@ namespace NetIntelligentChat.Core.Settings
             settings.Files = settings.Files ?? new FileAccessSettings();
             settings.Files.Folders = settings.Files.Folders ?? new List<FolderGrant>();
             settings.Web = settings.Web ?? new WebAccessSettings();
+            settings.ExternalMcp = settings.ExternalMcp ?? new ExternalMcpSettings();
+            settings.ExternalMcp.Port = ExternalMcpSettings.NormalizePort(settings.ExternalMcp.Port);
             foreach (var provider in settings.Providers)
             {
                 provider.Headers = provider.Headers ?? new List<EnvVarSetting>();

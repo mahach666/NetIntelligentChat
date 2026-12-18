@@ -64,6 +64,8 @@ namespace NetIntelligentChat.Wpf
         public static string SettingsWebAnyHost => Prefix + "SettingsWebAnyHost";
         public static string SettingsWebHosts => Prefix + "SettingsWebHosts";
         public static string SettingsMcpServers => Prefix + "SettingsMcpServers";
+        public static string SettingsExternalMcp => Prefix + "SettingsExternalMcp";
+        public static string SettingsExternalMcpPort => Prefix + "SettingsExternalMcpPort";
         public static string SettingsProviderName => Prefix + "SettingsProviderName";
         public static string SettingsAddProvider => Prefix + "SettingsAddProvider";
         public static string SettingsRemoveProvider => Prefix + "SettingsRemoveProvider";

@@ -27,6 +27,7 @@ namespace NetIntelligentChat.Wpf.Hosting
     {
         private readonly IChatSurface _surface;
         private readonly List<IChatModule> _modules;
+        private readonly ExternalMcpHost _externalMcp;
         private readonly object _gate = new object();
         private readonly Func<string> _hostLanguage;
         private readonly FileAccessBroker _fileAccess;
@@ -84,6 +85,21 @@ namespace NetIntelligentChat.Wpf.Hosting
                 allowed = Settings.IsDatabaseAllowed(Context.Name),
                 modules = _modules.Select(m => m.Id).ToArray(),
             });
+            if (HasModule(ModuleIds.ExternalMcp))
+            {
+                try
+                {
+                    _externalMcp = new ExternalMcpHost(Tools, Profile.ToolServerName, Profile.Version,
+                        "Tools of the application the chat is embedded in. Read-only tools read its data; write tools change it and are confirmed by the user in the chat window, following the access mode of the chat.",
+                        Log.Write);
+                    _externalMcp.Apply(Settings.ExternalMcp);
+                }
+                catch (Exception ex)
+                {
+                    // An MCP endpoint that cannot start must not prevent the chat from opening.
+                    Log.Write("external-mcp-start-failed", new { error = ex.Message });
+                }
+            }
         }
 
         public ChatProfile Profile { get; }
@@ -99,6 +115,12 @@ namespace NetIntelligentChat.Wpf.Hosting
 
         /// <summary>The application's tools: always first in the agent's set.</summary>
         public IMcpToolProvider Tools { get; }
+
+        /// <summary>The endpoint of the chat's MCP server for external agents (http://127.0.0.1:port/mcp); null when it is off or could not start.</summary>
+        public string ExternalMcpEndpoint => _externalMcp?.Endpoint;
+
+        /// <summary>Why the external MCP server could not start; null when there is no error (or the server is off).</summary>
+        public string ExternalMcpError => _externalMcp?.Error;
 
         public string Title => Profile.Title;
 
@@ -443,6 +465,14 @@ namespace NetIntelligentChat.Wpf.Hosting
             if (!UnattendedWritesAvailable && Mode.Level == AccessLevel.Auto)
                 Mode.Set(AccessLevel.Ask); // the permission was withdrawn: writing without cards is switched off at once
             ApplyLanguage();
+            try
+            {
+                _externalMcp?.Apply(settings.ExternalMcp);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("external-mcp-settings-failed", new { error = ex.Message });
+            }
             SettingsChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -482,6 +512,14 @@ namespace NetIntelligentChat.Wpf.Hosting
             try
             {
                 view?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("shutdown-error", ex.GetType().Name + ": " + ex.Message);
+            }
+            try
+            {
+                _externalMcp?.Dispose();
             }
             catch (Exception ex)
             {

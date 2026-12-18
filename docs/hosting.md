@@ -42,7 +42,15 @@ Call every SDK of your application that needs its own thread (Pilot, Revit) thro
 
 ## 5. Modules
 
-`StandardModules()`, or one by one: `Module(new FilesModule())`, `Module(new WebModule())`, `Module(new McpExtensionsModule())`, `Module(new UserContentModule())`, `Module(new DataSetsModule())`, `Module(new ToolSourcesModule())`, `Module(new AccountsModule())` (the sign-in button of the settings, see [Connecting models](connections.md)) and `Module(new ExternalEnginesModule())` (the last one only in a build with `NIC_ENGINES`; the bridge goes to `bridge\nic-bridge.exe` next to the assembly, see the demo project). The settings window shows only the pages of the connected modules.
+`StandardModules()`, or one by one: `Module(new FilesModule())`, `Module(new WebModule())`, `Module(new McpExtensionsModule())`, `Module(new ExternalMcpModule())`, `Module(new UserContentModule())`, `Module(new DataSetsModule())`, `Module(new ToolSourcesModule())`, `Module(new AccountsModule())` (the sign-in button of the settings, see [Connecting models](connections.md)) and `Module(new ExternalEnginesModule())` (the last one only in a build with `NIC_ENGINES`; the bridge goes to `bridge\nic-bridge.exe` next to the assembly, see the demo project). The settings window shows only the pages of the connected modules.
+
+### Tools for external MCP agents
+
+The `externalmcp` module (part of `StandardModules()`) lets the user expose the application's tools to external MCP agents over HTTP on the loopback interface. It is off by default and listens only when the user ticks **Settings  Extensions  External MCP**; the port (1024–65535, default 37500) is set there too. The endpoint is `http://127.0.0.1:<port>/mcp`: Streamable HTTP, stateless, JSON-RPC `POST` (GET returns 405); requests with a foreign `Host` header or a browser `Origin` header are refused.
+
+The setting lives in `ChatSettings.ExternalMcp` (`Enabled`, `Port`; `ExternalMcpSettings.DefaultPort`, `MinPort`, `MaxPort`, `Endpoint`). `ChatHost` starts or stops the listener on `ApplySettings` and starts it from the saved setting when the host is created. `ChatHost.ExternalMcpEndpoint` is the live address or `null` when the server is off or could not start, and `ChatHost.ExternalMcpError` says why (a busy port is reported without failing the settings save). A host that has no chat window open at startup (a Revit add-in or a tray application) creates its `ChatHost` at startup when the saved setting is enabled, so external agents can connect before the user opens the chat; write calls open the confirmation card in the chat window by themselves.
+
+The calls go through the same `IMcpToolProvider` (`ChatHost.Tools`): the access mode, tool groups, file and web rules and confirmation cards are the same as in the chat. Without the `externalmcp` module the section is not in the settings and nothing listens.
 
 ### Result sets for the host's tools
 

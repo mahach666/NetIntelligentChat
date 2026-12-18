@@ -29,6 +29,9 @@ namespace NetIntelligentChat.Core.Host
         /// <summary>Sign in to a provider account (OAuth in the browser) instead of pasting an API key.</summary>
         public const string Accounts = "accounts";
         public const string ToolSources = "toolsources";
+
+        /// <summary>The chat's own MCP server for external agents over loopback HTTP (off until the user turns it on).</summary>
+        public const string ExternalMcp = "externalmcp";
     }
 
     /// <summary>A module that adds tools to the built-in agent. Called when a conversation is created, with a snapshot of the settings.</summary>

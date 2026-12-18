@@ -18,10 +18,11 @@ A ready-made AI chat with an agent for desktop applications on .NET: Pilot, Revi
 - **A built-in agent inside your process.** It talks to any provider with an OpenAI-compatible API (OpenRouter, OpenCode Go and Zen, your own gateway, a local model; the settings have ready templates), streams the answer and runs chains of tool calls. No external program is started unless you add the optional engines module.
 - **Your tools.** You describe the tools of your application once (`ToolSet`, or your own `IMcpToolProvider`). Reads are always available, every write goes through a confirmation card, and a model can never write when the user chose read-only mode.
 - **Three access modes**, a list under the input box (Shift+Tab cycles): **Read only** (default), **Ask first** (every change is confirmed with a card) and **No confirmations** (no cards). The last one is off until the host offers it and the user allows it in the settings, and it is never remembered between sessions.
+- **Tools for external MCP agents (External MCP).** An opt-in switch in **Settings → Extensions** exposes the application's tools to other MCP clients over a loopback-only HTTP endpoint (`http://127.0.0.1:37500/mcp` by default); it is off by default, and the chat's access mode and confirmation cards stay in force for every external call.
 - **Reasoning effort** (Auto, Low, Medium, High, Max) for the models that support it.
 - **Ten interface languages**: English, Russian, Spanish, Portuguese, French, German, Italian, Chinese (Simplified), Japanese and Korean. The language follows the host application, then Windows, and the user can change it in the settings; the switch is instant and keeps the conversation and the typed text. See [docs/localization.md](docs/localization.md) for how to add one.
 - **Chat history**, encrypted with the Windows data protection API (DPAPI), as are the secrets in the settings.
-- **Modules** that the host switches on one by one: files, web, MCP extensions, rules and commands, result sets, tools from other modules of the application, and external engines (OpenCode, Goose and twelve command-line agents over ACP).
+- **Modules** that the host switches on one by one: files, web, MCP extensions, the external MCP server, rules and commands, result sets, tools from other modules of the application, and external engines (OpenCode, Goose and twelve command-line agents over ACP).
 - **Three ways to connect a model**: an API key, a sign-in in the browser (OpenRouter) and the user's own command-line agent that does its own sign-in. See [docs/connections.md](docs/connections.md).
 
 ## Install
@@ -67,7 +68,7 @@ var host = new ChatHostBuilder(new ChatProfile
     .Tools(services => new ToolSet(services.Mode, services.Confirmations, services.Log)
         .Read("get_selection", "The selected elements", schema, (args, ct) => …)
         .Write("set_parameter", "Changes a parameter", schema, args => new ConfirmationRequest { … }, (args, ct) => …))
-    .StandardModules()                               // files, web, MCP extensions, rules and commands, result sets, module tools, sign-in with an account
+    .StandardModules()                               // files, web, MCP extensions, the external MCP server, rules and commands, result sets, module tools, sign-in with an account
     .Build();
 host.OpenChat();
 ```
@@ -81,13 +82,14 @@ The [hosting guide](docs/hosting.md) explains every part. A working sample with 
 | `files` | The `fs_*` tools inside the folders the user allowed (or any folder for reading, or a folder the agent asks for on a card); writes go through a card | Do not call `Module(new FilesModule())`: no settings page, no tools |
 | `web` | The `web_fetch` tool; the user approves every new host | The same |
 | `mcp` | Extensions: MCP servers over HTTP and, if allowed, local ones | The same |
+| `externalmcp` | The chat's own MCP server for external agents: an opt-in loopback HTTP endpoint (`http://127.0.0.1:37500/mcp` by default) that exposes the application's tools with the same access mode and confirmation cards; off until the user turns it on in **Settings → Extensions** | The same: without the module the section is not in the settings and no endpoint is created |
 | `content` | Rules and commands (`/name`) from the user's folders | The same |
 | `datasets` | Result sets (tables s1, s2, …) with `set_view`, `set_transform`, `set_drop`; with the folders from `files` also `set_load` and `set_export` (CSV, XLSX, JSON) | The same |
 | `toolsources` | Tools that other modules of the application hand to the chat through `IChatToolSource` and `ChatToolSources.Register(...)`; off until the user turns them on ([docs/extensibility.md](docs/extensibility.md)) | The same |
 | `accounts` | The **Sign in with OpenRouter** button next to the key field: OAuth in the browser, the chat never sees a password ([docs/connections.md](docs/connections.md)) | Register modules one by one instead of `StandardModules()`: no button, nothing listens on a local port |
 | `engines` | External engines (OpenCode, Goose and the catalog of command-line agents over ACP) and the bridge `nic-bridge.exe` | Do not add it; to drop the code from the build entirely set `<NicWithExternalEngines>false</NicWithExternalEngines>` |
 
-`StandardModules()` adds `files`, `web`, `mcp`, `content`, `datasets`, `toolsources` and `accounts`. External engines are added separately: `.Module(new ExternalEnginesModule())`. You write your own module with `IToolModule`, `ICommandModule` or `IEngineModule` ([docs/architecture.md](docs/architecture.md)).
+`StandardModules()` adds `files`, `web`, `mcp`, `externalmcp`, `content`, `datasets`, `toolsources` and `accounts`. External engines are added separately: `.Module(new ExternalEnginesModule())`. You write your own module with `IToolModule`, `ICommandModule` or `IEngineModule` ([docs/architecture.md](docs/architecture.md)).
 
 ## Documentation
 

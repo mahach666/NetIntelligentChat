@@ -93,7 +93,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             return this;
         }
 
-        /// <summary>Plugs in all the built-in tool modules: files, web, MCP extensions, rules and commands, result sets, plugged-in application modules.</summary>
+        /// <summary>Plugs in all the built-in tool modules: files, web, MCP extensions, the external MCP server, rules and commands, result sets, plugged-in application modules.</summary>
         public ChatHostBuilder StandardModules()
         {
             Module(new Core.Modules.UserContentModule());
@@ -102,6 +102,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             Module(new Core.Modules.WebModule());
             Module(new Core.Modules.AccountsModule());
             Module(new Core.Modules.ToolSourcesModule());
+            Module(new Core.Modules.ExternalMcpModule());
             return Module(new Core.Modules.McpExtensionsModule());
         }
 

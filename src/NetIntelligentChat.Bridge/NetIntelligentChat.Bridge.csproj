@@ -20,7 +20,8 @@
 
   <ItemGroup>
     <Compile Include="..\NetIntelligentChat.Core\Rpc\*.cs" LinkBase="Core\Rpc" />
-    <Compile Include="..\NetIntelligentChat.Core\Mcp\*.cs" LinkBase="Core\Mcp" />
+    <!-- The bridge uses the MCP protocol over the named pipe only: the loopback HTTP server and its settings host are not part of it. -->
+    <Compile Include="..\NetIntelligentChat.Core\Mcp\*.cs" Exclude="..\NetIntelligentChat.Core\Mcp\McpHttpServer.cs;..\NetIntelligentChat.Core\Mcp\ExternalMcpHost.cs" LinkBase="Core\Mcp" />
     <Compile Include="..\NetIntelligentChat.Core\Modules\ExternalEngines\McpSession.cs;..\NetIntelligentChat.Core\Modules\ExternalEngines\BridgeRelay.cs" LinkBase="Core\Engines" />
   </ItemGroup>
 
