@@ -102,7 +102,7 @@ namespace NetIntelligentChat.Wpf
             Content = Wrapped(Loc.T("Enable the external MCP server")),
             Margin = new Thickness(0, 4, 0, 0),
         };
-        private readonly TextBox _externalMcpPort = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left, MaxLength = 5 };
+        private readonly TextBox _externalMcpPort = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left, MaxLength = 10 };
         private readonly TextBlock _externalMcpStatus = Note();
 
         // ---- the General tab ----

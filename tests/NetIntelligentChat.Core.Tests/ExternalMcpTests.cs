@@ -75,6 +75,10 @@ namespace NetIntelligentChat.Core.Tests
             private readonly object _gate = new object();
             private int _active;
             private int _maxActive;
+            private int _calls;
+
+            public readonly TaskCompletionSource<bool> Entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            public readonly TaskCompletionSource<bool> Release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             public int MaxActive
             {
@@ -82,6 +86,15 @@ namespace NetIntelligentChat.Core.Tests
                 {
                     lock (_gate)
                         return _maxActive;
+                }
+            }
+
+            public int Calls
+            {
+                get
+                {
+                    lock (_gate)
+                        return _calls;
                 }
             }
 
@@ -93,20 +106,22 @@ namespace NetIntelligentChat.Core.Tests
 
             public IReadOnlyList<McpToolDefinition> ListTools() => new[]
             {
-                new McpToolDefinition("slow_tool", "Waits briefly", new JObject { ["type"] = "object", ["properties"] = new JObject() }, true),
+                new McpToolDefinition("slow_tool", "Waits until released", new JObject { ["type"] = "object", ["properties"] = new JObject() }, true),
             };
 
             public async Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation)
             {
                 lock (_gate)
                 {
+                    _calls++;
                     _active++;
                     if (_active > _maxActive)
                         _maxActive = _active;
                 }
+                Entered.TrySetResult(true);
                 try
                 {
-                    await Task.Delay(400, cancellation).ConfigureAwait(false);
+                    await Release.Task.WaitAsync(cancellation).ConfigureAwait(false);
                     return McpToolResult.Ok(new JObject { ["ok"] = true });
                 }
                 finally
@@ -473,8 +488,13 @@ namespace NetIntelligentChat.Core.Tests
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
             var body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"slow_tool\",\"arguments\":{}}}";
 
-            var results = await Task.WhenAll(PostRawAsync(http, endpoint, body), PostRawAsync(http, endpoint, body));
+            var first = PostRawAsync(http, endpoint, body);
+            await tools.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var second = PostRawAsync(http, endpoint, body);
+            Assert.True(Wait.Until(() => server.ActiveToolCalls == 2, 5000), "The second tool call did not reach the server.");
+            tools.Release.TrySetResult(true);
 
+            var results = await Task.WhenAll(first, second);
             Assert.All(results, result =>
             {
                 Assert.Equal(HttpStatusCode.OK, result.Status);
@@ -482,6 +502,69 @@ namespace NetIntelligentChat.Core.Tests
                 Assert.Contains("\"ok\":true", (string)answer["result"]["content"][0]["text"]);
             });
             Assert.Equal(1, tools.MaxActive);
+            Assert.Equal(2, tools.Calls);
+        }
+
+        [Fact]
+        public async Task Http_server_returns_a_busy_error_when_a_tool_call_waits_too_long()
+        {
+            var tools = new SlowTools();
+            using var server = new McpHttpServer(tools, "test-server", "1.0", null, null, TimeSpan.FromMilliseconds(150));
+
+            server.Start(0);
+            var endpoint = server.Endpoint;
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            var first = PostRawAsync(http, endpoint, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"slow_tool\",\"arguments\":{}}}");
+            await tools.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var second = await PostRawAsync(http, endpoint, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"slow_tool\",\"arguments\":{}}}");
+
+            Assert.Equal(HttpStatusCode.OK, second.Status);
+            var busy = JObject.Parse(second.Body);
+            Assert.Equal(-32002, (int)busy["error"]["code"]);
+            Assert.Equal(2, (int)busy["id"]);
+            Assert.Contains("busy", ((string)busy["error"]["message"]).ToLowerInvariant());
+            Assert.Equal(1, tools.Calls);
+
+            tools.Release.TrySetResult(true);
+            var firstResult = await first;
+            Assert.Equal(HttpStatusCode.OK, firstResult.Status);
+            var answer = JObject.Parse(firstResult.Body);
+            Assert.Contains("\"ok\":true", (string)answer["result"]["content"][0]["text"]);
+        }
+
+        [Fact]
+        public async Task Http_server_cancels_a_tool_call_when_the_client_disconnects()
+        {
+            var tools = new SlowTools();
+            using var server = new McpHttpServer(tools, "test-server", "1.0", null, null, TimeSpan.FromMinutes(1));
+
+            server.Start(0);
+            var port = server.Port;
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+            {
+                using var client = new TcpClient();
+                await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+                using var stream = client.GetStream();
+                var body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"slow_tool\",\"arguments\":{}}}";
+                var request = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nContent-Type: application/json\r\nContent-Length: "
+                    + Encoding.UTF8.GetByteCount(body) + "\r\nConnection: close\r\n\r\n" + body;
+                var bytes = Encoding.ASCII.GetBytes(request);
+                await stream.WriteAsync(bytes, 0, bytes.Length, timeout.Token);
+                await tools.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.Equal(1, server.ActiveToolCalls);
+
+                client.Close();
+            }
+
+            Assert.True(Wait.Until(() => server.ActiveToolCalls == 0, 3000), "The disconnected client's tool call still holds the tool slot.");
+            tools.Release.TrySetResult(true);
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            var result = await PostRawAsync(http, server.Endpoint,
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"slow_tool\",\"arguments\":{}}}");
+            Assert.Equal(HttpStatusCode.OK, result.Status);
+            var answer = JObject.Parse(result.Body);
+            Assert.Contains("\"ok\":true", (string)answer["result"]["content"][0]["text"]);
         }
 
         [Fact]
@@ -501,8 +584,7 @@ namespace NetIntelligentChat.Core.Tests
                     await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
                     idle.Add(client);
                 }
-                // Let the accept loop take all 16 idle connections before the next one arrives.
-                await Task.Delay(500, timeout.Token);
+                Assert.True(Wait.Until(() => server.ActiveConnections == 16, 5000), "The server did not accept the 16 idle connections.");
                 using var busy = new TcpClient();
                 await busy.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
                 using var stream = busy.GetStream();

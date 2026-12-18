@@ -37,6 +37,11 @@ namespace NetIntelligentChat.Wpf.Hosting
         private ChatView _view;
         private bool _stopped;
 
+        /// <summary>
+        /// Assembles the host. The external MCP endpoint (when the module is plugged in and the saved setting is enabled) is not started here:
+        /// <see cref="ChatHostBuilder.Build"/> calls <see cref="StartExternalMcp"/> after the constructor has finished. A host created some
+        /// other way has to call <see cref="StartExternalMcp"/> itself; calling it twice is harmless.
+        /// </summary>
         internal ChatHost(ChatHostBuilder builder)
         {
             Profile = builder.Profile;

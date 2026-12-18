@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Rpc;
 using NetIntelligentChat.Core.Settings;
 
 namespace NetIntelligentChat.Core.Mcp
@@ -18,8 +19,10 @@ namespace NetIntelligentChat.Core.Mcp
     /// Every tool call goes through the given <see cref="IMcpToolProvider"/>, so the access mode and the confirmation cards of the chat stay in force.
     /// Stateless: no session id is issued and GET /mcp (the event stream) is not supported. Requests that are not addressed to the loopback
     /// host and browser cross-origin requests (the Origin header) are refused.
-    /// At most 16 connections are served at once (the next ones get 503); tool calls are serialized and run on background threads, never on the
-    /// application's UI thread. The listener does not authenticate local callers: any process on the machine can reach it while it runs.
+    /// At most 16 connections are served at once (the next ones get a best-effort 503, at most four of those at a time); tool calls are serialized
+    /// for the whole call, including a pending confirmation card, and run on background threads, never on the application's UI thread. A queued call
+    /// waits at most the tool-call wait timeout (5 seconds by default) and then gets JSON-RPC error -32002; the wait is cancelled when the client
+    /// disconnects. The listener does not authenticate local callers: any process on the machine can reach it while it runs.
     /// </summary>
     public sealed class McpHttpServer : IDisposable
     {
@@ -27,34 +30,50 @@ namespace NetIntelligentChat.Core.Mcp
         private const int MaxHeaderBytes = 64 * 1024;
         private const int MaxLineBytes = 8192;
         private const int MaxConnections = 16;
+        private const int MaxRejectTasks = 4;
         private const int ReadTimeoutSeconds = 30;
         private const string EndpointPath = "/mcp";
         private const string JsonContentType = "application/json; charset=utf-8";
         private const string TextContentType = "text/plain; charset=utf-8";
         private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
+        private static readonly TimeSpan DefaultToolCallWaitTimeout = TimeSpan.FromSeconds(5);
+
+        /// <summary>The JSON-RPC error code of a tool call that waited too long for the previous tool call to finish.</summary>
+        internal const int ToolCallBusyCode = -32002;
 
         private readonly McpServer _server;
         private readonly Action<string, object> _log;
         private readonly object _gate = new object();
         private readonly SemaphoreSlim _connections = new SemaphoreSlim(MaxConnections, MaxConnections);
         private readonly SemaphoreSlim _toolCalls = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _rejections = new SemaphoreSlim(MaxRejectTasks, MaxRejectTasks);
+        private readonly TimeSpan _toolCallWaitTimeout;
         private TcpListener _listener;
         private CancellationTokenSource _stop;
         private bool _running;
         private int _port;
+        private int _activeToolCalls;
 
         /// <param name="tools">The tool provider of the application: every call and every tool list goes through it.</param>
         /// <param name="name">The server name in the MCP handshake.</param>
         /// <param name="version">The server version in the MCP handshake.</param>
         /// <param name="instructions">The notes sent to the external agent in the handshake.</param>
         /// <param name="log">The log: the kind of event and data.</param>
-        public McpHttpServer(IMcpToolProvider tools, string name, string version, string instructions = null, Action<string, object> log = null)
+        /// <param name="toolCallWaitTimeout">How long a tool call waits for the previous tool call to finish (5 seconds by default; null or a non-positive value gives the default).</param>
+        public McpHttpServer(IMcpToolProvider tools, string name, string version, string instructions = null, Action<string, object> log = null, TimeSpan? toolCallWaitTimeout = null)
         {
             if (tools == null)
                 throw new ArgumentNullException(nameof(tools));
             _server = new McpServer(tools, string.IsNullOrWhiteSpace(name) ? "app" : name, version ?? "", instructions);
             _log = log;
+            _toolCallWaitTimeout = toolCallWaitTimeout.HasValue && toolCallWaitTimeout.Value > TimeSpan.Zero ? toolCallWaitTimeout.Value : DefaultToolCallWaitTimeout;
         }
+
+        /// <summary>Connections currently holding one of the 16 slots (for tests and diagnostics).</summary>
+        internal int ActiveConnections => MaxConnections - _connections.CurrentCount;
+
+        /// <summary>Tool calls that are running or waiting for the previous tool call (for tests and diagnostics).</summary>
+        internal int ActiveToolCalls => Volatile.Read(ref _activeToolCalls);
 
         /// <summary>Whether the server is listening.</summary>
         public bool IsRunning
@@ -198,14 +217,17 @@ namespace NetIntelligentChat.Core.Mcp
                 }
                 if (!_connections.Wait(0))
                 {
-                    _ = Task.Run(() => RejectBusyAsync(client, stop));
+                    if (_rejections.Wait(0))
+                        _ = Task.Run(() => RejectBusyAsync(client, stop));
+                    else
+                        CloseQuietly(client);
                     continue;
                 }
                 _ = Task.Run(() => HandleClientAsync(client, port, stop));
             }
         }
 
-        private static async Task RejectBusyAsync(TcpClient client, CancellationToken stop)
+        private async Task RejectBusyAsync(TcpClient client, CancellationToken stop)
         {
             using (client)
             {
@@ -214,7 +236,7 @@ namespace NetIntelligentChat.Core.Mcp
                     var stream = client.GetStream();
                     using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop))
                     {
-                        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                        timeout.CancelAfter(TimeSpan.FromMilliseconds(250));
                         await WriteResponseAsync(stream, 503, "Service Unavailable", TextContentType, "Too many connections", null, timeout.Token).ConfigureAwait(false);
                         try
                         {
@@ -224,13 +246,9 @@ namespace NetIntelligentChat.Core.Mcp
                         {
                         }
                         // Drain what the client has sent so closing the socket sends FIN, not RST, and the 503 response is not lost.
-                        using (var drain = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token))
+                        var buffer = new byte[1024];
+                        while (await stream.ReadAsync(buffer, 0, buffer.Length, timeout.Token).ConfigureAwait(false) > 0)
                         {
-                            drain.CancelAfter(TimeSpan.FromSeconds(1));
-                            var buffer = new byte[1024];
-                            while (await stream.ReadAsync(buffer, 0, buffer.Length, drain.Token).ConfigureAwait(false) > 0)
-                            {
-                            }
                         }
                     }
                 }
@@ -245,6 +263,10 @@ namespace NetIntelligentChat.Core.Mcp
                 }
                 catch (ObjectDisposedException)
                 {
+                }
+                finally
+                {
+                    _rejections.Release();
                 }
             }
         }
@@ -269,8 +291,26 @@ namespace NetIntelligentChat.Core.Mcp
                         await WriteResponseAsync(stream, 400, "Bad Request", TextContentType, "Bad request", null, stop).ConfigureAwait(false);
                         return;
                     }
-                    using (stop.Register(() => CloseQuietly(client)))
-                        await DispatchAsync(stream, request, port, stop).ConfigureAwait(false);
+                    using (var requestStop = CancellationTokenSource.CreateLinkedTokenSource(stop))
+                    using (requestStop.Token.Register(() => CloseQuietly(client)))
+                    {
+                        var watch = WatchDisconnectAsync(stream, requestStop);
+                        try
+                        {
+                            await DispatchAsync(stream, request, port, requestStop.Token).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            requestStop.Cancel();
+                        }
+                        try
+                        {
+                            await watch.ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -302,6 +342,44 @@ namespace NetIntelligentChat.Core.Mcp
                 client.Close();
             }
             catch (Exception)
+            {
+            }
+        }
+
+        /// <summary>While the request runs, notices the client closing its side and cancels the request token, so an abandoned tool call does not keep a slot.</summary>
+        private static async Task WatchDisconnectAsync(NetworkStream stream, CancellationTokenSource requestStop)
+        {
+            var buffer = new byte[1];
+            try
+            {
+                while (await stream.ReadAsync(buffer, 0, 1, requestStop.Token).ConfigureAwait(false) > 0)
+                {
+                }
+                requestStop.Cancel();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (IOException)
+            {
+                CancelQuietly(requestStop);
+            }
+            catch (SocketException)
+            {
+                CancelQuietly(requestStop);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        private static void CancelQuietly(CancellationTokenSource source)
+        {
+            try
+            {
+                source.Cancel();
+            }
+            catch (ObjectDisposedException)
             {
             }
         }
@@ -376,6 +454,7 @@ namespace NetIntelligentChat.Core.Mcp
             string transferEncoding;
             if (request.Headers.TryGetValue("Transfer-Encoding", out transferEncoding))
             {
+                // Only the single "chunked" coding is supported; lists such as "identity, chunked" are refused, as is any second framing header.
                 if (!string.Equals(transferEncoding.Trim(), "chunked", StringComparison.OrdinalIgnoreCase))
                     return null;
                 if (request.Headers.ContainsKey("Content-Length"))
@@ -659,14 +738,29 @@ namespace NetIntelligentChat.Core.Mcp
             if (!string.Equals((string)method, "tools/call", StringComparison.Ordinal))
                 return await _server.HandleAsync(message, stop).ConfigureAwait(false);
             // Host tools are often not thread-safe (the Revit and Pilot APIs live on one thread): the endpoint runs one tool call at a time.
-            await _toolCalls.WaitAsync(stop).ConfigureAwait(false);
+            // The gate covers the whole call, including a pending confirmation card; a queued call waits a bounded time and then gets a busy error.
+            Interlocked.Increment(ref _activeToolCalls);
             try
             {
-                return await _server.HandleAsync(message, stop).ConfigureAwait(false);
+                if (!await _toolCalls.WaitAsync(_toolCallWaitTimeout, stop).ConfigureAwait(false))
+                {
+                    if (message["id"] == null || message["id"].Type == JTokenType.Null)
+                        return null;
+                    return JsonRpc.Error(message["id"], ToolCallBusyCode,
+                        "The server is busy: another tool call is still running. Try again when it finishes.");
+                }
+                try
+                {
+                    return await _server.HandleAsync(message, stop).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _toolCalls.Release();
+                }
             }
             finally
             {
-                _toolCalls.Release();
+                Interlocked.Decrement(ref _activeToolCalls);
             }
         }
 
