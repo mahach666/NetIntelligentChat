@@ -145,13 +145,16 @@ namespace NetIntelligentChat.Core.Mcp
         private readonly string _name;
         private readonly string _version;
         private readonly string _instructions;
+        private readonly bool _toolsListChanged;
 
-        public McpServer(IMcpToolProvider tools, string name, string version, string instructions)
+        /// <param name="toolsListChanged">Whether the handshake advertises tools/list change notifications. A transport without an event stream passes false.</param>
+        public McpServer(IMcpToolProvider tools, string name, string version, string instructions, bool toolsListChanged = true)
         {
             _tools = tools ?? throw new ArgumentNullException(nameof(tools));
             _name = name;
             _version = version;
             _instructions = instructions;
+            _toolsListChanged = toolsListChanged;
         }
 
         /// <summary>Handles one message. For requests it returns the response, for notifications null.</summary>
@@ -205,7 +208,7 @@ namespace NetIntelligentChat.Core.Mcp
             var result = new JObject
             {
                 ["protocolVersion"] = (string)parameters?["protocolVersion"] ?? DefaultProtocolVersion,
-                ["capabilities"] = new JObject { ["tools"] = new JObject { ["listChanged"] = true } },
+                ["capabilities"] = new JObject { ["tools"] = new JObject { ["listChanged"] = _toolsListChanged } },
                 ["serverInfo"] = new JObject { ["name"] = _name, ["version"] = _version },
             };
             if (!string.IsNullOrEmpty(_instructions))

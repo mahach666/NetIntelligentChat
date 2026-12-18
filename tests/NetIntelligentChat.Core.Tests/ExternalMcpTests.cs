@@ -213,6 +213,7 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Equal("1.2.3", (string)initJson["result"]?["serverInfo"]?["version"]);
             Assert.Equal("2025-06-18", (string)initJson["result"]?["protocolVersion"]);
             Assert.Equal("test instructions", (string)initJson["result"]?["instructions"]);
+            Assert.False((bool)initJson["result"]?["capabilities"]?["tools"]?["listChanged"]);
 
             var notification = await PostRawAsync(http, endpoint, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
             Assert.Equal(HttpStatusCode.Accepted, notification.Status);
@@ -554,7 +555,9 @@ namespace NetIntelligentChat.Core.Tests
                 await tools.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
                 Assert.Equal(1, server.ActiveToolCalls);
 
-                client.Close();
+                // Abortive close (RST) is a socket error; a graceful FIN may be a half-close and must not cancel the call.
+                client.Client.LingerState = new LingerOption(true, 0);
+                client.Client.Close();
             }
 
             Assert.True(Wait.Until(() => server.ActiveToolCalls == 0, 3000), "The disconnected client's tool call still holds the tool slot.");
@@ -565,6 +568,70 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Equal(HttpStatusCode.OK, result.Status);
             var answer = JObject.Parse(result.Body);
             Assert.Contains("\"ok\":true", (string)answer["result"]["content"][0]["text"]);
+        }
+
+        [Fact]
+        public async Task Http_server_serves_a_client_that_half_closes_after_the_request()
+        {
+            using var server = new McpHttpServer(new FakeTools(), "test-server", "1.0");
+
+            server.Start(0);
+            var port = server.Port;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+            using var stream = client.GetStream();
+            var body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
+            var request = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nContent-Type: application/json\r\nContent-Length: "
+                + Encoding.UTF8.GetByteCount(body) + "\r\nConnection: close\r\n\r\n" + body;
+            var bytes = Encoding.ASCII.GetBytes(request);
+            await stream.WriteAsync(bytes, 0, bytes.Length, timeout.Token);
+            client.Client.Shutdown(SocketShutdown.Send);
+
+            var response = await ReadAllAsync(stream, timeout.Token);
+
+            Assert.StartsWith("HTTP/1.1 200 OK", response);
+            Assert.Contains("get_test_model", response);
+        }
+
+        [Fact]
+        public async Task Http_server_rejects_duplicate_framing_and_routing_headers()
+        {
+            using var server = new McpHttpServer(new FakeTools(), "test-server", "1.0");
+
+            server.Start(0);
+            var port = server.Port;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var rejected = new[]
+            {
+                "Host: 127.0.0.1:" + port + "\r\nContent-Type: application/json\r\nContent-Length: 2\r\nContent-Length: 3\r\n",
+                "Host: 127.0.0.1:" + port + "\r\nHost: 127.0.0.1:" + port + "\r\nContent-Length: 2\r\n",
+                "Host: 127.0.0.1:" + port + "\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n",
+            };
+            foreach (var headers in rejected)
+            {
+                using var client = new TcpClient();
+                await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+                using var stream = client.GetStream();
+                var bytes = Encoding.ASCII.GetBytes("POST /mcp HTTP/1.1\r\n" + headers + "Connection: close\r\n\r\n{}");
+                await stream.WriteAsync(bytes, 0, bytes.Length, timeout.Token);
+                var response = await ReadAllAsync(stream, timeout.Token);
+                Assert.StartsWith("HTTP/1.1 400 Bad Request", response);
+            }
+
+            using (var client = new TcpClient())
+            {
+                await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+                using var stream = client.GetStream();
+                var body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
+                var bytes = Encoding.ASCII.GetBytes("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                    + "\r\nContent-Type: application/json\r\nContent-Length: " + Encoding.UTF8.GetByteCount(body) + "\r\nContent-Length: "
+                    + Encoding.UTF8.GetByteCount(body) + "\r\nConnection: close\r\n\r\n" + body);
+                await stream.WriteAsync(bytes, 0, bytes.Length, timeout.Token);
+                var response = await ReadAllAsync(stream, timeout.Token);
+                Assert.StartsWith("HTTP/1.1 200 OK", response);
+                Assert.Contains("\"result\"", response);
+            }
         }
 
         [Fact]

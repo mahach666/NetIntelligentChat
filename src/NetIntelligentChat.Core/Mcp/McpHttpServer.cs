@@ -21,8 +21,10 @@ namespace NetIntelligentChat.Core.Mcp
     /// host and browser cross-origin requests (the Origin header) are refused.
     /// At most 16 connections are served at once (the next ones get a best-effort 503, at most four of those at a time); tool calls are serialized
     /// for the whole call, including a pending confirmation card, and run on background threads, never on the application's UI thread. A queued call
-    /// waits at most the tool-call wait timeout (5 seconds by default) and then gets JSON-RPC error -32002; the wait is cancelled when the client
-    /// disconnects. The listener does not authenticate local callers: any process on the machine can reach it while it runs.
+    /// waits at most the tool-call wait timeout (5 seconds by default) and then gets JSON-RPC error -32002; the wait is cancelled when the connection
+    /// fails with a socket error (a client that half-closes its sending side still receives the response; a graceful close is noticed only when the
+    /// response write fails). The initialize result sets tools.listChanged to false: the stateless endpoint has no event stream.
+    /// The listener does not authenticate local callers: any process on the machine can reach it while it runs.
     /// </summary>
     public sealed class McpHttpServer : IDisposable
     {
@@ -64,7 +66,8 @@ namespace NetIntelligentChat.Core.Mcp
         {
             if (tools == null)
                 throw new ArgumentNullException(nameof(tools));
-            _server = new McpServer(tools, string.IsNullOrWhiteSpace(name) ? "app" : name, version ?? "", instructions);
+            // The HTTP endpoint is stateless and has no event stream: it does not advertise tools/list change notifications.
+            _server = new McpServer(tools, string.IsNullOrWhiteSpace(name) ? "app" : name, version ?? "", instructions, false);
             _log = log;
             _toolCallWaitTimeout = toolCallWaitTimeout.HasValue && toolCallWaitTimeout.Value > TimeSpan.Zero ? toolCallWaitTimeout.Value : DefaultToolCallWaitTimeout;
         }
@@ -346,16 +349,22 @@ namespace NetIntelligentChat.Core.Mcp
             }
         }
 
-        /// <summary>While the request runs, notices the client closing its side and cancels the request token, so an abandoned tool call does not keep a slot.</summary>
+        /// <summary>
+        /// While the request runs, cancels the request token when the connection fails (RST or another socket error).
+        /// EOF is not treated as a disconnect: a client may half-close its sending side and still wait for the response; a graceful close
+        /// is noticed only when writing the response fails.
+        /// </summary>
         private static async Task WatchDisconnectAsync(NetworkStream stream, CancellationTokenSource requestStop)
         {
             var buffer = new byte[1];
             try
             {
-                while (await stream.ReadAsync(buffer, 0, 1, requestStop.Token).ConfigureAwait(false) > 0)
+                // No cancellation token here: on Windows the token-based read reports a reset connection as EOF (0), while the token-free
+                // read throws IOException on a reset and returns 0 only for FIN (a half-close). Closing the socket from the request
+                // token's callback still ends this read.
+                while (await stream.ReadAsync(buffer, 0, 1).ConfigureAwait(false) > 0)
                 {
                 }
-                requestStop.Cancel();
             }
             catch (OperationCanceledException)
             {
@@ -442,8 +451,25 @@ namespace NetIntelligentChat.Core.Mcp
                     continue;
                 var name = line.Substring(0, colon).Trim();
                 var value = line.Substring(colon + 1).Trim();
-                if (name.Length > 0 && !request.Headers.ContainsKey(name))
-                    request.Headers[name] = value;
+                if (name.Length == 0)
+                    continue;
+                string first;
+                if (request.Headers.TryGetValue(name, out first))
+                {
+                    // Conflicting framing is refused; identical Content-Length is collapsed; routing and framing headers must not repeat.
+                    if (string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!string.Equals(first, value, StringComparison.Ordinal))
+                            return null;
+                        continue;
+                    }
+                    if (string.Equals(name, "Host", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(name, "Transfer-Encoding", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(name, "Origin", StringComparison.OrdinalIgnoreCase))
+                        return null;
+                    continue;
+                }
+                request.Headers[name] = value;
             }
 
             var initialLength = buffered.Length - (headerEnd + 4);
