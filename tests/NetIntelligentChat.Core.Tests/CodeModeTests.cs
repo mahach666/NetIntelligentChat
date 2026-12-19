@@ -268,6 +268,97 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Execute_cancels_and_awaits_unawaited_calls_before_returning()
+        {
+            var confirmations = new FakeConfirmations();
+            var writes = new List<string>();
+            var source = new ToolSet(new WriteModeSwitch(WriteMode.ReadWrite), confirmations)
+                .Write("slow_write", "Slow write",
+                    ToolArgs.Schema(new JObject { ["value"] = ToolArgs.Str("Value") }, "value"),
+                    args => new ConfirmationRequest { Title = "Slow write", Lines = new[] { "value: " + (string)args["value"] } },
+                    async (args, ct) =>
+                    {
+                        await Task.Delay(400, ct).ConfigureAwait(false);
+                        writes.Add((string)args["value"]);
+                        return new JObject { ["written"] = true };
+                    });
+            var gateway = new CodeModeToolProvider(source);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var result = await gateway.CallAsync("execute", Args("async () => { tools.slow_write({ value: 'x' }); return 'done'; }"), CancellationToken.None);
+            sw.Stop();
+            Assert.False(result.IsError, result.Text);
+            Assert.Equal("done", result.Text);
+            Assert.Empty(writes);
+            Assert.True(sw.ElapsedMilliseconds < 350, "execute waited for the un-awaited write to finish instead of cancelling it: " + sw.ElapsedMilliseconds + " ms");
+
+            var throwing = await gateway.CallAsync("execute", Args("async () => { tools.slow_write({ value: 'y' }); throw new Error('boom'); }"), CancellationToken.None);
+            Assert.True(throwing.IsError);
+            Assert.Empty(writes);
+        }
+
+        [Fact]
+        public async Task Execute_serializes_parallel_tool_calls()
+        {
+            var confirmations = new FakeConfirmations();
+            var gate = new object();
+            var active = 0;
+            var maxActive = 0;
+            var source = new ToolSet(new WriteModeSwitch(WriteMode.ReadWrite), confirmations)
+                .Read("slow_sum", "Slow sum", ToolArgs.Schema(new JObject
+                {
+                    ["a"] = new JObject { ["type"] = "number" },
+                    ["b"] = new JObject { ["type"] = "number" },
+                }, "a", "b"), async (args, ct) =>
+                {
+                    lock (gate)
+                    {
+                        active++;
+                        if (active > maxActive) maxActive = active;
+                    }
+                    await Task.Delay(40, ct).ConfigureAwait(false);
+                    lock (gate)
+                        active--;
+                    return new JObject { ["sum"] = (double)args["a"] + (double)args["b"] };
+                });
+            var gateway = new CodeModeToolProvider(source);
+            var result = await gateway.CallAsync("execute",
+                Args("async () => { const rs = await Promise.all([tools.slow_sum({ a: 1, b: 2 }), tools.slow_sum({ a: 3, b: 4 }), tools.slow_sum({ a: 5, b: 6 })]); return rs.map(r => r.sum); }"),
+                CancellationToken.None);
+            Assert.False(result.IsError, result.Text);
+            Assert.Equal(new[] { 3, 7, 11 }, JArray.Parse(result.Text).Select(v => (int)v).ToArray());
+            Assert.Equal(1, maxActive);
+        }
+
+        [Fact]
+        public async Task Execute_keeps_tools_call_helper_when_a_tool_is_named_call()
+        {
+            var confirmations = new FakeConfirmations();
+            var source = new ToolSet(new WriteModeSwitch(WriteMode.ReadWrite), confirmations)
+                .Read("call", "A tool named call", ToolArgs.Schema(new JObject { ["value"] = ToolArgs.Str("Value") }, "value"),
+                    (args, ct) => Task.FromResult<object>(new JObject { ["value"] = (string)args["value"] }));
+            var gateway = new CodeModeToolProvider(source);
+            var result = await gateway.CallAsync("execute", Args("async () => await tools.call('call', { value: 'via-helper' })"), CancellationToken.None);
+            Assert.False(result.IsError, result.Text);
+            Assert.Equal("via-helper", (string)JObject.Parse(result.Text)["value"]);
+        }
+
+        [Fact]
+        public async Task Execute_blocks_huge_string_and_array_allocations_before_allocating()
+        {
+            var rig = Create(new CodeModeOptions { MaxStringLength = 4096, MaxArraySize = 100000 });
+            var repeat = await rig.Gateway.CallAsync("execute", Args("async () => 'x'.repeat(200000000)"), CancellationToken.None);
+            Assert.True(repeat.IsError);
+            Assert.Contains("string length limit exceeded", repeat.Text);
+
+            var pad = await rig.Gateway.CallAsync("execute", Args("async () => ''.padStart(200000000, 'x')"), CancellationToken.None);
+            Assert.True(pad.IsError);
+            Assert.Contains("string length limit exceeded", pad.Text);
+
+            var array = await rig.Gateway.CallAsync("execute", Args("async () => new Array(200000000).fill(1)"), CancellationToken.None);
+            Assert.True(array.IsError);
+        }
+
+        [Fact]
         public async Task Gateway_forwards_tools_changed_from_the_source()
         {
             var rig = Create();

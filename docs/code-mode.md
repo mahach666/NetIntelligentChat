@@ -65,8 +65,10 @@ async () => {
 Inside the function:
 
 - `await tools.<toolName>(argsObject)` calls an available tool (discovered with `search`);
-- `await tools.call(name, argsObject)` is the generic form;
+- `await tools.call(name, argsObject)` is the generic form; a wrapped tool named `call` is still callable through `tools.call('call', argsObject)` (the helper name itself is reserved on the `tools` object);
 - `search(...)` and `describe(...)` are available for discovery.
+
+Upstream calls are **serialized** by the gateway: only one wrapped tool call runs at a time, even when a script uses `Promise.all`, so host tools that are not thread-safe (and confirmation cards) are not called concurrently. Always `await` tool calls. If a script returns or throws while a call is still pending, the gateway cancels it through a linked cancellation token and waits for every started call to settle before returning `execute`; an un-awaited call therefore cannot keep running or finish after the tool result has been delivered.
 
 Tool results that are JSON text are parsed into JavaScript values; other text is returned as a string. Tool errors and refused confirmations reject the promise with `Error` (with `err.declined` set for a refusal). Catch errors only when the script can recover; otherwise let the error surface.
 
@@ -95,7 +97,8 @@ Scripts run in a fresh in-process Jint interpreter per call (`ExperimentalFeatur
 
 - `eval`/`new Function` string compilation is disabled (`StringCompilationAllowed = false`);
 - there is no filesystem, network, environment, process or CLR API inside the sandbox;
-- `MaxStatements`, `Timeout` (CPU/wall-clock execution constraint), `MemoryLimitBytes`, `MaxRecursionDepth` and `PromiseTimeout` (`ToolAwaitTimeout`) bound execution;
+- `MaxStatements`, `Timeout` (CPU/wall-clock execution constraint), `MemoryLimitBytes`, `MaxRecursionDepth`, `MaxArraySize`, `RegexTimeout` and `PromiseTimeout` (`ToolAwaitTimeout`) bound execution;
+- `MaxStringLength` guards bulk string builders (`repeat`, `padStart`, `padEnd`) before a large allocation; combined with Jint's allocation constraints it avoids the common giant-allocation spikes, though it is not an operating-system memory quota;
 - `MaxToolCalls` limits upstream calls per script; `MaxToolResultChars` and `MaxResultChars` truncate oversized tool results and final output with an explicit marker;
 - `.NET` host code and the tools themselves are not a security boundary: connect only trusted tool providers, and never put secrets into tool results. Code Mode restricts what generated JavaScript can reach, not what a trusted upstream tool can do.
 
@@ -109,4 +112,4 @@ Scripts run in a fresh in-process Jint interpreter per call (`ExperimentalFeatur
 
 ## Dependencies
 
-The gateway uses [Jint](https://github.com/sebastienros/jint) 4.x (`netstandard2.0`). `NetIntelligentChat.Core` references Jint; `NetIntelligentChat.Sources` declares Jint as a package dependency so plug-in hosts that compile the chat as sources receive it automatically (hosts still supply `Newtonsoft.Json` as before).
+The gateway uses [Jint](https://github.com/sebastienros/jint) 4.x (`netstandard2.0`). `NetIntelligentChat.Core` references Jint; `NetIntelligentChat.Sources` declares Jint as a package dependency (with its `Acornima` dependency) so plug-in hosts that compile the chat as sources receive it automatically; hosts still supply `Newtonsoft.Json` as before. A host that ships a single assembly and wants no extra DLL files next to it must embed Jint and Acornima the same way it embeds `Newtonsoft.Json`.

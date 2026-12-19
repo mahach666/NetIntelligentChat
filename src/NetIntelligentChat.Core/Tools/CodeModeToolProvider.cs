@@ -51,6 +51,15 @@ namespace NetIntelligentChat.Core.Tools
 
         /// <summary>Maximum number of upstream images attached to one execute result.</summary>
         public int MaxImages { get; set; } = 8;
+
+        /// <summary>Maximum length of a string produced by repeat/pad helpers (guards large single allocations).</summary>
+        public int MaxStringLength { get; set; } = 8 * 1024 * 1024;
+
+        /// <summary>Maximum JavaScript array length passed to the Jint constraint.</summary>
+        public int MaxArraySize { get; set; } = 1000000;
+
+        /// <summary>Timeout for JavaScript regular expressions inside the sandbox.</summary>
+        public TimeSpan RegexTimeout { get; set; } = TimeSpan.FromSeconds(2);
     }
 
     /// <summary>
@@ -66,6 +75,7 @@ namespace NetIntelligentChat.Core.Tools
 
         private readonly IMcpToolProvider _source;
         private readonly CodeModeOptions _options;
+        private readonly SemaphoreSlim _callGate = new SemaphoreSlim(1, 1);
 
         public CodeModeToolProvider(IMcpToolProvider source, CodeModeOptions options = null)
         {
@@ -173,6 +183,7 @@ namespace NetIntelligentChat.Core.Tools
                 var engine = CreateEngine();
                 engine.SetValue("__search", new Func<string, double, string>((query, limit) => SearchJson(catalog, query, limit)));
                 engine.SetValue("__describe", new Func<string, string>(name => DescribeJson(catalog, name)));
+                InstallStringGuards(engine);
                 await engine.ExecuteAsync(SearchBootstrap, cancellationToken: cancellation).ConfigureAwait(false);
                 var result = await engine.EvaluateAsync(WrapScript(code), cancellationToken: cancellation).ConfigureAwait(false);
                 return McpToolResult.Ok(FormatFinalValue(result, _options.MaxResultChars));
@@ -197,73 +208,113 @@ namespace NetIntelligentChat.Core.Tools
             var names = new HashSet<string>(catalog.Select(m => m.Definition.Name), StringComparer.Ordinal);
             var images = new List<ToolImage>();
             var imageLock = new object();
+            var pending = new List<Task>();
+            var pendingLock = new object();
             var calls = 0;
-            try
+            using (var callCts = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
             {
-                var engine = CreateEngine();
-                engine.SetValue("__invoke", new Func<string, string, Task<string>>(async (name, argsJson) =>
+                var callToken = callCts.Token;
+                McpToolResult outcome = null;
+                try
                 {
-                    var callNumber = Interlocked.Increment(ref calls);
-                    if (callNumber > Math.Max(1, _options.MaxToolCalls))
-                        return ToolEnvelopeError("Code Mode tool call budget exceeded (" + _options.MaxToolCalls.ToString(CultureInfo.InvariantCulture) + " calls per execute). Return a smaller result or split the task.", false);
-                    if (string.IsNullOrEmpty(name) || !names.Contains(name))
-                        return ToolEnvelopeError("Unknown or unavailable tool in this access mode: " + (name ?? "") + ". Use search/describe to find available tools.", false);
-                    JObject toolArgs;
-                    try
+                    var engine = CreateEngine();
+                    Func<string, string, Task<string>> invoke = async (name, argsJson) =>
                     {
-                        toolArgs = string.IsNullOrWhiteSpace(argsJson) ? new JObject() : JObject.Parse(argsJson);
-                    }
-                    catch (Exception ex)
-                    {
-                        return ToolEnvelopeError("Arguments for tool " + name + " must be a JSON object: " + ex.Message, false);
-                    }
-                    try
-                    {
-                        var result = await _source.CallAsync(name, toolArgs, cancellation).ConfigureAwait(false);
-                        if (result == null)
-                            return ToolEnvelopeError("Tool " + name + " returned no result.", false);
-                        if (result.Images != null && result.Images.Count > 0)
+                        var callNumber = Interlocked.Increment(ref calls);
+                        if (callNumber > Math.Max(1, _options.MaxToolCalls))
+                            return ToolEnvelopeError("Code Mode tool call budget exceeded (" + _options.MaxToolCalls.ToString(CultureInfo.InvariantCulture) + " calls per execute). Return a smaller result or split the task.", false);
+                        if (string.IsNullOrEmpty(name) || !names.Contains(name))
+                            return ToolEnvelopeError("Unknown or unavailable tool in this access mode: " + (name ?? "") + ". Use search/describe to find available tools.", false);
+                        JObject toolArgs;
+                        try
                         {
-                            lock (imageLock)
+                            toolArgs = string.IsNullOrWhiteSpace(argsJson) ? new JObject() : JObject.Parse(argsJson);
+                        }
+                        catch (Exception ex)
+                        {
+                            return ToolEnvelopeError("Arguments for tool " + name + " must be a JSON object: " + ex.Message, false);
+                        }
+                        await _callGate.WaitAsync(callToken).ConfigureAwait(false);
+                        try
+                        {
+                            var result = await _source.CallAsync(name, toolArgs, callToken).ConfigureAwait(false);
+                            if (result == null)
+                                return ToolEnvelopeError("Tool " + name + " returned no result.", false);
+                            if (result.Images != null && result.Images.Count > 0)
                             {
-                                foreach (var image in result.Images)
+                                lock (imageLock)
                                 {
-                                    if (images.Count >= Math.Max(0, _options.MaxImages)) break;
-                                    images.Add(image);
+                                    foreach (var image in result.Images)
+                                    {
+                                        if (images.Count >= Math.Max(0, _options.MaxImages)) break;
+                                        images.Add(image);
+                                    }
                                 }
                             }
+                            if (result.IsError || result.IsDeclined)
+                                return ToolEnvelopeError(string.IsNullOrEmpty(result.Text) ? (result.IsDeclined ? "The user declined the action." : "Tool " + name + " failed.") : result.Text, result.IsDeclined);
+                            return ToolEnvelopeOk(TrimText(result.Text ?? "", _options.MaxToolResultChars));
                         }
-                        if (result.IsError || result.IsDeclined)
-                            return ToolEnvelopeError(string.IsNullOrEmpty(result.Text) ? (result.IsDeclined ? "The user declined the action." : "Tool " + name + " failed.") : result.Text, result.IsDeclined);
-                        return ToolEnvelopeOk(TrimText(result.Text ?? "", _options.MaxToolResultChars));
-                    }
-                    catch (OperationCanceledException)
+                        catch (OperationCanceledException)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex)
+                        {
+                            return ToolEnvelopeError("Tool " + name + " failed: " + DescribeException(ex), false);
+                        }
+                        finally
+                        {
+                            _callGate.Release();
+                        }
+                    };
+                    engine.SetValue("__invoke", new Func<string, string, Task<string>>((name, argsJson) =>
                     {
-                        throw;
-                    }
-                    catch (Exception ex)
+                        var call = invoke(name, argsJson);
+                        lock (pendingLock)
+                            pending.Add(call);
+                        return call;
+                    }));
+                    engine.SetValue("__search", new Func<string, double, string>((query, limit) => SearchJson(catalog, query, limit)));
+                    engine.SetValue("__describe", new Func<string, string>(name => DescribeJson(catalog, name)));
+                    engine.SetValue("__toolNames", new JArray(catalog.Select(m => m.Definition.Name)).ToString(Formatting.None));
+                    InstallStringGuards(engine);
+                    await engine.ExecuteAsync(ExecuteBootstrap, cancellationToken: cancellation).ConfigureAwait(false);
+                    var result = await engine.EvaluateAsync(WrapScript(code), cancellationToken: cancellation).ConfigureAwait(false);
+                    var text = TrimText(FormatFinalValue(result, _options.MaxResultChars), _options.MaxResultChars);
+                    List<ToolImage> attached;
+                    lock (imageLock)
+                        attached = images.Count == 0 ? null : images.ToList();
+                    outcome = attached == null ? McpToolResult.Ok(text) : McpToolResult.OkWithImages(text, attached);
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    outcome = McpToolResult.Error("Code Mode execute failed: " + DescribeException(ex));
+                }
+                finally
+                {
+                    // Do not let an un-awaited upstream call outlive execute: cancel it and wait for every started call to settle
+                    // before returning the result or the error.
+                    callCts.Cancel();
+                    Task[] remaining;
+                    lock (pendingLock)
+                        remaining = pending.ToArray();
+                    if (remaining.Length > 0)
                     {
-                        return ToolEnvelopeError("Tool " + name + " failed: " + DescribeException(ex), false);
+                        try
+                        {
+                            await Task.WhenAll(remaining).ConfigureAwait(false);
+                        }
+                        catch (Exception)
+                        {
+                        }
                     }
-                }));
-                engine.SetValue("__search", new Func<string, double, string>((query, limit) => SearchJson(catalog, query, limit)));
-                engine.SetValue("__describe", new Func<string, string>(name => DescribeJson(catalog, name)));
-                engine.SetValue("__toolNames", new JArray(catalog.Select(m => m.Definition.Name)).ToString(Formatting.None));
-                await engine.ExecuteAsync(ExecuteBootstrap, cancellationToken: cancellation).ConfigureAwait(false);
-                var result = await engine.EvaluateAsync(WrapScript(code), cancellationToken: cancellation).ConfigureAwait(false);
-                var text = TrimText(FormatFinalValue(result, _options.MaxResultChars), _options.MaxResultChars);
-                List<ToolImage> attached;
-                lock (imageLock)
-                    attached = images.Count == 0 ? null : images.ToList();
-                return attached == null ? McpToolResult.Ok(text) : McpToolResult.OkWithImages(text, attached);
-            }
-            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                return McpToolResult.Error("Code Mode execute failed: " + DescribeException(ex));
+                }
+                return outcome;
             }
         }
 
@@ -278,11 +329,40 @@ namespace NetIntelligentChat.Core.Tools
                 opts.TimeoutInterval(options.Timeout > TimeSpan.Zero ? options.Timeout : TimeSpan.FromSeconds(30));
                 opts.LimitMemory(Math.Max(1024 * 1024, options.MemoryLimitBytes));
                 opts.Constraints.MaxRecursionDepth = Math.Max(1, options.MaxRecursionDepth);
+                opts.Constraints.MaxArraySize = (uint)Math.Max(1, options.MaxArraySize);
+                opts.Constraints.RegexTimeout = options.RegexTimeout > TimeSpan.Zero ? options.RegexTimeout : TimeSpan.FromSeconds(2);
                 opts.Constraints.PromiseTimeout = options.ToolAwaitTimeout > TimeSpan.Zero ? options.ToolAwaitTimeout : TimeSpan.FromMinutes(15);
                 opts.Host.StringCompilationAllowed = false;
             });
             return engine;
         }
+
+        private void InstallStringGuards(Engine engine)
+        {
+            engine.SetValue("__maxStringLength", (double)Math.Max(1024, _options.MaxStringLength));
+            engine.Execute(StringGuardsBootstrap);
+        }
+
+        private const string StringGuardsBootstrap = @"(function () {
+  const max = globalThis.__maxStringLength;
+  delete globalThis.__maxStringLength;
+  const repeat = String.prototype.repeat;
+  String.prototype.repeat = function (count) {
+    const n = Number(count);
+    if (Number.isFinite(n) && n > 0 && this.length > 0 && Math.trunc(n) > Math.floor(max / this.length)) {
+      throw new RangeError('Code Mode: string length limit exceeded');
+    }
+    return repeat.call(this, count);
+  };
+  for (const method of ['padStart', 'padEnd']) {
+    const original = String.prototype[method];
+    String.prototype[method] = function (targetLength, padString) {
+      const n = Number(targetLength);
+      if (Number.isFinite(n) && n > max) throw new RangeError('Code Mode: string length limit exceeded');
+      return original.call(this, targetLength, padString);
+    };
+  }
+})();";
 
         private const string SearchBootstrap = @"(function () {
   const rawSearch = globalThis.__search;
@@ -328,8 +408,10 @@ namespace NetIntelligentChat.Core.Tools
     const text = env.text || '';
     try { return JSON.parse(text); } catch (_) { return text; }
   };
-  const tools = { call: call };
+  const tools = Object.create(null);
+  tools.call = call;
   for (const name of names) {
+    if (name === 'call') continue;
     tools[name] = async function (args) { return call(name, args); };
   }
   Object.defineProperty(globalThis, 'tools', { value: tools, enumerable: true, configurable: false, writable: false });
