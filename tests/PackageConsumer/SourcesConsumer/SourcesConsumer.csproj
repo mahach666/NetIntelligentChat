@@ -10,7 +10,7 @@
 
   <ItemGroup>
     <PackageReference Include="NetIntelligentChat.Sources" Version="$(Version)" PrivateAssets="all" />
-    <!-- The sources package declares no dependencies: the host supplies Newtonsoft.Json itself. -->
+    <!-- The sources package brings Jint (Code Mode); the host supplies Newtonsoft.Json itself. -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 

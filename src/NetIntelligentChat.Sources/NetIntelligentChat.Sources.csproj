@@ -12,12 +12,17 @@
     <IncludeSymbols>false</IncludeSymbols>
     <EnableDefaultItems>false</EnableDefaultItems>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <!-- The host brings its own Newtonsoft.Json: the package declares no dependencies. -->
-    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- The host brings its own Newtonsoft.Json; Jint is a real dependency of the Code Mode gateway and travels with the package. -->
+    <SuppressDependenciesWhenPacking>false</SuppressDependenciesWhenPacking>
     <DevelopmentDependency>true</DevelopmentDependency>
     <!-- CS2008: nothing to compile here. NU5128: no lib folder, as intended. NU5129: the build files are shared with the repository, so the .props are not named after the package. -->
     <NoWarn>$(NoWarn);CS2008;NU5128;NU5129;NU5131</NoWarn>
   </PropertyGroup>
+
+  <!-- Jint is compiled into the gateway sources; the package dependency lets the consuming project restore it. -->
+  <ItemGroup>
+    <PackageReference Include="Jint" Version="4.18.2" />
+  </ItemGroup>
 
   <!-- The bridge for external engines (nic-bridge.exe and its files) travels in the package: the build of a host that keeps the engines module
        copies it to bridge\ next to the host assembly (see NetIntelligentChat.Sources.targets). It is built before packing; the bridge is a separate
