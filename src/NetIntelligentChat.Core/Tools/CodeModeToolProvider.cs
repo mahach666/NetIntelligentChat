@@ -34,16 +34,13 @@ namespace NetIntelligentChat.Core.Tools
         /// <summary>Maximum number of search results returned by the search(query) helper (unless limit is passed).</summary>
         public int SearchLimit { get; set; } = 20;
 
-        /// <summary>Wall-clock budget for the JavaScript interpreter (also limits busy loops).</summary>
-        public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
-
         /// <summary>Maximum time a script may wait for an upstream tool call (confirmations may take minutes).</summary>
         public TimeSpan ToolAwaitTimeout { get; set; } = TimeSpan.FromMinutes(15);
 
         /// <summary>Statement budget for one script.</summary>
         public int MaxStatements { get; set; } = 200000;
 
-        /// <summary>Memory budget of the JavaScript sandbox in bytes.</summary>
+        /// <summary>Memory budget of the JavaScript sandbox in bytes (Jint constraint, best effort: checked after allocations).</summary>
         public long MemoryLimitBytes { get; set; } = 64L * 1024 * 1024;
 
         /// <summary>Maximum recursion depth in JavaScript.</summary>
@@ -52,7 +49,7 @@ namespace NetIntelligentChat.Core.Tools
         /// <summary>Maximum number of upstream images attached to one execute result.</summary>
         public int MaxImages { get; set; } = 8;
 
-        /// <summary>Maximum length of a string produced by repeat/pad helpers (guards large single allocations).</summary>
+        /// <summary>Maximum length of a string produced by repeat/pad helpers (guards those large single allocations; not a full memory cap).</summary>
         public int MaxStringLength { get; set; } = 8 * 1024 * 1024;
 
         /// <summary>Maximum JavaScript array length passed to the Jint constraint.</summary>
@@ -130,7 +127,7 @@ namespace NetIntelligentChat.Core.Tools
             sb.AppendLine("Tool names mentioned in the host instructions above are NOT direct tools in this chat: call them from JavaScript inside `" + _options.ExecuteToolName + "` as `await tools.<tool_name>(argsObject)`.");
             sb.AppendLine("First call `" + _options.SearchToolName + "` with an async arrow function such as `async () => search(\"wall\")`; `search(query, limit?)` returns ranked `{name, summary, readOnly}` rows and `describe(name)` returns `{name, description, readOnly, signature, inputSchema}`. Use `describe` to get exact names, signatures and parameters.");
             sb.AppendLine("Then call `" + _options.ExecuteToolName + "` with an async arrow function such as `async () => { const levels = await tools.list_levels({}); return levels; }`. Tools return parsed JSON objects when their text is JSON and strings otherwise; errors and declined confirmations reject the promise with an Error (use try/catch when an error is recoverable). Return only concise JSON-serializable data (objects are serialized, strings are returned as-is).");
-            sb.AppendLine("All tool calls keep the same read/write mode, confirmation cards, file policy, result sets and logging as direct calls; writes still need the user's confirmation. The sandbox has no file system, network, environment, process or CLR access. Use `search`/`describe` inside execute too if needed; the limits are " + _options.MaxToolCalls.ToString(CultureInfo.InvariantCulture) + " tool calls and " + TrimForDescription(_options.Timeout) + " of script execution per call.");
+            sb.AppendLine("All tool calls keep the same read/write mode, confirmation cards, file policy, result sets and logging as direct calls; writes still need the user's confirmation. The sandbox has no file system, network, environment, process or CLR access. Use `search`/`describe` inside execute too if needed; the limits are " + _options.MaxToolCalls.ToString(CultureInfo.InvariantCulture) + " tool calls and " + _options.MaxStatements.ToString(CultureInfo.InvariantCulture) + " script statements per call; tool calls are serialized and un-awaited calls are cancelled before execute returns.");
             sb.AppendLine("After writes verify the result with read tools and report any remaining tool errors or data honestly.");
             return sb.ToString();
         }
@@ -154,10 +151,8 @@ namespace NetIntelligentChat.Core.Tools
                 "Inside it call any available tool as `await tools.<tool_name>(argsObject)` or `await tools.call(name, argsObject)`; use the `" + _options.SearchToolName + "` tool first to discover names and signatures (`search(query)` and `describe(name)` helpers are also available here). " +
                 "Upstream objects are parsed from JSON; errors and declined confirmations reject the promise with an Error. Return a concise JSON-serializable value; objects are serialized and strings returned as-is. " +
                 "Tool calls keep the same access mode, confirmation cards, file policy, result sets and logging as direct calls" + (readOnly ? " (the wrapped tools are currently read-only)." : "; writes still ask the user for confirmation.") +
-                " Sandbox limits: " + _options.MaxToolCalls.ToString(CultureInfo.InvariantCulture) + " tool calls, " + _options.MaxStatements.ToString(CultureInfo.InvariantCulture) + " statements, " + TrimForDescription(_options.Timeout) + " execution timeout; no filesystem, network, environment or CLR access.";
+                " Sandbox limits: " + _options.MaxToolCalls.ToString(CultureInfo.InvariantCulture) + " tool calls, " + _options.MaxStatements.ToString(CultureInfo.InvariantCulture) + " statements, " + _options.MaxArraySize.ToString(CultureInfo.InvariantCulture) + " array elements, " + _options.MaxStringLength.ToString(CultureInfo.InvariantCulture) + " characters per repeat/pad string; tool calls are serialized; no filesystem, network, environment or CLR access.";
         }
-
-        private static string TrimForDescription(TimeSpan span) => span.TotalSeconds >= 1 ? Math.Round(span.TotalSeconds, 1).ToString(CultureInfo.InvariantCulture) + " s" : span.TotalMilliseconds.ToString(CultureInfo.InvariantCulture) + " ms";
 
         private static IReadOnlyList<McpToolDefinition> SafeListTools(IMcpToolProvider provider)
         {
@@ -326,7 +321,8 @@ namespace NetIntelligentChat.Core.Tools
                 opts.ExperimentalFeatures = ExperimentalFeature.TaskInterop;
                 opts.AgentCanSuspend = false;
                 opts.MaxStatements(Math.Max(1, options.MaxStatements));
-                opts.TimeoutInterval(options.Timeout > TimeSpan.Zero ? options.Timeout : TimeSpan.FromSeconds(30));
+                // Do not set TimeoutInterval: Jint counts wall-clock time including awaited confirmations; a slow user card would fail an already-applied write.
+                // Busy loops are bounded by MaxStatements, regexes by RegexTimeout and allocations by the memory/allocation guards.
                 opts.LimitMemory(Math.Max(1024 * 1024, options.MemoryLimitBytes));
                 opts.Constraints.MaxRecursionDepth = Math.Max(1, options.MaxRecursionDepth);
                 opts.Constraints.MaxArraySize = (uint)Math.Max(1, options.MaxArraySize);

@@ -29,7 +29,7 @@ var provider = new CodeModeToolProvider(appTools, new CodeModeOptions
     SearchToolName = "search",
     ExecuteToolName = "execute",
     MaxToolCalls = 100,
-    Timeout = TimeSpan.FromSeconds(30),
+    MaxStatements = 200000,
 });
 
 var host = new ChatHostBuilder(profile, dispatcher)
@@ -97,8 +97,8 @@ Scripts run in a fresh in-process Jint interpreter per call (`ExperimentalFeatur
 
 - `eval`/`new Function` string compilation is disabled (`StringCompilationAllowed = false`);
 - there is no filesystem, network, environment, process or CLR API inside the sandbox;
-- `MaxStatements`, `Timeout` (CPU/wall-clock execution constraint), `MemoryLimitBytes`, `MaxRecursionDepth`, `MaxArraySize`, `RegexTimeout` and `PromiseTimeout` (`ToolAwaitTimeout`) bound execution;
-- `MaxStringLength` guards bulk string builders (`repeat`, `padStart`, `padEnd`) before a large allocation; combined with Jint's allocation constraints it avoids the common giant-allocation spikes, though it is not an operating-system memory quota;
+- `MaxStatements`, `MemoryLimitBytes`, `MaxRecursionDepth`, `MaxArraySize`, `RegexTimeout` and `PromiseTimeout` (`ToolAwaitTimeout`) bound execution. There is no wall-clock script timeout: Jint counts time spent waiting for a confirmation, so a slow confirmation must not fail an already-applied write; busy loops are stopped by `MaxStatements`, regexes by `RegexTimeout`;
+- `MaxStringLength` guards `repeat`, `padStart` and `padEnd` before those allocations; it does not cover every way a script can allocate (for example `Array.fill(...).join('')`, `concat`, `replace` expansion or `JSON.stringify` can overshoot). Jint's `MemoryLimitBytes` is **best effort**: the constraint is checked after an allocation, so a single huge allocation can transiently exceed the limit before the script is stopped. Do not rely on it as an operating-system memory quota; on hosts with little free memory (or for untrusted scripts) run them in a separate process;
 - `MaxToolCalls` limits upstream calls per script; `MaxToolResultChars` and `MaxResultChars` truncate oversized tool results and final output with an explicit marker;
 - `.NET` host code and the tools themselves are not a security boundary: connect only trusted tool providers, and never put secrets into tool results. Code Mode restricts what generated JavaScript can reach, not what a trusted upstream tool can do.
 

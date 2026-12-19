@@ -251,20 +251,29 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public async Task Execute_handles_trailing_semicolon_and_slow_tool_without_script_timeout()
+        public async Task Execute_allows_statements_after_a_slow_confirmation_and_trailing_semicolon()
         {
             var confirmations = new FakeConfirmations();
+            var writes = new List<string>();
             var source = new ToolSet(new WriteModeSwitch(WriteMode.ReadWrite), confirmations)
-                .Read("slow_echo", "Sleeps then echoes", ToolArgs.Schema(new JObject { ["value"] = ToolArgs.Str("Value") }, "value"),
+                .Write("slow_write", "Slow write",
+                    ToolArgs.Schema(new JObject { ["value"] = ToolArgs.Str("Value") }, "value"),
+                    args => new ConfirmationRequest { Title = "Slow write", Lines = new[] { "value: " + (string)args["value"] } },
                     async (args, ct) =>
                     {
-                        await Task.Delay(250, ct).ConfigureAwait(false);
-                        return (string)args["value"];
+                        await Task.Delay(300, ct).ConfigureAwait(false);
+                        writes.Add((string)args["value"]);
+                        return new JObject { ["saved"] = (string)args["value"] };
                     });
-            var gateway = new CodeModeToolProvider(source, new CodeModeOptions { Timeout = TimeSpan.FromMilliseconds(100), ToolAwaitTimeout = TimeSpan.FromSeconds(5) });
-            var result = await gateway.CallAsync("execute", Args("async () => await tools.slow_echo({ value: 'slow-ok' });"), CancellationToken.None);
+            var gateway = new CodeModeToolProvider(source, new CodeModeOptions { ToolAwaitTimeout = TimeSpan.FromSeconds(5) });
+            var result = await gateway.CallAsync("execute",
+                Args("async () => { const r = await tools.slow_write({ value: 'slow-ok' }); let s = 0; for (let i = 0; i < 500; i++) s += i; return { saved: r.saved, s: s }; };"),
+                CancellationToken.None);
             Assert.False(result.IsError, result.Text);
-            Assert.Equal("slow-ok", result.Text);
+            var json = JObject.Parse(result.Text);
+            Assert.Equal("slow-ok", (string)json["saved"]);
+            Assert.Equal(124750, (int)json["s"]);
+            Assert.Equal(new[] { "slow-ok" }, writes);
         }
 
         [Fact]
