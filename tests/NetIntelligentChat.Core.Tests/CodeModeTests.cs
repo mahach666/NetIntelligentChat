@@ -72,6 +72,30 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public async Task Catalog_alias_respects_visibility_and_never_replaces_a_registered_tool()
+        {
+            var rig = Create(mode: WriteMode.ReadOnly);
+            var result = await rig.Gateway.CallAsync("execute",
+                Args("const a = await tools.search({query:'sum_numbers',limit:1}); return [a[0].name,describe('set_note')];"),
+                CancellationToken.None);
+            Assert.Equal("[\"sum_numbers\",null]", result.Text);
+            var batch = await rig.Gateway.CallAsync("execute",
+                Args("return (await tools.describe(['sum_numbers','set_note'])).map(t => t?.name);"), CancellationToken.None);
+            Assert.Equal("[\"sum_numbers\",null]", batch.Text);
+            var call = await rig.Gateway.CallAsync("execute",
+                Args("const d=await tools.call('describe',{names:['sum_numbers','get_text']}); return d.map(t=>t.name);"), CancellationToken.None);
+            Assert.Equal("[\"sum_numbers\",\"get_text\"]", call.Text);
+            rig.Source.Read("describe", "Host describe", ToolArgs.Schema(new JObject()),
+                (a, ct) => Task.FromResult<object>(new { fromHost = true }));
+            var custom = await rig.Gateway.CallAsync("execute", Args("return (await tools.call('describe',{})).fromHost;"), CancellationToken.None);
+            Assert.Equal("true", custom.Text);
+            rig.Source.Read("search", "Host search", ToolArgs.Schema(new JObject()),
+                (a, ct) => Task.FromResult<object>(new { fromHost = true }));
+            var host = await rig.Gateway.CallAsync("execute", Args("async () => (await tools.search({})).fromHost"), CancellationToken.None);
+            Assert.Equal("true", host.Text);
+        }
+
+        [Fact]
         public async Task Search_code_discovers_names_summaries_signatures_and_schema()
         {
             var rig = Create();
@@ -95,6 +119,46 @@ namespace NetIntelligentChat.Core.Tests
             var missingJson = JArray.Parse(missing.Text);
             Assert.Equal(JTokenType.Null, missingJson[0].Type);
             Assert.Empty((JArray)missingJson[1]);
+        }
+
+        [Theory]
+        [InlineData("search")]
+        [InlineData("execute")]
+        public async Task Discovery_lists_arguments_and_batches_schemas_in_request_order(string op)
+        {
+            var rig = Create(mode: WriteMode.ReadOnly);
+            var result = await rig.Gateway.CallAsync(op, Args(
+                "async () => [search('SumNumbers', 1), describe(['get_text', 'missing', 'set_note', 'sum_numbers', 'get_text'])]"), CancellationToken.None);
+            Assert.False(result.IsError, result.Text);
+            var json = JArray.Parse(result.Text);
+            Assert.Equal("numbers: Array<number>", (string)json[0][0]["args"]);
+            Assert.Null(json[0][0]["inputSchema"]);
+            Assert.Equal("get_text", (string)json[1][0]["name"]);
+            Assert.Equal(JTokenType.Null, json[1][1].Type);
+            Assert.Equal(JTokenType.Null, json[1][2].Type);
+            Assert.Equal("numbers", (string)json[1][3]["inputSchema"]["required"][0]);
+            Assert.True(JToken.DeepEquals(json[1][0], json[1][4]));
+            Assert.Empty(rig.Writes);
+            rig.Mode.Set(WriteMode.ReadWrite);
+            var write = await rig.Gateway.CallAsync(op, Args("async () => describe(['set_note'])[0].readOnly"), CancellationToken.None);
+            Assert.Equal("false", write.Text);
+        }
+
+        [Fact]
+        public async Task Exact_name_wins_and_large_batches_are_rejected()
+        {
+            var source = new ToolSet(new WriteModeSwitch(), new FakeConfirmations());
+            foreach (var name in new[] { "GetObjects", "get_object", "GetObject" })
+                source.Read(name, "GetObject", ToolArgs.Schema(new JObject { ["id"] = ToolArgs.Str("GUID"), ["brief"] = new JObject { ["type"] = "boolean" } }, "id"),
+                    (args, ct) => Task.FromResult<object>(null));
+            using var gateway = source.UseCodeMode();
+            var result = await gateway.CallAsync("search", Args("async () => search('GetObject', 1)"), CancellationToken.None);
+            var row = JArray.Parse(result.Text).Single();
+            Assert.Equal("GetObject", (string)row["name"]);
+            Assert.Equal("id: string, brief?: boolean", (string)row["args"]);
+            var batch = await gateway.CallAsync("search", Args("async () => describe(Array(101).fill('GetObject'))"), CancellationToken.None);
+            Assert.True(batch.IsError);
+            Assert.Contains("at most 100", batch.Text);
         }
 
         [Fact]
@@ -126,6 +190,39 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Equal(new[] { 2, 4, 6, 8 }, JArray.Parse(looped.Text).Select(v => (int)v).ToArray());
         }
 
+        [Theory]
+        [InlineData("let skip = 0; while (skip < 3) skip++; return skip;")]
+        [InlineData("// page\nvar n = 3; return n;")]
+        [InlineData("for (let i=0; i<1; i++) { return 3; }")]
+        [InlineData("(await tools.sum_numbers({numbers:[1,2]})).sum")]
+        [InlineData("async () => { return 3; };")]
+        public async Task Expressions_and_statement_bodies_are_parsed_before_execution(string script)
+        {
+            var rig = Create();
+            var result = await rig.Gateway.CallAsync("execute", Args(script), CancellationToken.None);
+            Assert.False(result.IsError, result.Text);
+            Assert.Equal("3", result.Text);
+        }
+
+        [Fact]
+        public async Task Statement_bodies_run_in_the_same_sandbox_and_never_retry_writes()
+        {
+            var rig = Create();
+            var schema = await rig.Gateway.CallAsync("search", Args(" return describe('get_text').name;"), CancellationToken.None);
+            Assert.Equal("get_text", schema.Text);
+            var sum = await rig.Gateway.CallAsync("execute",
+                Args("  const r = await tools.sum_numbers({numbers:[3,4]}); return r.sum; // total"), CancellationToken.None);
+            Assert.Equal("7", sum.Text);
+
+            var invalid = await rig.Gateway.CallAsync("execute", Args("const bad = ;"), CancellationToken.None);
+            Assert.True(invalid.IsError);
+            var failed = await rig.Gateway.CallAsync("execute",
+                Args("const saved = await tools.set_note({text:'once'}); throw new Error('stop');"), CancellationToken.None);
+            Assert.True(failed.IsError);
+            Assert.Single(rig.Confirmations.Requests);
+            Assert.Equal(new[] { "once" }, rig.Writes);
+        }
+
         [Fact]
         public async Task Execute_keeps_confirmation_card_and_reports_decline()
         {
@@ -140,6 +237,7 @@ namespace NetIntelligentChat.Core.Tests
             rig.Confirmations.Decision = ConfirmationDecision.Rejected;
             var declined = await rig.Gateway.CallAsync("execute", Args("async () => await tools.set_note({ text: 'no' })"), CancellationToken.None);
             Assert.True(declined.IsError);
+            Assert.True(declined.IsDeclined);
             Assert.Contains("did not confirm", declined.Text);
             Assert.Equal(new[] { "hello" }, rig.Writes);
         }
@@ -235,6 +333,128 @@ namespace NetIntelligentChat.Core.Tests
             }, CancellationToken.None);
             Assert.True(called["isError"] == null || !(bool)called["isError"]);
             Assert.Contains("9", (string)((JArray)called["content"])[0]["text"]);
+        }
+
+        private sealed class SessionProbe : IToolSession, IPromptNoteSource
+        {
+            public int ListCalls;
+            public int Starts;
+            public int Disposals;
+            public bool Broken;
+            public event EventHandler ToolsChanged;
+            public int Subscriptions => ToolsChanged?.GetInvocationList().Length ?? 0;
+
+            public Task InitializeAsync(CancellationToken cancellation)
+            {
+                Starts++;
+                ToolsChanged?.Invoke(this, EventArgs.Empty);
+                return Task.CompletedTask;
+            }
+
+            public void Dispose() => Disposals++;
+            public string PromptNotes() => Starts == 0 ? null : "Connected extension";
+
+            public IReadOnlyList<McpToolDefinition> ListTools()
+            {
+                ListCalls++;
+                if (Broken)
+                    throw new InvalidOperationException("Catalog unavailable");
+                return Array.Empty<McpToolDefinition>();
+            }
+
+            public Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation) =>
+                throw new InvalidOperationException("No tools available");
+        }
+
+        [Fact]
+        public async Task Conversation_releases_subscriptions_and_owns_only_its_extensions()
+        {
+            var host = new SessionProbe();
+            var extension = new SessionProbe();
+            var session = new CompositeToolProvider(new[] { host, extension }, new[] { extension });
+            var gateway = session.UseCodeMode();
+            var changes = 0;
+            gateway.ToolsChanged += (_, _) => changes++;
+            await gateway.InitializeAsync(CancellationToken.None);
+
+            Assert.Equal(1, changes);
+            Assert.Equal(1, extension.Starts);
+            Assert.Equal(0, host.Starts);
+            Assert.Contains("Connected extension", gateway.PromptNotes());
+            gateway.ListTools();
+            Assert.Equal(1, host.ListCalls);
+            Assert.Equal(1, extension.ListCalls);
+            gateway.Dispose();
+            gateway.Dispose();
+            Assert.Equal(0, host.Subscriptions);
+            Assert.Equal(0, extension.Subscriptions);
+            Assert.Equal(0, host.Disposals);
+            Assert.Equal(1, extension.Disposals);
+        }
+
+        [Fact]
+        public async Task Catalog_errors_are_distinct_from_a_valid_empty_result()
+        {
+            var source = new SessionProbe { Broken = true };
+            using (var gateway = source.UseCodeMode())
+            {
+                Assert.Throws<InvalidOperationException>(() => gateway.ListTools());
+                foreach (var op in new[] { "search", "execute" })
+                {
+                    var failed = await gateway.CallAsync(op, Args("async () => search('')"), CancellationToken.None);
+                    Assert.True(failed.IsError);
+                    Assert.Contains("Catalog unavailable", failed.Text);
+                }
+                source.Broken = false;
+                var empty = await gateway.CallAsync("search", Args("async () => search('')"), CancellationToken.None);
+                Assert.False(empty.IsError, empty.Text);
+                Assert.Equal("[]", empty.Text);
+            }
+            Assert.Equal(0, source.Subscriptions);
+        }
+
+        [Fact]
+        public async Task Oversized_tool_json_is_never_returned_as_partial_text()
+        {
+            var rig = Create(new CodeModeOptions { MaxToolResultChars = 16 });
+            var result = await rig.Gateway.CallAsync("execute",
+                Args("async () => typeof (await tools.sum_numbers({ numbers: [1,2] }))"), CancellationToken.None);
+            Assert.True(result.IsError);
+            Assert.Contains("exceeds 16", result.Text);
+            var recovered = await rig.Gateway.CallAsync("execute",
+                Args("async () => { try { await tools.sum_numbers({numbers:[2]}); } catch (e) { return await tools.get_text({}); } }"),
+                CancellationToken.None);
+            Assert.Equal("plain text", recovered.Text);
+        }
+
+        [Theory]
+        [InlineData("search")]
+        [InlineData("execute")]
+        public async Task Final_json_fits_exactly_or_fails_without_truncation(string op)
+        {
+            var rig = Create(new CodeModeOptions { MaxResultChars = 5 });
+            var exact = await rig.Gateway.CallAsync(op, Args("async () => [123]"), CancellationToken.None);
+            Assert.Equal("[123]", exact.Text);
+            var large = await rig.Gateway.CallAsync(op, Args("async () => [1234]"), CancellationToken.None);
+            Assert.True(large.IsError);
+            Assert.Contains("JSON result exceeds 5", large.Text);
+            var text = await rig.Gateway.CallAsync(op, Args("async () => 'abcdef'"), CancellationToken.None);
+            Assert.False(text.IsError);
+            Assert.StartsWith("abcde", text.Text);
+            Assert.Contains("of 6 characters", text.Text);
+        }
+
+        [Fact]
+        public async Task Caught_decline_does_not_reclassify_a_later_script_error()
+        {
+            var rig = Create();
+            rig.Confirmations.Decision = ConfirmationDecision.Rejected;
+            var result = await rig.Gateway.CallAsync("execute",
+                Args("async () => { try { await tools.set_note({text:'x'}); } catch (e) { if (e.declined) throw new Error('later failure'); } }"),
+                CancellationToken.None);
+            Assert.True(result.IsError);
+            Assert.False(result.IsDeclined);
+            Assert.Contains("later failure", result.Text);
         }
 
         private sealed class ImageToolProvider : IMcpToolProvider
@@ -386,6 +606,8 @@ namespace NetIntelligentChat.Core.Tests
             var rig = Create();
             var notes = ((IPromptNoteSource)rig.Gateway).PromptNotes();
             Assert.Contains("Code Mode is active", notes);
+            Assert.DoesNotContain("list_levels", notes);
+            Assert.DoesNotContain("list_levels", rig.Gateway.ListTools().Single(t => t.Name == "execute").Description);
             Assert.Contains("tools.<tool_name>", notes);
             Assert.Contains("search", notes);
             Assert.Contains("execute", notes);

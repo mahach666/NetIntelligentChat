@@ -101,7 +101,7 @@ namespace NetIntelligentChat.Core.Data
                 var list = store.List();
                 return new
                 {
-                    sets = list.Select(s => new { set = s.Id, title = s.Title, rows = s.Rows.Count, columns = s.Columns }),
+                    sets = list.Select(s => new { set = s.Id, title = s.Title, rows = s.RowCount, columns = s.Columns }),
                     note = list.Count == 0 ? "There are no sets yet: they are created by search, tree traversal and set_load." : null,
                 };
             }
@@ -109,9 +109,11 @@ namespace NetIntelligentChat.Core.Data
             var offset = Int(args, "offset", 0, 0, int.MaxValue);
             var limit = Int(args, "limit", 30, 1, MaxViewRows);
             var columns = (args["columns"] as JArray)?.Select(t => (string)t).ToArray();
-            var page = set.Rows.Skip(offset).Take(limit).ToList();
-            var result = DataSetPublisher.Page(set.Id, set.Columns, page, offset, set.Rows.Count, columns);
-            if (offset + page.Count < set.Rows.Count)
+            if (columns?.Length == 0) columns = null;
+            var selected = columns == null ? set.Columns : columns.Select(c => set.Columns[set.ColumnIndex(c)]).ToArray();
+            var page = set.ReadPage(offset, limit, columns);
+            var result = DataSetPublisher.Page(set.Id, selected, page, offset, set.RowCount);
+            if (offset + page.Count < set.RowCount)
                 result["next"] = offset + page.Count;
             return result;
         }
@@ -125,10 +127,10 @@ namespace NetIntelligentChat.Core.Data
             if (table.Columns.Length == 0)
                 throw new ToolFailure("The result has no columns.");
             var result = store.Add(table.Columns, table.Rows, Optional(args, "title") ?? "from " + source.Id, out var truncated);
-            var page = DataSetPublisher.Page(result.Id, result.Columns, result.Rows.Take(DataSetPublisher.DefaultPreviewRows).ToList(), 0, result.Rows.Count);
+            var page = DataSetPublisher.Page(result.Id, result.Columns, result.ReadPage(0, DataSetPublisher.DefaultPreviewRows), 0, result.RowCount);
             page["from"] = source.Id;
             var notes = new List<string>();
-            if (result.Rows.Count > DataSetPublisher.DefaultPreviewRows)
+            if (result.RowCount > DataSetPublisher.DefaultPreviewRows)
                 notes.Add("Showing the first " + DataSetPublisher.DefaultPreviewRows + ", the rest: set_view " + result.Id);
             if (truncated)
                 notes.Add("The result is truncated to " + DataSetStore.MaxRowsPerSet + " rows");
@@ -170,9 +172,9 @@ namespace NetIntelligentChat.Core.Data
                 throw new ToolFailure("Could not read the file: " + ex.Message);
             }
             var set = store.Add(loaded.Columns, loaded.Rows, Optional(args, "title") ?? Path.GetFileName(path), out var truncated);
-            var page = DataSetPublisher.Page(set.Id, set.Columns, set.Rows.Take(DataSetPublisher.DefaultPreviewRows).ToList(), 0, set.Rows.Count);
+            var page = DataSetPublisher.Page(set.Id, set.Columns, set.ReadPage(0, DataSetPublisher.DefaultPreviewRows), 0, set.RowCount);
             var notes = new List<string>();
-            if (set.Rows.Count > DataSetPublisher.DefaultPreviewRows)
+            if (set.RowCount > DataSetPublisher.DefaultPreviewRows)
                 notes.Add("Showing the first " + DataSetPublisher.DefaultPreviewRows + ", the rest: set_view " + set.Id);
             if (truncated)
                 notes.Add("The file was not read in full: the limit is " + DataSetStore.MaxRowsPerSet + " rows");
@@ -201,7 +203,7 @@ namespace NetIntelligentChat.Core.Data
                 {
                     Loc.F("File: {0}", path),
                     exists ? Loc.F("Overwriting an existing file ({0} bytes).", new FileInfo(path).Length) : Loc.T("New file."),
-                    Loc.F("Format: {0}, rows: {1}, columns: {2}.", format, set.Rows.Count, columns?.Length ?? set.Columns.Length),
+                    Loc.F("Format: {0}, rows: {1}, columns: {2}.", format, set.RowCount, columns?.Length ?? set.Columns.Length),
                     Loc.F("Columns: {0}", string.Join(", ", columns ?? set.Columns)),
                 },
             };

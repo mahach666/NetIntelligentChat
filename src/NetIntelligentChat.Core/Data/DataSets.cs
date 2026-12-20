@@ -8,6 +8,18 @@ using NetIntelligentChat.Core.Tools;
 
 namespace NetIntelligentChat.Core.Data
 {
+    /// <summary>Optional immutable backing for a set. Projection order is significant.</summary>
+    public interface IDataSetPages
+    {
+        List<object[]> Read(int offset, int limit, string[] columns);
+    }
+
+    /// <summary>Optional sequential projection for data sources with row groups.</summary>
+    public interface IDataSetScan
+    {
+        IEnumerable<object[]> Scan(string[] columns);
+    }
+
     /// <summary>
     /// A table of results that the tools keep in the conversation's memory instead of putting the rows into the model's context.
     /// Values: a string, long, double, bool or null; dates are stored as ISO strings ("2026-12-10T21:04:10"), so they sort as text.
@@ -19,14 +31,62 @@ namespace NetIntelligentChat.Core.Data
             Id = id;
             Title = title;
             Columns = columns;
-            Rows = rows;
+            _rows = rows;
             CreatedUtc = DateTime.UtcNow;
         }
 
         public string Id { get; }
         public string Title { get; }
         public string[] Columns { get; }
-        public List<object[]> Rows { get; }
+        private readonly object _gate = new object();
+        private List<object[]> _rows;
+        private IDataSetPages _pages;
+        private readonly int _count;
+
+        internal DataSet(string id, string title, string[] columns, int count, IDataSetPages pages)
+            : this(id, title, columns, null)
+        {
+            _pages = pages;
+            _count = count;
+        }
+
+        internal IDataSetScan Scanner
+        {
+            get { lock (_gate) return _pages as IDataSetScan; }
+        }
+
+        public int RowCount => _rows?.Count ?? _count;
+
+        // Preserve the mutable list contract for consumers that need the entire set.
+        public List<object[]> Rows
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (_pages != null)
+                    {
+                        _rows = _pages.Read(0, _count, Columns);
+                        _pages = null;
+                    }
+                    return _rows;
+                }
+            }
+        }
+
+        public List<object[]> ReadPage(int offset, int limit, string[] columns = null)
+        {
+            if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
+            if (limit < 0) throw new ArgumentOutOfRangeException(nameof(limit));
+            var indexes = columns?.Select(ColumnIndex).ToArray();
+            lock (_gate)
+            {
+                if (_pages != null)
+                    return _pages.Read(offset, limit, indexes == null ? Columns : indexes.Select(i => Columns[i]).ToArray());
+                var page = _rows.Skip(offset).Take(limit);
+                return indexes == null ? page.ToList() : page.Select(row => indexes.Select(i => row[i]).ToArray()).ToList();
+            }
+        }
         public DateTime CreatedUtc { get; }
 
         /// <summary>The column index by name (case-insensitive). An unknown column is an error listing the real ones.</summary>
@@ -52,6 +112,9 @@ namespace NetIntelligentChat.Core.Data
         public List<string> Column(string name)
         {
             var index = ColumnIndex(name);
+            var scanner = Scanner;
+            if (scanner != null)
+                return scanner.Scan(new[] { Columns[index] }).Select(r => Cells.Text(r[0])).Where(t => t.Length > 0).ToList();
             return Rows.Select(r => Cells.Text(r[index])).Where(t => t.Length > 0).ToList();
         }
     }
@@ -131,6 +194,9 @@ namespace NetIntelligentChat.Core.Data
         private readonly List<DataSet> _sets = new List<DataSet>();
         private int _counter;
 
+        /// <summary>A conversation can opt into paged storage. Returning null keeps the original in-memory rows.</summary>
+        public Func<string[], IReadOnlyList<object[]>, IDataSetPages> PageFactory { get; set; }
+
         /// <summary>Adds a set. If there are more rows than the limit, the extra ones are dropped (<paramref name="truncated"/> reports it).</summary>
         public DataSet Add(string[] columns, IEnumerable<object[]> rows, string title, out bool truncated)
         {
@@ -150,11 +216,13 @@ namespace NetIntelligentChat.Core.Data
                 list.Add(padded);
             }
 
+            var pages = PageFactory?.Invoke(columns, list);
             lock (_gate)
             {
-                var set = new DataSet("s" + (++_counter), title, columns, list);
+                var id = "s" + (++_counter);
+                var set = pages == null ? new DataSet(id, title, columns, list) : new DataSet(id, title, columns, list.Count, pages);
                 _sets.Add(set);
-                while (_sets.Count > MaxSets || (_sets.Count > 1 && _sets.Sum(s => s.Rows.Count) > MaxTotalRows))
+                while (_sets.Count > MaxSets || (_sets.Count > 1 && _sets.Sum(s => s.RowCount) > MaxTotalRows))
                     _sets.RemoveAt(0);
                 return set;
             }
@@ -247,9 +315,9 @@ namespace NetIntelligentChat.Core.Data
             }
 
             var set = store.Add(columns, rows, title, out var truncated);
-            var result = Page(set.Id, set.Columns, set.Rows.Take(previewRows).ToList(), 0, set.Rows.Count);
+            var result = Page(set.Id, set.Columns, set.ReadPage(0, previewRows), 0, set.RowCount);
             var notes = new List<string>();
-            if (set.Rows.Count > previewRows)
+            if (set.RowCount > previewRows)
                 notes.Add("Showing the first " + previewRows + ". The rest is in set " + set.Id + ": set_view (pages), set_transform (filter, sort, group), set_export (file)");
             if (truncated || extraTruncated)
                 notes.Add("The set is truncated to " + DataSetStore.MaxRowsPerSet + " rows" + (extraTruncated ? ": more were found, narrow the conditions" : ""));

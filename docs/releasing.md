@@ -4,7 +4,7 @@ A release is a git tag `vX.Y.Z`. The workflow [`release.yml`](https://github.com
 
 ## Versioning
 
-One version for all three packages, `<Version>` in `Directory.Build.props` (semantic versioning: `MAJOR.MINOR.PATCH`, optionally with a pre-release suffix such as `-beta.1`). The tag must be exactly `v` plus that version, otherwise the workflow stops. The public API is the host API of the Wpf package and the public types of Core; a change that breaks a host is a major change (while the version is `0.x`, a minor change).
+One version for all four packages, `<Version>` in `Directory.Build.props` (semantic versioning: `MAJOR.MINOR.PATCH`, optionally with a pre-release suffix such as `-beta.1`). The tag must be exactly `v` plus that version, otherwise the workflow stops. The public API is the host API of the Wpf package and the public types of Core; a change that breaks a host is a major change (while the version is `0.x`, a minor change).
 
 ## Steps
 
@@ -16,7 +16,7 @@ One version for all three packages, `<Version>` in `Directory.Build.props` (sema
    git tag -a vX.Y.Z -m "NetIntelligentChat X.Y.Z"
    git push origin vX.Y.Z
    ```
-5. The workflow's **release** job runs (Windows): version check, build, tests, UI snapshots, three packages, the bridge zip, `SHA256SUMS.txt`, the GitHub Release.
+5. The workflow's **release** job runs (Windows): version check, build, tests, UI snapshots, four packages, the bridge zip, `SHA256SUMS.txt`, the GitHub Release.
 6. The **nuget** job then starts by itself: the `nuget` environment has no required reviewers, so a pushed tag is all it takes. The job downloads the packages from the release, checks their checksums, signs in to nuget.org without a stored secret and pushes them, then waits until every package is visible in the nuget.org index. A version on nuget.org cannot be deleted or replaced, only unlisted, so tag only a commit you are sure about.
 
 If anything fails after the GitHub Release exists (for example nuget.org refused the push), run **Actions → Release → Run workflow** and type the tag: only the nuget job runs, with the packages of that release.

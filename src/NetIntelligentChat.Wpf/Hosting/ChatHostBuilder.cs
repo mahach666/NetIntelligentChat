@@ -50,6 +50,7 @@ namespace NetIntelligentChat.Wpf.Hosting
         internal ChatContext ContextValue { get; private set; } = ChatContext.None;
         internal IChatSurface SurfaceValue { get; private set; }
         internal Func<ChatHostServices, IMcpToolProvider> ToolsFactory { get; private set; }
+        internal CodeModeOptions CodeMode { get; private set; }
         internal List<IChatModule> Modules { get; } = new List<IChatModule>();
         internal string LocalAppDataValue { get; private set; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         internal ISecretProtector ProtectorValue { get; private set; }
@@ -80,6 +81,14 @@ namespace NetIntelligentChat.Wpf.Hosting
         public ChatHostBuilder Tools(Func<ChatHostServices, IMcpToolProvider> factory)
         {
             ToolsFactory = factory;
+            return this;
+        }
+
+        /// <summary>Expose discovery and JavaScript execution for all built-in agent tools, including modules
+        /// added later. The external MCP endpoint and ACP engines keep the application's original tools.</summary>
+        public ChatHostBuilder UseCodeMode(CodeModeOptions options = null)
+        {
+            CodeMode = options ?? new CodeModeOptions();
             return this;
         }
 

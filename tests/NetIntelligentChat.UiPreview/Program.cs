@@ -17,6 +17,7 @@ using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.History;
 using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Tools;
 using NetIntelligentChat.Demo;
 using NetIntelligentChat.Wpf;
 using NetIntelligentChat.Wpf.Hosting;
@@ -92,6 +93,7 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("ja-light-connections", () => Scenarios.Connections(work, ThemeModes.Dark, output, "ja", check: false));
             failures += Run("language-switch", () => Scenarios.LanguageSwitch(work, output));
             failures += Run("settings-changed-while-busy", () => Scenarios.SettingsChangedWhileBusy(work));
+            failures += Run("code-mode", () => Scenarios.CodeMode(work));
             failures += Run("external-mcp", () => Scenarios.ExternalMcp(work));
 
             app.Shutdown();
@@ -207,6 +209,31 @@ namespace NetIntelligentChat.UiPreview
 
     internal static class Scenarios
     {
+        public static void CodeMode(string work)
+        {
+            var builder = new ChatHostBuilder(new ChatProfile(), Dispatcher.CurrentDispatcher)
+                .DataRoot(Path.Combine(work, Guid.NewGuid().ToString("N")))
+                .Protector(new PlainSecretProtector())
+                .Tools(s => new ToolSet(s.Mode, s.Confirmations)
+                    .Read("get_title", "Title", ToolArgs.Schema(new JObject()),
+                        (_, _) => System.Threading.Tasks.Task.FromResult<object>("Example")))
+                .UseCodeMode()
+                .Module(new NetIntelligentChat.Core.Modules.DataSetsModule());
+            using (var host = builder.Build())
+            using (var session = (IToolSession)host.BuildBuiltInTools(host.Settings, null, out _))
+            {
+                session.InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
+                if (host.Tools.ListTools().Single().Name != "get_title")
+                    throw new InvalidOperationException("Code Mode changed the external tool catalog.");
+                if (!session.ListTools().Select(t => t.Name).SequenceEqual(new[] { "search", "execute" }))
+                    throw new InvalidOperationException("Unexpected built-in catalog.");
+                var args = new JObject { ["code"] = "async () => [await tools.get_title({}), describe('set_view').name]" };
+                var result = session.CallAsync("execute", args, CancellationToken.None).GetAwaiter().GetResult();
+                if (result.IsError || result.Text != "[\"Example\",\"set_view\"]")
+                    throw new InvalidOperationException("Code Mode did not include both providers: " + result.Text);
+            }
+        }
+
         public static void Welcome(string work, string theme, string output)
         {
             var host = CreateHost(work, theme, configured: true);

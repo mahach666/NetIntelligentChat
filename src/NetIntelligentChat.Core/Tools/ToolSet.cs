@@ -45,10 +45,13 @@ namespace NetIntelligentChat.Core.Tools
             _confirmations = confirmations ?? throw new ArgumentNullException(nameof(confirmations));
             _log = log;
             _confirmTimeout = confirmTimeout ?? DefaultConfirmTimeout;
-            _mode.Changed += (s, e) => ToolsChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        public event EventHandler ToolsChanged;
+        public event EventHandler ToolsChanged
+        {
+            add => _mode.Changed += value;
+            remove => _mode.Changed -= value;
+        }
 
         /// <summary>A read-only tool. <paramref name="describe"/>: the call label for the chat window (optional).</summary>
         public ToolSet Read(string name, string description, JObject schema, Func<JObject, CancellationToken, Task<object>> run, Func<JObject, string> describe = null)

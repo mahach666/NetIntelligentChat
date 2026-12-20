@@ -17,8 +17,10 @@ namespace BinaryConsumer
                 ToolServerName = "smoke",
                 SystemPrompt = "You are a test.",
             };
-            return new ChatHostBuilder(profile, ui).StandardModules().Build();
+            return new ChatHostBuilder(profile, ui).StandardModules().UseCodeMode().Build();
         }
+
+        public static bool UseParquet => NetIntelligentChat.Parquet.ParquetTable.ShouldStore("auto", 1024);
 
         public static int Languages => LanguageCodes.Languages.Count;
     }

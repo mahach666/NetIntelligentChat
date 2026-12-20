@@ -9,7 +9,7 @@ using NetIntelligentChat.Core.Tools;
 namespace NetIntelligentChat.Core.Data
 {
     /// <summary>A chain of set transformations: filter, columns, sort, group, computed columns, combining sets.</summary>
-    public static class DataSetOps
+    public static partial class DataSetOps
     {
         private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
 
@@ -32,9 +32,12 @@ namespace NetIntelligentChat.Core.Data
         {
             if (steps == null || steps.Count == 0)
                 throw new ToolFailure("No steps given (steps): for example [{\"where\":[{\"column\":\"type\",\"op\":\"eq\",\"value\":\"Project\"}]},{\"sort\":[\"-modified\"]},{\"limit\":50}].");
-            var table = new Table { Columns = source.Columns.ToArray(), Rows = source.Rows.ToList() };
-            var number = 0;
-            foreach (var token in steps)
+            var scanner = source.Scanner;
+            var number = scanner == null ? 0 : ScanPrefix(steps);
+            var table = number == 0
+                ? new Table { Columns = source.Columns.ToArray(), Rows = source.Rows.ToList() }
+                : Query(source.Columns, scanner.Scan, new JArray(steps.Take(number)), out _);
+            foreach (var token in steps.Skip(number))
             {
                 number++;
                 if (!(token is JObject step) || step.Properties().Count() != 1)
@@ -118,15 +121,26 @@ namespace NetIntelligentChat.Core.Data
             public JToken Value;
         }
 
+        private static string InputColumn(JObject spec)
+        {
+            var column = (string)spec["column"];
+            var field = (string)spec["field"];
+            if (column != null && field != null && !string.Equals(column, field, StringComparison.OrdinalIgnoreCase))
+                throw new ToolFailure("Conflicting column and field. Specify one input column.");
+            return column ?? field;
+        }
+
         private static List<Condition> Conditions(JToken arg)
         {
+            if (arg is JArray conditions && conditions.Any(item => !(item is JObject)))
+                throw new ToolFailure("Expected condition objects.");
             var list = new List<Condition>();
             var items = arg is JArray array ? array.OfType<JObject>().ToList() : (arg is JObject single ? new List<JObject> { single } : null);
             if (items == null || items.Count == 0)
                 throw new ToolFailure("Expected a list of conditions [{\"column\":\"...\",\"op\":\"eq\",\"value\":...}].");
             foreach (var item in items)
             {
-                var column = (string)item["column"];
+                var column = InputColumn(item);
                 if (string.IsNullOrWhiteSpace(column))
                     throw new ToolFailure("The condition has no column.");
                 list.Add(new Condition { Column = column, Op = ((string)item["op"] ?? "eq").Trim(), Value = item["value"] });
@@ -264,93 +278,8 @@ namespace NetIntelligentChat.Core.Data
 
         private static void Group(Table table, JObject arg)
         {
-            var by = (arg["by"] as JArray)?.Select(t => (string)t).ToList() ?? new List<string>();
-            var byIndexes = by.Select(n => table.Index(n)).ToArray();
-            var aggs = (arg["aggs"] as JArray)?.OfType<JObject>().ToList() ?? new List<JObject>();
-            if (aggs.Count == 0)
-                aggs.Add(new JObject { ["op"] = "count", ["as"] = "count" });
-
-            var specs = aggs.Select(a =>
-            {
-                var op = ((string)a["op"] ?? "count").Trim();
-                var column = (string)a["column"];
-                var name = (string)a["as"] ?? (op == "count" || column == null ? op : op + "_" + column);
-                if (op != "count" && column == null)
-                    throw new ToolFailure(op + " needs a column.");
-                return new { Op = op, Index = column == null ? -1 : table.Index(column), Name = name };
-            }).ToList();
-
-            var groups = new List<KeyValuePair<string, List<object[]>>>();
-            var lookup = new Dictionary<string, List<object[]>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var row in table.Rows)
-            {
-                var key = string.Join("\u001f", byIndexes.Select(i => Cells.Text(row[i])));
-                if (!lookup.TryGetValue(key, out var list))
-                {
-                    list = new List<object[]>();
-                    lookup[key] = list;
-                    groups.Add(new KeyValuePair<string, List<object[]>>(key, list));
-                }
-                list.Add(row);
-            }
-            if (byIndexes.Length == 0 && groups.Count == 0)
-                groups.Add(new KeyValuePair<string, List<object[]>>("", new List<object[]>()));
-
-            var rows = new List<object[]>();
-            foreach (var group in groups)
-            {
-                var first = group.Value.FirstOrDefault();
-                var output = new List<object>();
-                foreach (var i in byIndexes)
-                    output.Add(first?[i]);
-                foreach (var spec in specs)
-                    output.Add(Aggregate(spec.Op, spec.Index, group.Value));
-                rows.Add(output.ToArray());
-            }
-            table.Columns = by.Select((n, i) => table.Columns[byIndexes[i]]).Concat(specs.Select(s => s.Name)).ToArray();
-            table.Rows = rows;
-        }
-
-        private static object Aggregate(string op, int index, List<object[]> rows)
-        {
-            switch (op)
-            {
-                case "count": return (long)rows.Count;
-                case "countDistinct": return (long)rows.Select(r => Cells.Text(r[index])).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-                case "sum":
-                case "avg":
-                {
-                    var numbers = Numbers(rows, index);
-                    if (numbers.Count == 0)
-                        return null;
-                    var sum = numbers.Sum();
-                    return op == "sum" ? Whole(sum) : Round(sum / numbers.Count);
-                }
-                case "min":
-                case "max":
-                {
-                    var values = rows.Select(r => r[index]).Where(v => !Cells.IsEmpty(v)).ToList();
-                    if (values.Count == 0)
-                        return null;
-                    return op == "min" ? values.Aggregate((a, b) => Cells.Compare(a, b) <= 0 ? a : b) : values.Aggregate((a, b) => Cells.Compare(a, b) >= 0 ? a : b);
-                }
-                case "first": return rows.Select(r => r[index]).FirstOrDefault(v => !Cells.IsEmpty(v));
-                case "list":
-                    return string.Join("; ", rows.Select(r => Cells.Text(r[index])).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(20));
-                default:
-                    throw new ToolFailure("unknown aggregation “" + op + "”. Available: count, countDistinct, sum, avg, min, max, first, list.");
-            }
-        }
-
-        private static List<double> Numbers(List<object[]> rows, int index)
-        {
-            var list = new List<double>();
-            foreach (var row in rows)
-            {
-                if (Cells.TryNumber(row[index], out var n))
-                    list.Add(n);
-            }
-            return list;
+            var reduce = BindGroup(table, arg, name => table.Index(name));
+            table.Rows = reduce(table.Rows).ToList();
         }
 
         private static object Whole(double value) => Math.Abs(value - Math.Round(value)) < 1e-9 && Math.Abs(value) < long.MaxValue ? (object)(long)Math.Round(value) : Round(value);

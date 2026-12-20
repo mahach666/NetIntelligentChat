@@ -52,7 +52,6 @@ namespace NetIntelligentChat.Core.Tools
             _maxReadBytes = Math.Max(4, Math.Min(maxReadKb, 4096)) * 1024;
             _log = log;
             _all = BuildDefinitions();
-            _mode.Changed += (s, e) => ToolsChanged?.Invoke(this, EventArgs.Empty);
         }
 
         private static Func<FolderPolicy> PolicyOf(FolderPolicy policy)
@@ -62,7 +61,11 @@ namespace NetIntelligentChat.Core.Tools
             return () => policy;
         }
 
-        public event EventHandler ToolsChanged;
+        public event EventHandler ToolsChanged
+        {
+            add => _mode.Changed += value;
+            remove => _mode.Changed -= value;
+        }
 
         public IReadOnlyList<McpToolDefinition> AllTools => _all;
 

@@ -40,6 +40,7 @@ namespace NetIntelligentChat.Core.Tools
         private readonly IReadOnlyList<IMcpToolProvider> _providers;
         private readonly IReadOnlyCollection<IMcpToolProvider> _owned;
         private readonly Data.DataSetStore _dataSets;
+        private int _disposed;
 
         /// <param name="providers">Providers in priority order.</param>
         /// <param name="owned">The ones the set owns: they are prepared and released together with it. The host's tools are shared and are not included.</param>
@@ -49,10 +50,12 @@ namespace NetIntelligentChat.Core.Tools
             _providers = providers ?? throw new ArgumentNullException(nameof(providers));
             _owned = owned ?? new IMcpToolProvider[0];
             foreach (var provider in _providers)
-                provider.ToolsChanged += (s, e) => ToolsChanged?.Invoke(this, EventArgs.Empty);
+                provider.ToolsChanged += OnToolsChanged;
         }
 
         public event EventHandler ToolsChanged;
+
+        private void OnToolsChanged(object sender, EventArgs args) => ToolsChanged?.Invoke(this, args);
 
         public IReadOnlyList<McpToolDefinition> ListTools()
         {
@@ -109,6 +112,10 @@ namespace NetIntelligentChat.Core.Tools
 
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+            foreach (var provider in _providers)
+                provider.ToolsChanged -= OnToolsChanged;
             foreach (var provider in _owned.OfType<IDisposable>())
             {
                 try
