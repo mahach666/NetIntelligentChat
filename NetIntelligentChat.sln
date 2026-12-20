@@ -29,6 +29,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CliLive", "tools\CliLive\Cl
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KnowledgeLive", "tools\KnowledgeLive\KnowledgeLive.csproj", "{D13D89E1-133E-4D3A-9632-CFC6F9282821}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NetIntelligentChat.Parquet", "src\NetIntelligentChat.Parquet\NetIntelligentChat.Parquet.csproj", "{F61437D3-D596-4B47-9AF9-8E5BC2B2205E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -38,6 +40,10 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{F61437D3-D596-4B47-9AF9-8E5BC2B2205E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F61437D3-D596-4B47-9AF9-8E5BC2B2205E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F61437D3-D596-4B47-9AF9-8E5BC2B2205E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F61437D3-D596-4B47-9AF9-8E5BC2B2205E}.Release|Any CPU.Build.0 = Release|Any CPU
 		{02C6FB45-D09B-4ADF-A872-6DE3C14CCB9E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{02C6FB45-D09B-4ADF-A872-6DE3C14CCB9E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{02C6FB45-D09B-4ADF-A872-6DE3C14CCB9E}.Release|Any CPU.ActiveCfg = Release|Any CPU
@@ -80,6 +86,7 @@ Global
 		{D13D89E1-133E-4D3A-9632-CFC6F9282821}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{F61437D3-D596-4B47-9AF9-8E5BC2B2205E} = {EE8043F1-FEFD-4E27-B059-96661E19F7BF}
 		{02C6FB45-D09B-4ADF-A872-6DE3C14CCB9E} = {EE8043F1-FEFD-4E27-B059-96661E19F7BF}
 		{98DB6425-A979-4D97-B251-8D78B280A1FE} = {EE8043F1-FEFD-4E27-B059-96661E19F7BF}
 		{8605B618-8840-4163-94E2-AA297F110DEE} = {EE8043F1-FEFD-4E27-B059-96661E19F7BF}

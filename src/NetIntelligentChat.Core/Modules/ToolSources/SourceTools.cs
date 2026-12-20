@@ -40,10 +40,13 @@ namespace NetIntelligentChat.Core.Modules
             _tools = tools;
             _timeout = timeout;
             _log = log;
-            _tools.ToolsChanged += (s, e) => ToolsChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        public event EventHandler ToolsChanged;
+        public event EventHandler ToolsChanged
+        {
+            add => _tools.ToolsChanged += value;
+            remove => _tools.ToolsChanged -= value;
+        }
 
         /// <summary>The source identifier: the prefix of the tool names.</summary>
         public string SourceId => _id;

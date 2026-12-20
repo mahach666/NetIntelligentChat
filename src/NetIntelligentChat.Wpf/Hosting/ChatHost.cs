@@ -27,6 +27,7 @@ namespace NetIntelligentChat.Wpf.Hosting
     {
         private readonly IChatSurface _surface;
         private readonly List<IChatModule> _modules;
+        private readonly CodeModeOptions _codeMode;
         private readonly ExternalMcpHost _externalMcp;
         private readonly object _gate = new object();
         private readonly Func<string> _hostLanguage;
@@ -49,6 +50,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             Context = builder.ContextValue;
             _surface = builder.SurfaceValue;
             _modules = builder.Modules.ToList();
+            _codeMode = builder.CodeMode;
             Protector = builder.ProtectorValue ?? new DpapiProtector(Profile.ProductId + ".settings.v1");
             UiIds.Prefix = Profile.AutomationPrefix;
             ChatTheme.HostPrefersDark = builder.HostThemeValue;
@@ -371,7 +373,7 @@ namespace NetIntelligentChat.Wpf.Hosting
         /// The tool set of the built-in agent: the application's tools are always first, then what the plugged-in modules added
         /// (files, web, extensions). External engines get only the application's tools (through the bridge).
         /// </summary>
-        private IMcpToolProvider BuildBuiltInTools(ChatSettings settings, IChatSink sink, out PromptCapabilities capabilities)
+        internal IMcpToolProvider BuildBuiltInTools(ChatSettings settings, IChatSink sink, out PromptCapabilities capabilities)
         {
             capabilities = new PromptCapabilities();
             var providers = new List<IMcpToolProvider> { Tools };
@@ -396,7 +398,12 @@ namespace NetIntelligentChat.Wpf.Hosting
             };
             foreach (var module in _modules.OfType<IToolModule>())
                 module.ContributeTools(context);
-            return providers.Count == 1 && dataSets == null ? Tools : new CompositeToolProvider(providers, owned, dataSets);
+            if (_codeMode == null && providers.Count == 1 && dataSets == null && owned.Count == 0)
+                return Tools;
+
+            // The conversation owns the composite. Application tools are shared across conversations.
+            var session = new CompositeToolProvider(providers, owned, dataSets);
+            return _codeMode == null ? session : session.UseCodeMode(_codeMode);
         }
 
         /// <summary>The provider's model list (GET /models). The result is saved in the settings as a cache for the drop-down list.</summary>

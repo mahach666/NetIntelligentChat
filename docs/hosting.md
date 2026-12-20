@@ -40,6 +40,10 @@ Two ways:
 
 Call every SDK of your application that needs its own thread (Pilot, Revit) through `services.Ui`, the dispatcher you gave to `ChatHostBuilder`.
 
+### Code Mode
+
+Call [`UseCodeMode()`](code-mode.md) on the builder to expose the complete conversation catalog to the built-in agent through `search` and `execute`. You can pass a `CodeModeOptions` instance to customize names and limits. The setting applies to all enabled modules regardless of registration order. It leaves the external MCP endpoint and ACP engines unchanged.
+
 ## 5. Modules
 
 `StandardModules()`, or one by one: `Module(new FilesModule())`, `Module(new WebModule())`, `Module(new McpExtensionsModule())`, `Module(new ExternalMcpModule())`, `Module(new UserContentModule())`, `Module(new DataSetsModule())`, `Module(new ToolSourcesModule())`, `Module(new AccountsModule())` (the sign-in button of the settings, see [Connecting models](connections.md)) and `Module(new ExternalEnginesModule())` (the last one only in a build with `NIC_ENGINES`; the bridge goes to `bridge\nic-bridge.exe` next to the assembly, see the demo project). The settings window shows only the pages of the connected modules.

@@ -4,6 +4,21 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-20
+
+### Added
+- Parse Code Mode expressions and statement bodies before execution. Support catalog lookup via tools.search and tools.describe when not registered by a host. Allow field as an alias for column in filters and aggregations.
+- Add adaptive Parquet storage policy, sequential column projection and streaming filters and aggregations for result sets.
+- Support optional paged result storage and an independent `NetIntelligentChat.Parquet` package with typed, projected reads.
+- Code Mode search now includes compact argument lists and prioritizes exact names. Both discovery and execution scripts can request multiple schemas with `describe([name1, name2])`.
+- `ChatHostBuilder.UseCodeMode()` exposes the complete built-in conversation catalog through two tools. Module order does not affect coverage. A standalone provider can use `provider.UseCodeMode(options)`.
+
+### Fixed
+- Accept Code Mode function bodies starting with `const` or `return` before evaluation, without retrying tool calls.
+- Release tool change subscriptions when a conversation closes. Preserve extension startup, prompt notes and disposal.
+- Report catalog failures and oversized structured results explicitly. Oversized intermediate results reject the call before JavaScript can mistake a partial JSON document for text.
+- Preserve the declined confirmation state on uncaught refusals. Use application-independent discovery examples and honor the current confirmation policy.
+
 ## [0.1.13] - 2026-12-19
 
 ### Added

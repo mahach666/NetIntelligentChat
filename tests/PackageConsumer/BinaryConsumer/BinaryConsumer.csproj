@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <PackageReference Include="NetIntelligentChat.Wpf" Version="$(Version)" />
+    <PackageReference Include="NetIntelligentChat.Parquet" Version="$(Version)" />
   </ItemGroup>
 
 </Project>

@@ -13,6 +13,14 @@ using NetIntelligentChat.Core.Mcp;
 
 namespace NetIntelligentChat.Core.Tools
 {
+    /// <summary>Code Mode for hosts that supply their own provider or transport.</summary>
+    public static class CodeModeExtensions
+    {
+        /// <summary>The gateway manages a wrapped IToolSession. Plain providers stay caller-owned.</summary>
+        public static CodeModeToolProvider UseCodeMode(this IMcpToolProvider source, CodeModeOptions options = null) =>
+            new CodeModeToolProvider(source, options);
+    }
+
     /// <summary>Limits and names of the Code Mode gateway.</summary>
     public sealed class CodeModeOptions
     {
@@ -22,10 +30,10 @@ namespace NetIntelligentChat.Core.Tools
         /// <summary>Name of the code execution tool exposed to the model. Default: execute.</summary>
         public string ExecuteToolName { get; set; } = "execute";
 
-        /// <summary>Maximum characters of the value returned by execute. Longer values are truncated with a note.</summary>
+        /// <summary>Maximum characters returned by search or execute. Oversized JSON fails. Long text is marked and shortened.</summary>
         public int MaxResultChars { get; set; } = 120000;
 
-        /// <summary>Maximum characters of one upstream tool result passed into a script.</summary>
+        /// <summary>Maximum characters per upstream result. Larger results reject the tool call before parsing.</summary>
         public int MaxToolResultChars { get; set; } = 250000;
 
         /// <summary>Maximum number of upstream tool calls in one execute script.</summary>
@@ -66,12 +74,13 @@ namespace NetIntelligentChat.Core.Tools
     /// environment or CLR access; every upstream call goes through the wrapped provider and therefore keeps its access mode,
     /// confirmation cards, file policy, logging and result sets.
     /// </summary>
-    public sealed class CodeModeToolProvider : IMcpToolProvider, IPromptNoteSource, IToolDescriber
+    public sealed class CodeModeToolProvider : IToolSession, IPromptNoteSource, IToolDescriber
     {
         private const int MaxSearchLimit = 100;
 
         private readonly IMcpToolProvider _source;
         private readonly CodeModeOptions _options;
+        private int _disposed;
         private readonly SemaphoreSlim _callGate = new SemaphoreSlim(1, 1);
 
         public CodeModeToolProvider(IMcpToolProvider source, CodeModeOptions options = null)
@@ -91,24 +100,51 @@ namespace NetIntelligentChat.Core.Tools
 
         private void OnSourceToolsChanged(object sender, EventArgs e) => ToolsChanged?.Invoke(this, EventArgs.Empty);
 
+        public Task InitializeAsync(CancellationToken cancellation) =>
+            (_source as IToolSession)?.InitializeAsync(cancellation) ?? Task.CompletedTask;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+            _source.ToolsChanged -= OnSourceToolsChanged;
+            (_source as IToolSession)?.Dispose();
+        }
+
         public IReadOnlyList<McpToolDefinition> ListTools()
         {
-            var available = SafeListTools(_source);
-            var hasWrite = available.Any(t => !t.ReadOnly);
+            var hasWrite = ReadCatalog().Any(t => !t.ReadOnly);
             return new[]
             {
                 new McpToolDefinition(_options.SearchToolName, SearchDescription(), CodeSchema(), true),
-                new McpToolDefinition(_options.ExecuteToolName, ExecuteDescription(), CodeSchema(), !hasWrite),
+                new McpToolDefinition(_options.ExecuteToolName, ExecuteDescription(!hasWrite), CodeSchema(), !hasWrite),
             };
         }
 
         public async Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation)
         {
-            if (string.Equals(name, _options.SearchToolName, StringComparison.Ordinal))
-                return await RunSearchAsync(arguments, cancellation).ConfigureAwait(false);
-            if (string.Equals(name, _options.ExecuteToolName, StringComparison.Ordinal))
-                return await RunExecuteAsync(arguments, cancellation).ConfigureAwait(false);
-            return McpToolResult.Error("Unknown tool: " + name + ". Code Mode exposes only " + _options.SearchToolName + " and " + _options.ExecuteToolName + ".");
+            var search = string.Equals(name, _options.SearchToolName, StringComparison.Ordinal);
+            if (!search && !string.Equals(name, _options.ExecuteToolName, StringComparison.Ordinal))
+                return McpToolResult.Error("Unknown tool: " + name + ". Code Mode exposes only " + _options.SearchToolName + " and " + _options.ExecuteToolName + ".");
+
+            var code = arguments?["code"];
+            if (code?.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)code))
+                return McpToolResult.Error("Code Mode requires a non-empty `code` string (an async arrow function).");
+
+            cancellation.ThrowIfCancellationRequested();
+            List<ToolMeta> catalog;
+            try
+            {
+                catalog = ReadCatalog().Select(t => new ToolMeta(t)).ToList();
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException))
+            {
+                return McpToolResult.Error("Code Mode could not load the tool catalog: " + DescribeException(ex));
+            }
+
+            return search
+                ? await RunSearchAsync((string)code, catalog, cancellation).ConfigureAwait(false)
+                : await RunExecuteAsync((string)code, catalog, cancellation).ConfigureAwait(false);
         }
 
         public string Describe(string toolName, JObject arguments)
@@ -123,56 +159,40 @@ namespace NetIntelligentChat.Core.Tools
         public string PromptNotes()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("Code Mode is active for the application's tools: only two tools are exposed to you, `" + _options.SearchToolName + "` and `" + _options.ExecuteToolName + "`.");
-            sb.AppendLine("Tool names mentioned in the host instructions above are NOT direct tools in this chat: call them from JavaScript inside `" + _options.ExecuteToolName + "` as `await tools.<tool_name>(argsObject)`.");
-            sb.AppendLine("First call `" + _options.SearchToolName + "` with an async arrow function such as `async () => search(\"wall\")`; `search(query, limit?)` returns ranked `{name, summary, readOnly}` rows and `describe(name)` returns `{name, description, readOnly, signature, inputSchema}`. Use `describe` to get exact names, signatures and parameters.");
-            sb.AppendLine("Then call `" + _options.ExecuteToolName + "` with an async arrow function such as `async () => { const levels = await tools.list_levels({}); return levels; }`. Tools return parsed JSON objects when their text is JSON and strings otherwise; errors and declined confirmations reject the promise with an Error (use try/catch when an error is recoverable). Return only concise JSON-serializable data (objects are serialized, strings are returned as-is).");
-            sb.AppendLine("All tool calls keep the same read/write mode, confirmation cards, file policy, result sets and logging as direct calls; writes still need the user's confirmation. The sandbox has no file system, network, environment, process or CLR access. Use `search`/`describe` inside execute too if needed; the limits are " + _options.MaxToolCalls.ToString(CultureInfo.InvariantCulture) + " tool calls and " + _options.MaxStatements.ToString(CultureInfo.InvariantCulture) + " script statements per call; tool calls are serialized and un-awaited calls are cancelled before execute returns.");
-            sb.AppendLine("After writes verify the result with read tools and report any remaining tool errors or data honestly.");
+            var notes = (_source as IPromptNoteSource)?.PromptNotes();
+            if (!string.IsNullOrWhiteSpace(notes))
+                sb.AppendLine(notes);
+            sb.AppendLine("Code Mode is active. Use `" + _options.SearchToolName + "` for discovery and `" + _options.ExecuteToolName + "` to call the tools described above.");
+            sb.AppendLine("Use async JavaScript functions. If the name and arguments are known, go straight to " + _options.ExecuteToolName + " with await tools.<tool_name>(argsObject) or await tools.call(name, argsObject). Otherwise get several signatures in one search script. Use describe(['name1','name2']) only for full schemas.");
+            sb.AppendLine("Await every call. Return only the fields needed. Respect the active access mode. Stop on a declined action. Verify writes before retrying because completed operations are not rolled back.");
             return sb.ToString();
         }
 
         private static JObject CodeSchema() => ToolArgs.Schema(new JObject
         {
-            ["code"] = ToolArgs.Str("JavaScript async arrow function, for example async () => { ... }"),
+            ["code"] = ToolArgs.Str("JavaScript async arrow function, its body with return, or a single expression. Each call has fresh variables."),
         }, "code");
 
         private string SearchDescription()
         {
-            return "Code Mode search: discover tools without loading the full catalog into context. `code` is a JavaScript async arrow function. " +
-                "Inside it call `search(query, limit?)` to get ranked matches `[{name, summary, readOnly}]` and `describe(name)` to get full `{name, description, readOnly, signature, inputSchema}`. " +
-                "Return only the fields or names you need; a returned string is returned as-is, any other value is JSON-serialized. No application tool is called by search.";
+            return "Discover tools without calling them. Pass code like async () => search('query', 3) for [{name, args, summary, readOnly}]. " +
+                "args lists object fields (? means optional). Combine queries in one script. Only for full schemas use describe(name) or describe([name1, name2]) for an ordered array. Missing tools return null.";
         }
 
-        private string ExecuteDescription()
+        private string ExecuteDescription(bool readOnly)
         {
-            var readOnly = !SafeListTools(_source).Any(t => !t.ReadOnly);
-            return "Code Mode execute: run JavaScript against the application's tools. `code` is a JavaScript async arrow function, for example `async () => { const levels = await tools.list_levels({}); return levels; }`. " +
-                "Inside it call any available tool as `await tools.<tool_name>(argsObject)` or `await tools.call(name, argsObject)`; use the `" + _options.SearchToolName + "` tool first to discover names and signatures (`search(query)` and `describe(name)` helpers are also available here). " +
+            return "Run an async JavaScript function. When arguments are known, skip discovery. Example: async () => { const r = await tools.call('name', {id: 1}); return r.id; }. " +
+                "Use await tools.<tool_name>(argsObject) or await tools.call(name, argsObject). Combine related steps in one script. search(query, limit) and describe(nameOrNames) work here too. " +
                 "Upstream objects are parsed from JSON; errors and declined confirmations reject the promise with an Error. Return a concise JSON-serializable value; objects are serialized and strings returned as-is. " +
-                "Tool calls keep the same access mode, confirmation cards, file policy, result sets and logging as direct calls" + (readOnly ? " (the wrapped tools are currently read-only)." : "; writes still ask the user for confirmation.") +
+                "Tool calls keep the same access mode, confirmation cards, file policy, result sets and logging as direct calls" + (readOnly ? " (the wrapped tools are currently read-only)." : "; the active confirmation policy applies.") +
                 " Sandbox limits: " + _options.MaxToolCalls.ToString(CultureInfo.InvariantCulture) + " tool calls, " + _options.MaxStatements.ToString(CultureInfo.InvariantCulture) + " statements, " + _options.MaxArraySize.ToString(CultureInfo.InvariantCulture) + " array elements, " + _options.MaxStringLength.ToString(CultureInfo.InvariantCulture) + " characters per repeat/pad string; tool calls are serialized; no filesystem, network, environment or CLR access.";
         }
 
-        private static IReadOnlyList<McpToolDefinition> SafeListTools(IMcpToolProvider provider)
-        {
-            try
-            {
-                return provider.ListTools() ?? new McpToolDefinition[0];
-            }
-            catch (Exception)
-            {
-                return new McpToolDefinition[0];
-            }
-        }
+        private IReadOnlyList<McpToolDefinition> ReadCatalog() =>
+            _source.ListTools() ?? throw new InvalidOperationException("The tool provider returned a null catalog.");
 
-        private async Task<McpToolResult> RunSearchAsync(JObject arguments, CancellationToken cancellation)
+        private async Task<McpToolResult> RunSearchAsync(string code, List<ToolMeta> catalog, CancellationToken cancellation)
         {
-            var code = arguments != null ? (string)arguments["code"] : null;
-            if (string.IsNullOrWhiteSpace(code))
-                return McpToolResult.Error("Code Mode search requires a non-empty `code` argument (an async arrow function).");
-            var tools = SafeListTools(_source);
-            var catalog = tools.Select(t => new ToolMeta(t)).ToList();
             try
             {
                 var engine = CreateEngine();
@@ -193,19 +213,15 @@ namespace NetIntelligentChat.Core.Tools
             }
         }
 
-        private async Task<McpToolResult> RunExecuteAsync(JObject arguments, CancellationToken cancellation)
+        private async Task<McpToolResult> RunExecuteAsync(string code, List<ToolMeta> catalog, CancellationToken cancellation)
         {
-            var code = arguments != null ? (string)arguments["code"] : null;
-            if (string.IsNullOrWhiteSpace(code))
-                return McpToolResult.Error("Code Mode execute requires a non-empty `code` argument (an async arrow function).");
-            var available = SafeListTools(_source);
-            var catalog = available.Select(t => new ToolMeta(t)).ToList();
             var names = new HashSet<string>(catalog.Select(m => m.Definition.Name), StringComparer.Ordinal);
             var images = new List<ToolImage>();
             var imageLock = new object();
             var pending = new List<Task>();
             var pendingLock = new object();
             var calls = 0;
+            var sawDecline = false;
             using (var callCts = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
             {
                 var callToken = callCts.Token;
@@ -246,9 +262,15 @@ namespace NetIntelligentChat.Core.Tools
                                     }
                                 }
                             }
+                            if (result.IsDeclined)
+                                sawDecline = true;
                             if (result.IsError || result.IsDeclined)
                                 return ToolEnvelopeError(string.IsNullOrEmpty(result.Text) ? (result.IsDeclined ? "The user declined the action." : "Tool " + name + " failed.") : result.Text, result.IsDeclined);
-                            return ToolEnvelopeOk(TrimText(result.Text ?? "", _options.MaxToolResultChars));
+                            // A truncated JSON object would silently become a string in JavaScript.
+                            if (_options.MaxToolResultChars > 0 && result.Text?.Length > _options.MaxToolResultChars)
+                                return ToolEnvelopeError("Result of " + name + " exceeds " + _options.MaxToolResultChars.ToString(CultureInfo.InvariantCulture) +
+                                    " characters. Request fewer rows or fields. Check any changes before retrying.", false);
+                            return ToolEnvelopeOk(result.Text);
                         }
                         catch (OperationCanceledException)
                         {
@@ -276,7 +298,7 @@ namespace NetIntelligentChat.Core.Tools
                     InstallStringGuards(engine);
                     await engine.ExecuteAsync(ExecuteBootstrap, cancellationToken: cancellation).ConfigureAwait(false);
                     var result = await engine.EvaluateAsync(WrapScript(code), cancellationToken: cancellation).ConfigureAwait(false);
-                    var text = TrimText(FormatFinalValue(result, _options.MaxResultChars), _options.MaxResultChars);
+                    var text = FormatFinalValue(result, _options.MaxResultChars);
                     List<ToolImage> attached;
                     lock (imageLock)
                         attached = images.Count == 0 ? null : images.ToList();
@@ -288,7 +310,10 @@ namespace NetIntelligentChat.Core.Tools
                 }
                 catch (Exception ex)
                 {
-                    outcome = McpToolResult.Error("Code Mode execute failed: " + DescribeException(ex));
+                    var message = DescribeException(ex, out var declined);
+                    outcome = sawDecline && declined
+                        ? McpToolResult.Refused(message)
+                        : McpToolResult.Error("Code Mode execute failed: " + message);
                 }
                 finally
                 {
@@ -304,8 +329,9 @@ namespace NetIntelligentChat.Core.Tools
                         {
                             await Task.WhenAll(remaining).ConfigureAwait(false);
                         }
-                        catch (Exception)
+                        catch (OperationCanceledException) when (callToken.IsCancellationRequested)
                         {
+                            // Cancellation of unfinished calls is expected during cleanup.
                         }
                     }
                 }
@@ -369,31 +395,38 @@ namespace NetIntelligentChat.Core.Tools
     const raw = rawSearch(query === undefined || query === null ? '' : String(query), limit === undefined || limit === null ? 0 : Number(limit));
     return JSON.parse(raw);
   };
+  const one = name => JSON.parse(rawDescribe(name === undefined || name === null ? '' : String(name)));
   globalThis.describe = function (name) {
-    const raw = rawDescribe(name === undefined || name === null ? '' : String(name));
-    return JSON.parse(raw);
+    if (!Array.isArray(name)) return one(name);
+    if (name.length > 100) throw new RangeError('describe accepts at most 100 names');
+    return name.map(one);
   };
 })();";
 
-        private const string ExecuteBootstrap = @"(function () {
+        private const string ExecuteBootstrap = SearchBootstrap + @"(function () {
   const rawInvoke = globalThis.__invoke;
-  const rawSearch = globalThis.__search;
-  const rawDescribe = globalThis.__describe;
   const rawNames = globalThis.__toolNames;
   delete globalThis.__invoke;
-  delete globalThis.__search;
-  delete globalThis.__describe;
   delete globalThis.__toolNames;
-  globalThis.search = function (query, limit) {
-    const raw = rawSearch(query === undefined || query === null ? '' : String(query), limit === undefined || limit === null ? 0 : Number(limit));
-    return JSON.parse(raw);
-  };
-  globalThis.describe = function (name) {
-    const raw = rawDescribe(name === undefined || name === null ? '' : String(name));
-    return JSON.parse(raw);
-  };
   const names = rawNames ? JSON.parse(rawNames) : [];
+  // Host tools take precedence. Both invocation styles use the same visible catalog.
+  const helpers = Object.create(null);
+  if (!names.includes('search')) {
+    helpers.search = async function (args, limit) {
+      if (typeof args === 'string') return globalThis.search(args, limit);
+      if (!args || typeof args.query !== 'string') throw new TypeError('Use search(query, limit) or tools.search({query, limit}).');
+      return globalThis.search(args.query, args.limit);
+    };
+  }
+  if (!names.includes('describe')) {
+    helpers.describe = async function (args) {
+      const value = args && typeof args === 'object' && !Array.isArray(args) ? (args.names ?? args.name) : args;
+      if (typeof value !== 'string' && !Array.isArray(value)) throw new TypeError('Use describe(name) or describe([name1, name2]).');
+      return globalThis.describe(value);
+    };
+  }
   const call = async function (name, args) {
+    if (typeof name === 'string' && helpers[name]) return helpers[name](args);
     const payload = args === undefined || args === null ? '{}' : JSON.stringify(args);
     const env = JSON.parse(await rawInvoke(String(name), payload));
     if (!env.ok) {
@@ -406,6 +439,7 @@ namespace NetIntelligentChat.Core.Tools
   };
   const tools = Object.create(null);
   tools.call = call;
+  Object.assign(tools, helpers);
   for (const name of names) {
     if (name === 'call') continue;
     tools[name] = async function (args) { return call(name, args); };
@@ -413,12 +447,27 @@ namespace NetIntelligentChat.Core.Tools
   Object.defineProperty(globalThis, 'tools', { value: tools, enumerable: true, configurable: false, writable: false });
 })();";
 
-        private static string WrapScript(string code)
+        private string WrapScript(string code)
         {
             var trimmed = (code ?? "").Trim();
+            // Decide before evaluation: a rejected promise or runtime error must never repeat a tool call.
             while (trimmed.EndsWith(";", StringComparison.Ordinal))
                 trimmed = trimmed.Substring(0, trimmed.Length - 1).TrimEnd();
-            return "(async () => {\n  const __fn = (\n" + trimmed + "\n  );\n  const __value = await __fn();\n  if (typeof __value === 'string') return __value;\n  return JSON.stringify(__value === undefined ? null : __value);\n})()";
+            try
+            {
+                new Acornima.Parser().ParseScript("async () => (\n" + trimmed + "\n)");
+            }
+            catch (Acornima.SyntaxErrorException)
+            {
+                trimmed = "async () => {\n" + trimmed + "\n}";
+            }
+            var limit = _options.MaxResultChars.ToString(CultureInfo.InvariantCulture);
+            return "(async () => {\n  const __fn = (\n" + trimmed + "\n  );\n" +
+                "  const __value = typeof __fn === 'function' ? await __fn() : await __fn;\n  if (typeof __value === 'string') return __value;\n" +
+                "  const json = JSON.stringify(__value === undefined ? null : __value);\n" +
+                "  if (" + limit + " > 0 && json && json.length > " + limit + ") " +
+                "throw new RangeError('JSON result exceeds " + limit + " characters. Return fewer fields or rows. Check any changes before retrying.');\n" +
+                "  return json;\n})()";
         }
 
         private static string FormatFinalValue(JsValue value, int maxChars)
@@ -442,8 +491,11 @@ namespace NetIntelligentChat.Core.Tools
             return text.Substring(0, limit) + "\n…[truncated: showing " + limit.ToString(CultureInfo.InvariantCulture) + " of " + text.Length.ToString(CultureInfo.InvariantCulture) + " characters]";
         }
 
-        private static string DescribeException(Exception ex)
+        private static string DescribeException(Exception ex) => DescribeException(ex, out _);
+
+        private static string DescribeException(Exception ex, out bool declined)
         {
+            declined = false;
             while (ex is AggregateException aggregate && aggregate.InnerException != null)
                 ex = aggregate.InnerException;
             if (ex is Jint.Runtime.PromiseRejectedException rejected)
@@ -455,6 +507,8 @@ namespace NetIntelligentChat.Core.Tools
                     {
                         if (value.IsObject())
                         {
+                            var flag = value.AsObject().Get("declined");
+                            declined = flag.IsBoolean() && flag.AsBoolean();
                             var jsMessage = value.AsObject().Get("message");
                             if (jsMessage != null && !jsMessage.IsUndefined() && !jsMessage.IsNull())
                                 return jsMessage.ToString();
@@ -464,8 +518,9 @@ namespace NetIntelligentChat.Core.Tools
                             return text;
                     }
                 }
-                catch (Exception)
+                catch (Exception readError)
                 {
+                    return "Could not read the script error: " + readError.Message;
                 }
             }
             var type = ex.GetType().Name;
@@ -482,28 +537,26 @@ namespace NetIntelligentChat.Core.Tools
                 Definition = definition;
                 Name = definition.Name ?? "";
                 Description = definition.Description ?? "";
-                Summary = Summarize(Description);
-                Signature = BuildSignature(definition);
-                var props = "";
-                try
-                {
-                    var properties = definition.InputSchema?["properties"] as JObject;
-                    if (properties != null)
-                        props = string.Join(" ", properties.Properties().Select(p => p.Name));
-                }
-                catch (Exception)
-                {
-                }
+                Key = NameKey(Name);
+                LowerDescription = Description.ToLowerInvariant();
+                var properties = definition.InputSchema?["properties"] as JObject;
+                var props = properties == null ? "" : string.Join(" ", properties.Properties().Select(p => p.Name));
                 Haystack = (Name + " " + Description + " " + props).ToLowerInvariant();
             }
 
             public McpToolDefinition Definition { get; }
             public string Name { get; }
             public string Description { get; }
-            public string Summary { get; }
-            public string Signature { get; }
+            public string Key { get; }
+            public string LowerDescription { get; }
+            private string _parameters;
+            public string Parameters => _parameters ??= BuildParameters(Definition);
+            public string Signature => Name + "(" + Parameters + "): Promise<unknown>";
             public string Haystack { get; }
         }
+
+        private static string NameKey(string name) =>
+            name.Replace("_", "").Replace("-", "").Replace(" ", "").ToLowerInvariant();
 
         private static string Summarize(string text)
         {
@@ -516,8 +569,10 @@ namespace NetIntelligentChat.Core.Tools
 
         private string SearchJson(IReadOnlyList<ToolMeta> catalog, string query, double limit)
         {
-            var max = limit > 0 ? Math.Min(MaxSearchLimit, (int)Math.Ceiling(limit)) : Math.Max(1, Math.Min(MaxSearchLimit, _options.SearchLimit));
-            var terms = (query ?? "").ToLowerInvariant().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            var max = limit > 0 ? (int)Math.Min(MaxSearchLimit, Math.Ceiling(limit)) : Math.Max(1, Math.Min(MaxSearchLimit, _options.SearchLimit));
+            var text = (query ?? "").Trim();
+            var key = NameKey(text);
+            var terms = text.ToLowerInvariant().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             IEnumerable<ToolMeta> matches;
             if (terms.Length == 0)
             {
@@ -528,27 +583,41 @@ namespace NetIntelligentChat.Core.Tools
                 matches = catalog.Select(m => new
                 {
                     Meta = m,
+                    Exact = string.Equals(m.Name, text, StringComparison.Ordinal),
+                    SameName = key.Length > 0 && m.Key == key,
                     Matched = terms.Count(t => m.Haystack.IndexOf(t, StringComparison.Ordinal) >= 0),
                     Score = terms.Sum(t =>
                         (m.Name.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 ? 8 : 0)
-                        + ((m.Description ?? "").ToLowerInvariant().IndexOf(t, StringComparison.Ordinal) >= 0 ? 3 : 0)
+                        + (m.LowerDescription.IndexOf(t, StringComparison.Ordinal) >= 0 ? 3 : 0)
                         + (m.Haystack.IndexOf(t, StringComparison.Ordinal) >= 0 ? 1 : 0)),
                 })
-                .Where(x => x.Score > 0)
-                .OrderByDescending(x => x.Matched)
+                .Where(x => x.SameName || x.Score > 0)
+                .OrderByDescending(x => x.Exact)
+                .ThenByDescending(x => x.SameName)
+                .ThenByDescending(x => x.Matched)
                 .ThenByDescending(x => x.Score)
                 .ThenBy(x => x.Meta.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(x => x.Meta);
             }
             var array = new JArray();
             foreach (var tool in matches.Take(max))
-                array.Add(new JObject { ["name"] = tool.Name, ["summary"] = tool.Summary, ["readOnly"] = tool.Definition.ReadOnly });
+            {
+                var args = tool.Parameters;
+                array.Add(new JObject
+                {
+                    ["name"] = tool.Name,
+                    ["args"] = args.Length <= 240 ? args : args.Substring(0, 240) + "…",
+                    ["summary"] = Summarize(tool.Description),
+                    ["readOnly"] = tool.Definition.ReadOnly,
+                });
+            }
             return array.ToString(Formatting.None);
         }
 
         private static string DescribeJson(IReadOnlyList<ToolMeta> catalog, string name)
         {
-            var meta = catalog.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+            var meta = catalog.FirstOrDefault(m => m.Name == name)
+                ?? catalog.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
             if (meta == null)
                 return "null";
             var json = new JObject
@@ -562,10 +631,9 @@ namespace NetIntelligentChat.Core.Tools
             return json.ToString(Formatting.None);
         }
 
-        private static string BuildSignature(McpToolDefinition tool)
+        private static string BuildParameters(McpToolDefinition tool)
         {
             var sb = new StringBuilder();
-            sb.Append(tool.Name ?? "").Append('(');
             try
             {
                 var schema = tool.InputSchema;
@@ -592,7 +660,6 @@ namespace NetIntelligentChat.Core.Tools
             {
                 sb.Append("...");
             }
-            sb.Append("): Promise<unknown>");
             return sb.ToString();
         }
 
@@ -603,6 +670,8 @@ namespace NetIntelligentChat.Core.Tools
             if (token is JArray array) return "unknown";
             var o = token as JObject;
             if (o == null) return "unknown";
+            if (o["type"] is JArray types)
+                return string.Join(" | ", types.Take(6).Select(t => (string)t == "integer" ? "number" : (string)t));
             var type = (string)o["type"];
             JArray enumeration = o["enum"] as JArray;
             if (enumeration != null && enumeration.Count > 0 && enumeration.Count <= 8)

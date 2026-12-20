@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <Version>0.1.13</Version>
+    <Version>0.1.14</Version>
     <Authors>mahach666</Authors>
     <Copyright>Copyright (c) 2026 mahach666</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
@@ -14,7 +14,7 @@
     <LangVersion>10.0</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <!-- Only the projects that make a package switch this on (Core, Wpf, Sources). -->
+    <!-- Only the projects that make a package switch this on (Core, Wpf, Sources, Parquet). -->
     <IsPackable>false</IsPackable>
     <!-- Building net48 on Linux (cloud check) needs this flag; on Windows it changes nothing -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetIntelligentChat.Core\NetIntelligentChat.Core.csproj" />
+    <ProjectReference Include="..\..\src\NetIntelligentChat.Parquet\NetIntelligentChat.Parquet.csproj" />
     <ProjectReference Include="..\NetIntelligentChat.FakeEngine\NetIntelligentChat.FakeEngine.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

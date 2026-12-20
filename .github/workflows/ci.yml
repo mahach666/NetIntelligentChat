@@ -50,7 +50,7 @@ jobs:
       - name: Pack
         shell: pwsh
         run: |
-          foreach ($project in 'Core', 'Wpf', 'Sources') {
+          foreach ($project in 'Core', 'Wpf', 'Sources', 'Parquet') {
             dotnet pack "src/NetIntelligentChat.$project" -c Release -nologo -warnaserror -o artifacts
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
