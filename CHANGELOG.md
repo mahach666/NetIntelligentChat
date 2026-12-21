@@ -4,6 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-22
+
+### Added
+- Use cancellable `sleep` and `waitFor` inside Code Mode `execute` with a shared delay budget.
+- Set `ChatProfile.ProvidesExternalCodeMode` to avoid a second JavaScript runtime in OpenCode when the host already provides Code Mode.
+
+### Fixed
+- Prefix the Codex ACP session bridge with `nic_` so an existing MCP entry with the application name no longer shadows the bridge.
+- Preserve wide integer IDs in scripts and exact Int64 comparisons in dataset filters and ordering.
+- Scroll new confirmation cards into view after layout and clear the waiting hint after the last decision.
+
 ## [0.1.14] - 2026-12-20
 
 ### Added
@@ -152,7 +163,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.11...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.15...HEAD
+[0.1.15]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.14...v0.1.15
 [0.1.11]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.8...v0.1.9

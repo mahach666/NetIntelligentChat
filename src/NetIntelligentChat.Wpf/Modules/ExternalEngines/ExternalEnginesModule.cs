@@ -57,17 +57,22 @@ namespace NetIntelligentChat.Wpf.Modules
                 all.Where(t => t.ReadOnly).Select(t => t.Name), all.Where(t => !t.ReadOnly).Select(t => t.Name)));
             context.Redactor.AddRange(launch.SecretValues);
 
+            var server = EngineProfiles.BridgeServerName(settings.EngineId, context.Profile.ToolServerName);
+            var prompt = context.SystemPrompt;
+            if (server != context.Profile.ToolServerName)
+                prompt += "\nFor this application's data and actions use only the MCP server " + server + " connected to this session.";
+
             return new AcpAgentConnection(launch, new AcpConnectionOptions
             {
                 BridgePath = bridge,
                 PipeName = pipe.PipeName,
                 Secrets = _secrets,
-                SystemPrompt = context.SystemPrompt,
+                SystemPrompt = prompt,
                 ModelId = settings.ModelId,
                 AskAgentPermissions = settings.AskAgentPermissions,
                 WorkingDirectory = context.Paths.Workspace,
                 ClientVersion = context.Version,
-                ToolServerName = context.Profile.ToolServerName,
+                ToolServerName = server,
             }, context.Sink, context.Log);
         }
 

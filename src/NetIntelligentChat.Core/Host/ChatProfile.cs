@@ -24,6 +24,9 @@ namespace NetIntelligentChat.Core.Host
         /// <summary>Name of the application's tool set for external engines and MCP ("pilot"): the tools are visible as pilot_search_objects.</summary>
         public string ToolServerName { get; set; } = "app";
 
+        /// <summary>The host already exposes Code Mode to ACP. Keep its script tools directly callable in OpenCode.</summary>
+        public bool ProvidesExternalCodeMode { get; set; }
+
         /// <summary>Prefix of UI Automation identifiers: auto-tests find the window's elements by them ("PilotChat" gives PilotChatSend).</summary>
         public string AutomationPrefix { get; set; } = "NetChat";
 

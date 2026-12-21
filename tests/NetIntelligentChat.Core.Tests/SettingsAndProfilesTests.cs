@@ -312,6 +312,7 @@ namespace NetIntelligentChat.Core.Tests
                 Assert.Equal(("*", "deny"), rules[0]);
                 Assert.Equal(("pilot_*", "allow"), rules[1]);
                 Assert.Contains(("execute", "allow"), rules);
+                Assert.True((bool)config["mcp"]["servers"]["pilot"]["codemode"]);
                 Assert.Equal("pilot", (string)config["default_agent"]);
                 Assert.Equal("deny", (string)config["permissions"][0]["effect"]);
                 foreach (var disabled in new[] { "build", "plan", "general", "explore", "title" })
@@ -320,6 +321,22 @@ namespace NetIntelligentChat.Core.Tests
                 Assert.Equal("disable", (string)config["update"]);
                 Assert.Contains("assistant inside Pilot", (string)Agent(config)["system"]);
             }
+        }
+
+        [Fact]
+        public void OpenCode_exposes_host_execute_directly_and_keeps_write_permissions()
+        {
+            using var dir = new TempDirectory();
+            var context = Context(dir, new ChatSettings { AskAgentPermissions = true });
+            context.Profile.ProvidesExternalCodeMode = true;
+            context.ReadTools = new[] { "search" };
+            context.WriteTools = new[] { "execute" };
+            var config = OpenCodeProfile.BuildConfig(context);
+            Assert.False((bool)config["mcp"]["servers"]["pilot"]["codemode"]);
+            var rules = Rules(config);
+            Assert.DoesNotContain(("execute", "allow"), rules);
+            Assert.Contains(("pilot_execute", "ask"), rules);
+            Assert.Equal(("*", "deny"), rules[0]);
         }
 
         [Fact]

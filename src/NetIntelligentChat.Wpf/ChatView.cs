@@ -1461,9 +1461,17 @@ namespace NetIntelligentChat.Wpf
             _ = card.Result.ContinueWith(_ => Post(() =>
             {
                 _openCards.Remove(card);
+                if (_openCards.Count == 0 && _status.Text == Loc.T("Waiting for your decision."))
+                    SetStatus(_busy ? Loc.T("The agent is answering… Esc to stop") : IdleHint);
                 UpdateThinking();
             }));
             Add(card);
+            // The first card may change the viewport height during layout.
+            _ui.BeginInvoke(new Action(() =>
+            {
+                if (!card.Result.IsCompleted)
+                    _scroll.ScrollToEnd();
+            }), DispatcherPriority.Background);
         }
 
         private void CancelOpenCards()

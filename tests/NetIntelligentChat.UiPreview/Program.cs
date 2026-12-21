@@ -50,6 +50,8 @@ namespace NetIntelligentChat.UiPreview
                 failures += Run(theme + "-answer", () => Scenarios.Answer(work, theme, output));
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
                 failures += Run(theme + "-confirmation-colors", () => Scenarios.ConfirmationColors(work, theme, output));
+            failures += Run("idle-decision", () => Scenarios.ConfirmationLayout(work, output, false));
+            failures += Run("busy-decision", () => Scenarios.ConfirmationLayout(work, output, true));
             failures += Run("light-narrow-welcome", () => Scenarios.NarrowWelcome(work, ThemeModes.Light, output));
             failures += Run("dark-narrow-overlay", () => Scenarios.NarrowOverlay(work, ThemeModes.Dark, output));
             failures += Run("light-focus-ring", () => Scenarios.FocusRing(work, ThemeModes.Light, output));
@@ -216,7 +218,7 @@ namespace NetIntelligentChat.UiPreview
                 .Protector(new PlainSecretProtector())
                 .Tools(s => new ToolSet(s.Mode, s.Confirmations)
                     .Read("get_title", "Title", ToolArgs.Schema(new JObject()),
-                        (_, _) => System.Threading.Tasks.Task.FromResult<object>("Example")))
+                        (_, _) => System.Threading.Tasks.Task.FromResult<object>(new JObject { ["title"] = "Example", ["id"] = 9007199254740993L })))
                 .UseCodeMode()
                 .Module(new NetIntelligentChat.Core.Modules.DataSetsModule());
             using (var host = builder.Build())
@@ -227,9 +229,9 @@ namespace NetIntelligentChat.UiPreview
                     throw new InvalidOperationException("Code Mode changed the external tool catalog.");
                 if (!session.ListTools().Select(t => t.Name).SequenceEqual(new[] { "search", "execute" }))
                     throw new InvalidOperationException("Unexpected built-in catalog.");
-                var args = new JObject { ["code"] = "async () => [await tools.get_title({}), describe('set_view').name]" };
+                var args = new JObject { ["code"] = "await sleep(5); const r = await waitFor(() => tools.get_title({})); return [r.title, r.id, describe('set_view').name];" };
                 var result = session.CallAsync("execute", args, CancellationToken.None).GetAwaiter().GetResult();
-                if (result.IsError || result.Text != "[\"Example\",\"set_view\"]")
+                if (result.IsError || result.Text != "[\"Example\",\"9007199254740993\",\"set_view\"]")
                     throw new InvalidOperationException("Code Mode did not include both providers: " + result.Text);
             }
         }
@@ -366,6 +368,38 @@ namespace NetIntelligentChat.UiPreview
                 var expected = new[] { "#FFFFFF00", "#FFFF0000", "#FFFF8C00", "#FFFFFFFF", "#80008000", "#FFFF1493" };
                 if (!colors.SequenceEqual(expected))
                     throw new InvalidOperationException("The swatches of the confirmation card are wrong: " + string.Join(" ", colors) + ", expected " + string.Join(" ", expected));
+            });
+        }
+
+        public static void ConfirmationLayout(string work, string output, bool busy)
+        {
+            using var host = CreateHost(work, ThemeModes.Light, configured: true);
+            var view = new ChatView(host);
+            view.OpenChat("sample-open");
+            view.PreviewAdd(new Border { Height = 1100 });
+            Capture(view, 720, 600, Path.Combine(output, busy ? "busy-decision.png" : "idle-decision.png"), before: () =>
+            {
+                if (busy) view.PreviewBusy();
+                view.PreviewScrollTop();
+                Pump();
+                var task = view.RequestConfirmationAsync(new ConfirmationRequest { Title = "Test decision" },
+                    TimeSpan.FromMinutes(1), CancellationToken.None);
+                Pump();
+                var status = Find<TextBlock>(view, t => t.Text == Loc.T("Waiting for your decision."));
+                var id = busy ? UiIds.Reject : UiIds.Approve;
+                var button = Find<Button>(view, b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == id);
+                if (button == null || status == null)
+                    throw new InvalidOperationException("The confirmation or waiting hint is missing.");
+                var bounds = button.TransformToAncestor(view).TransformBounds(new Rect(button.RenderSize));
+                if (bounds.Top < 0 || bounds.Bottom > view.ActualHeight)
+                    throw new InvalidOperationException("The decision button is outside the viewport.");
+                button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                var expected = busy ? Loc.T("The agent is answering… Esc to stop") : Loc.T("Enter to send, Shift+Enter for a new line");
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                while ((!task.IsCompleted || status.Text != expected) && watch.Elapsed < TimeSpan.FromSeconds(3))
+                    Pump();
+                if (!task.IsCompleted || task.Result != (busy ? ConfirmationDecision.Rejected : ConfirmationDecision.Approved) || status.Text != expected)
+                    throw new InvalidOperationException("The decision or footer was not updated: " + status.Text);
             });
         }
 

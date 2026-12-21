@@ -336,6 +336,16 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public void Codex_bridge_has_a_separate_name_from_the_external_mcp_server()
+        {
+            Assert.Equal("nic_pilot", EngineProfiles.BridgeServerName("codex", "pilot"));
+            Assert.Equal("nic_revit", EngineProfiles.BridgeServerName("codex", "revit"));
+            Assert.Equal("pilot", EngineProfiles.BridgeServerName(EngineIds.OpenCode, "pilot"));
+            Assert.Equal("pilot", EngineProfiles.BridgeServerName(EngineIds.Goose, "pilot"));
+            Assert.Equal("pilot", EngineProfiles.BridgeServerName(EngineIds.Custom, "pilot"));
+        }
+
+        [Fact]
         public void Catalog_engine_is_unrestricted_so_every_permission_goes_to_the_user()
         {
             using (var dir = new TempDirectory())
