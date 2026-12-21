@@ -51,6 +51,80 @@ namespace NetIntelligentChat.Core.Tests
         private static JObject Args(string code) => new JObject { ["code"] = code };
 
         [Fact]
+        public async Task Wait_helpers_poll_reads_and_return_the_first_truthy_value()
+        {
+            var rig = Create();
+            var discovery = await rig.Gateway.CallAsync("search", Args("typeof sleep + ':' + typeof waitFor"), CancellationToken.None);
+            Assert.Equal("undefined:undefined", discovery.Text);
+            Assert.Contains("await sleep", rig.Gateway.PromptNotes());
+            Assert.Contains("waitFor", rig.Gateway.ListTools().Single(t => t.Name == "execute").Description);
+            var result = await rig.Gateway.CallAsync("execute", Args(@"
+                await sleep(5);
+                let n = 0;
+                return await waitFor(async () => {
+                    const r = await tools.sum_numbers({numbers:[++n]});
+                    return r.sum > 1 && r.sum;
+                }, {interval:250, timeout:5000});"), CancellationToken.None);
+            Assert.Equal("2", result.Text);
+        }
+
+        [Theory]
+        [InlineData("sleep(-1)", "sleep expects")]
+        [InlineData("sleep(30001)", "sleep expects")]
+        [InlineData("sleep('1')", "sleep expects")]
+        [InlineData("sleep(1.5)", "sleep expects")]
+        [InlineData("sleep(NaN)", "sleep expects")]
+        [InlineData("waitFor(1)", "predicate")]
+        [InlineData("waitFor(()=>true, {interval:249})", "interval")]
+        [InlineData("waitFor(()=>true, {timeout:60001})", "timeout")]
+        [InlineData("waitFor(()=>false, {timeout:25})", "timed out")]
+        [InlineData("waitFor(async()=>{await sleep(50); return true}, {timeout:20})", "timed out")]
+        [InlineData("Promise.all([sleep(30000),sleep(30000),sleep(1)])", "wait budget")]
+        public async Task Invalid_or_over_budget_waits_fail(string code, string message)
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var result = await Create().Gateway.CallAsync("execute", Args(code), limit.Token);
+            Assert.True(result.IsError);
+            Assert.Contains(message, result.Text);
+        }
+
+        [Fact]
+        public async Task Stop_cancels_pending_sleep_and_an_unawaited_delay_is_drained()
+        {
+            var rig = Create();
+            using var stop = new CancellationTokenSource();
+            var waiting = rig.Gateway.CallAsync("execute", Args("await sleep(30000); return tools.set_note({text:'late'});"), stop.Token);
+            Assert.False(waiting.IsCompleted);
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(3)));
+            var next = await rig.Gateway.CallAsync("execute", Args("sleep(30000); return 7;"), CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal("7", next.Text);
+            Assert.Empty(rig.Confirmations.Requests);
+        }
+
+        [Fact]
+        public async Task Wait_does_not_repeat_a_declined_call()
+        {
+            var rig = Create();
+            rig.Confirmations.Decision = ConfirmationDecision.Rejected;
+            var result = await rig.Gateway.CallAsync("execute", Args("waitFor(() => tools.set_note({text:'x'}))"), CancellationToken.None);
+            Assert.True(result.IsDeclined, result.Text);
+            Assert.Single(rig.Confirmations.Requests);
+            Assert.Empty(rig.Writes);
+        }
+
+        [Fact]
+        public async Task Large_json_integer_tokens_keep_their_digits()
+        {
+            var rig = Create();
+            rig.Source.Read("ids", "Identifiers", ToolArgs.Schema(new JObject()), (args, ct) =>
+                Task.FromResult<object>(new JArray(9007199254740991L, 9007199254740993L, new JObject { ["id"] = long.MinValue }, 1.25)));
+            var answer = await rig.Gateway.CallAsync("execute", Args("tools.ids({})"), CancellationToken.None);
+            Assert.Equal(@"[9007199254740991,""9007199254740993"",{""id"":""-9223372036854775808""},1.25]", answer.Text);
+        }
+
+        [Fact]
         public async Task Gateway_exposes_only_search_and_execute_and_follows_write_mode()
         {
             var rig = Create();
@@ -329,7 +403,7 @@ namespace NetIntelligentChat.Core.Tests
             var called = await server.HandleRequestAsync("tools/call", new JObject
             {
                 ["name"] = "execute",
-                ["arguments"] = Args("async () => { const r = await tools.sum_numbers({ numbers: [4, 5] }); return { sum: r.sum }; }"),
+                ["arguments"] = Args("async () => { await sleep(1); const r = await waitFor(() => tools.sum_numbers({ numbers: [4, 5] })); return { sum: r.sum }; }"),
             }, CancellationToken.None);
             Assert.True(called["isError"] == null || !(bool)called["isError"]);
             Assert.Contains("9", (string)((JArray)called["content"])[0]["text"]);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -76,6 +77,9 @@ namespace NetIntelligentChat.Core.Tools
     /// </summary>
     public sealed class CodeModeToolProvider : IToolSession, IPromptNoteSource, IToolDescriber
     {
+        private const string WaitHelp = "Inside execute only, use await sleep(ms) for a short pause (1-30000 ms) or await waitFor(async () => condition, {interval:1000, timeout:30000}) to poll reads until truthy. " +
+            "Interval >= 250 ms. Total delays <= 60000 ms per script. Never print sleep in chat, poll writes or retry a refusal. Return large integer IDs unchanged as decimal strings.";
+
         private const int MaxSearchLimit = 100;
 
         private readonly IMcpToolProvider _source;
@@ -165,6 +169,7 @@ namespace NetIntelligentChat.Core.Tools
             sb.AppendLine("Code Mode is active. Use `" + _options.SearchToolName + "` for discovery and `" + _options.ExecuteToolName + "` to call the tools described above.");
             sb.AppendLine("Use async JavaScript functions. If the name and arguments are known, go straight to " + _options.ExecuteToolName + " with await tools.<tool_name>(argsObject) or await tools.call(name, argsObject). Otherwise get several signatures in one search script. Use describe(['name1','name2']) only for full schemas.");
             sb.AppendLine("Await every call. Return only the fields needed. Respect the active access mode. Stop on a declined action. Verify writes before retrying because completed operations are not rolled back.");
+            sb.AppendLine(WaitHelp);
             return sb.ToString();
         }
 
@@ -183,6 +188,7 @@ namespace NetIntelligentChat.Core.Tools
         {
             return "Run an async JavaScript function. When arguments are known, skip discovery. Example: async () => { const r = await tools.call('name', {id: 1}); return r.id; }. " +
                 "Use await tools.<tool_name>(argsObject) or await tools.call(name, argsObject). Combine related steps in one script. search(query, limit) and describe(nameOrNames) work here too. " +
+                WaitHelp + " " +
                 "Upstream objects are parsed from JSON; errors and declined confirmations reject the promise with an Error. Return a concise JSON-serializable value; objects are serialized and strings returned as-is. " +
                 "Tool calls keep the same access mode, confirmation cards, file policy, result sets and logging as direct calls" + (readOnly ? " (the wrapped tools are currently read-only)." : "; the active confirmation policy applies.") +
                 " Sandbox limits: " + _options.MaxToolCalls.ToString(CultureInfo.InvariantCulture) + " tool calls, " + _options.MaxStatements.ToString(CultureInfo.InvariantCulture) + " statements, " + _options.MaxArraySize.ToString(CultureInfo.InvariantCulture) + " array elements, " + _options.MaxStringLength.ToString(CultureInfo.InvariantCulture) + " characters per repeat/pad string; tool calls are serialized; no filesystem, network, environment or CLR access.";
@@ -294,6 +300,25 @@ namespace NetIntelligentChat.Core.Tools
                     }));
                     engine.SetValue("__search", new Func<string, double, string>((query, limit) => SearchJson(catalog, query, limit)));
                     engine.SetValue("__describe", new Func<string, string>(name => DescribeJson(catalog, name)));
+                    // Delays share the script lifetime, but never hold the upstream tool semaphore.
+                    var clock = Stopwatch.StartNew();
+                    var remainingMs = 60000;
+                    var remainingDelays = 256;
+                    engine.SetValue("__elapsed", new Func<double>(() => clock.ElapsedMilliseconds));
+                    engine.SetValue("__delay", new Func<double, Task<bool>>(ms =>
+                    {
+                        lock (pendingLock)
+                        {
+                            if (!(ms >= 1 && ms <= 30000) || ms != Math.Truncate(ms) ||
+                                ms > remainingMs || remainingDelays == 0)
+                                return Task.FromResult(false);
+                            remainingMs -= (int)ms;
+                            remainingDelays--;
+                            var delay = DelayAsync((int)ms, callToken);
+                            pending.Add(delay);
+                            return delay;
+                        }
+                    }));
                     engine.SetValue("__toolNames", new JArray(catalog.Select(m => m.Definition.Name)).ToString(Formatting.None));
                     InstallStringGuards(engine);
                     await engine.ExecuteAsync(ExecuteBootstrap, cancellationToken: cancellation).ConfigureAwait(false);
@@ -337,6 +362,12 @@ namespace NetIntelligentChat.Core.Tools
                 }
                 return outcome;
             }
+        }
+
+        private static async Task<bool> DelayAsync(int milliseconds, CancellationToken cancellation)
+        {
+            await Task.Delay(milliseconds, cancellation).ConfigureAwait(false);
+            return true;
         }
 
         private Engine CreateEngine()
@@ -404,6 +435,36 @@ namespace NetIntelligentChat.Core.Tools
 })();";
 
         private const string ExecuteBootstrap = SearchBootstrap + @"(function () {
+  const delay = globalThis.__delay;
+  const elapsed = globalThis.__elapsed;
+  delete globalThis.__delay;
+  delete globalThis.__elapsed;
+  const integer = Number.isInteger;
+  const pause = async function (ms) {
+    if (!integer(ms) || ms < 1 || ms > 30000) throw new RangeError('sleep expects 1-30000 integer milliseconds');
+    if (!await delay(ms)) throw new RangeError('Code Mode wait budget exceeded (60000 ms or 256 delays per execute)');
+  };
+  globalThis.sleep = pause;
+  globalThis.waitFor = async function (predicate, options = {}) {
+    if (typeof predicate !== 'function') throw new TypeError('waitFor expects a predicate function');
+    if (!options || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('waitFor expects an options object');
+    const { interval = 1000, timeout = 30000 } = options;
+    if (!integer(interval) || interval < 250 || interval > 30000) throw new RangeError('waitFor interval must be 250-30000 integer milliseconds');
+    if (!integer(timeout) || timeout < 1 || timeout > 60000) throw new RangeError('waitFor timeout must be 1-60000 integer milliseconds');
+    const end = elapsed() + timeout;
+    while (elapsed() < end) {
+      const result = await predicate();
+      const left = end - elapsed();
+      if (left <= 0) break;
+      if (result) return result;
+      await pause(left < interval ? left : interval);
+    }
+    throw new Error('waitFor timed out after ' + timeout + ' ms');
+  };
+  // JSON.parse supplies the original token even if converting it to Number lost precision.
+  const exactInteger = (key, value, context) =>
+    typeof value === 'number' && !Number.isSafeInteger(value) && /^-?[0-9]+$/.test(context.source)
+      ? context.source : value;
   const rawInvoke = globalThis.__invoke;
   const rawNames = globalThis.__toolNames;
   delete globalThis.__invoke;
@@ -435,7 +496,9 @@ namespace NetIntelligentChat.Core.Tools
       throw err;
     }
     const text = env.text || '';
-    try { return JSON.parse(text); } catch (_) { return text; }
+    try {
+      return /[0-9]{16}/.test(text) ? JSON.parse(text, exactInteger) : JSON.parse(text);
+    } catch (_) { return text; }
   };
   const tools = Object.create(null);
   tools.call = call;

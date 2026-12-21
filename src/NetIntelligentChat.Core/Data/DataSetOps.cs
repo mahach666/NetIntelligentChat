@@ -191,6 +191,8 @@ namespace NetIntelligentChat.Core.Data
         {
             if (Cells.IsEmpty(cell) || Cells.IsEmpty(wanted))
                 return Cells.IsEmpty(cell) && Cells.IsEmpty(wanted);
+            if (Cells.TryInteger(cell, out var left) && Cells.TryInteger(wanted, out var right))
+                return left == right;
             if (Cells.TryNumber(cell, out var a) && Cells.TryNumber(wanted, out var b))
                 return a == b;
             return string.Equals(Cells.Text(cell), Cells.Text(wanted), StringComparison.OrdinalIgnoreCase);

@@ -88,6 +88,26 @@ async () => {
 
 Only the final return value is sent back to the model: strings are returned as-is, other values are JSON-serialized. Keep the result compact. Images from wrapped tool results are attached to the final `execute` result (up to `MaxImages`).
 
+### Waiting inside execute
+
+Use `await sleep(ms)` for a short delay, or poll a **read** until it returns a truthy value. Both helpers are available only inside `execute`. They leave the UI thread and the upstream tool semaphore free.
+
+```js
+async () => {
+  await sleep(100);
+  return await waitFor(async () => {
+    const job = await tools.get_status({id: "example"});
+    return job.ready && job;
+  }, {interval: 1000, timeout: 30000});
+}
+```
+
+The first check runs immediately. Checks run sequentially and consume the usual tool budget. Errors and refusals propagate immediately. A timeout stops polling and rejects the promise. An in-flight check is allowed to settle, so a slow tool can finish after the deadline. Never poll writes. Stop cancels pending delays.
+
+All durations are integer milliseconds. A single sleep accepts 1–30,000. The interval accepts 250–30,000 (default 1,000), and timeout accepts 1–60,000 (default 30,000). Each script can schedule up to 256 delays totalling 60,000 ms, including concurrent sleeps and polling delays. The external HTTP server serializes whole calls. Another tool call can receive busy error `-32002` after five seconds by default. Keep external waits short and avoid waiting for a second call to the same endpoint.
+
+JSON integer tokens outside the safe JavaScript range (±9,007,199,254,740,991) reach scripts as exact decimal strings. Pass IDs back unchanged. Dataset filters, sorting, minimum and maximum compare Int64 values and integer strings without rounding to double.
+
 ## Access mode and permissions
 
 Every call made inside a script goes through the original `IMcpToolProvider.CallAsync` with the same `CancellationToken`. Therefore:
@@ -107,6 +127,14 @@ Scripts run in a fresh in-process Jint interpreter per call (`ExperimentalFeatur
 - `MaxStringLength` guards `repeat`, `padStart` and `padEnd` before those allocations; it does not cover every way a script can allocate (for example `Array.fill(...).join('')`, `concat`, `replace` expansion or `JSON.stringify` can overshoot). Jint's `MemoryLimitBytes` is **best effort**: the constraint is checked after an allocation, so a single huge allocation can transiently exceed the limit before the script is stopped. Do not rely on it as an operating-system memory quota; on hosts with little free memory (or for untrusted scripts) run them in a separate process;
 - `MaxToolCalls` limits upstream calls per script; `MaxToolResultChars` rejects oversized intermediate results before parsing. Request fewer fields or a smaller page. `MaxResultChars` rejects oversized structured output from either function and marks truncated final strings. A write may have already completed when a limit is reached. Verify the outcome before retrying;
 - `.NET` host code and the tools themselves are not a security boundary: connect only trusted tool providers, and never put secrets into tool results. Code Mode restricts what generated JavaScript can reach, not what a trusted upstream tool can do.
+
+## Codex over ACP
+
+The Codex profile forwards the session bridge as `nic_<ToolServerName>`, for example `nic_pilot`. Codex ACP skips a forwarded server when the user's configuration already contains its name, even if that entry is disabled. Keep the `nic_` name free for the session bridge. The external HTTP MCP server and other ACP profiles keep their original names.
+
+## OpenCode over ACP
+
+Hosts exposing their own Code Mode gateway to external engines should set `ChatProfile.ProvidesExternalCodeMode = true`. This disables OpenCode's second script interpreter for that server. The agent calls the prefixed MCP tools directly, with the host's JavaScript helpers and permission rules. Other hosts retain the default OpenCode runtime. A user-supplied OpenCode configuration overlay still applies last.
 
 ## Notes for agents
 

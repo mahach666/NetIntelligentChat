@@ -151,6 +151,18 @@ namespace NetIntelligentChat.Core.Data
 
         public static bool IsEmpty(object value) => value == null || (value is string s && s.Length == 0);
 
+        // Converting adjacent Int64 identifiers to double can make them compare equal.
+        internal static bool TryInteger(object value, out long integer)
+        {
+            switch (value)
+            {
+                case long l: integer = l; return true;
+                case int i: integer = i; return true;
+                case string s: return long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out integer);
+                default: integer = 0; return false;
+            }
+        }
+
         /// <summary>Empty ones first; two numbers are compared as numbers, the rest as text ignoring case.</summary>
         public static int Compare(object a, object b)
         {
@@ -158,6 +170,8 @@ namespace NetIntelligentChat.Core.Data
             var emptyB = IsEmpty(b);
             if (emptyA || emptyB)
                 return emptyA == emptyB ? 0 : (emptyA ? -1 : 1);
+            if (TryInteger(a, out var left) && TryInteger(b, out var right))
+                return left.CompareTo(right);
             if (TryNumber(a, out var x) && TryNumber(b, out var y))
                 return x.CompareTo(y);
             return string.Compare(Text(a), Text(b), StringComparison.OrdinalIgnoreCase);

@@ -44,6 +44,10 @@ namespace NetIntelligentChat.Core.Acp
     /// <summary>Builds the launch of the built-in engine profiles: OpenCode, Goose and a "custom" ACP engine.</summary>
     public static class EngineProfiles
     {
+        // codex-acp skips a forwarded server if its name already exists in the user's Codex config.
+        internal static string BridgeServerName(string engineId, string serverName) =>
+            string.Equals(engineId, "codex", StringComparison.OrdinalIgnoreCase) ? "nic_" + serverName : serverName;
+
         public static EngineLaunch Build(EngineBuildContext context)
         {
             var settings = context.Settings ?? new ChatSettings();
@@ -181,8 +185,10 @@ namespace NetIntelligentChat.Core.Acp
             };
             foreach (var tool in context.WriteTools)
                 permissions.Add(Permission(server + "_" + tool, askForWrites ? "ask" : "allow"));
-            // Code Mode: the model writes a short script that calls the application's tools. Nested calls are checked by the rules above.
-            permissions.Add(Permission("execute", "allow"));
+            // An extra JS layer can evaluate the host's async function without ever invoking the MCP tool.
+            var useOpenCodeRuntime = !context.Profile.ProvidesExternalCodeMode;
+            if (useOpenCodeRuntime)
+                permissions.Add(Permission("execute", "allow"));
 
             var agents = new JObject
             {
@@ -212,13 +218,13 @@ namespace NetIntelligentChat.Core.Acp
                 {
                     ["servers"] = new JObject
                     {
-                        // The server itself comes from the client in session/new; this entry turns Code Mode on for it.
+                        // The server itself comes from the client in session/new; select the script runtime once.
                         [server] = new JObject
                         {
                             ["type"] = "local",
                             ["command"] = new JArray(context.BridgePath),
                             ["disabled"] = true,
-                            ["codemode"] = true,
+                            ["codemode"] = useOpenCodeRuntime,
                             ["protocol"] = "legacy",
                         },
                     },

@@ -45,6 +45,18 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
+        public void Integer_ids_stay_distinct_in_filters_and_ordering()
+        {
+            const long id = 9007199254740993L;
+            var set = new DataSetStore().Add(new[] { "id" }, new[] { new object[] { id }, new object[] { id - 1 } }, "ids", out _);
+            Assert.Equal(id, Assert.Single(Run(set, "[{where:[{column:'id',op:'eq',value:'9007199254740993'}]}]"))[0]);
+            Assert.Equal(id - 1, Assert.Single(Run(set, "[{where:[{column:'id',op:'in',value:[9007199254740992]}]}]"))[0]);
+            Assert.Equal(id - 1, Run(set, "[{sort:['id']}]")[0][0]);
+            Assert.True(Cells.Compare(long.MinValue, "-9223372036854775807") < 0);
+            Assert.True(Cells.Compare("1.5", 2L) < 0);
+        }
+
+        [Fact]
         public void Store_numbers_sets_and_forgets_the_oldest_ones()
         {
             var store = new DataSetStore();
