@@ -16,14 +16,25 @@ The window is built in code (no XAML for the windows). The styles live in `src/N
 
 ## Narrow window and focus
 
-- **Width below 720 px** (a Pilot tab in an ordinary, not maximised window): the chat list is hidden by default, the button at the top left opens it over the conversation (with a shadow), and picking a chat, **New chat** or the « button in the list closes it. Before, it took 260 px and about 200 were left for the conversation. The empty screen is not a fixed width: it is up to 560 px and centred, and wraps in a narrow window.
+- **Width below 720 px** (a Pilot tab in an ordinary, not maximised window): the chat list is hidden by default, the button at the top left opens it over the dimmed conversation, and picking a chat, **New chat**, Esc, a click beside the list or the same button closes it. The choice made in a wide window is kept: opening the list over the conversation does not change it. Before, it took 260 px and about 200 were left for the conversation. The empty screen is not a fixed width: it is up to 560 px and centred, and wraps in a narrow window.
+- **A toggle does not move.** The button of the chat list has one icon and one place in every state (docked, over the conversation, hidden), so a second click without moving the mouse undoes the first one. It belongs to the shell and not to the header or the list; the scenarios compare its position and check that nothing covers it.
+- **The chat list and the keyboard.** The arrows only walk along the list, Enter or Space opens the chosen chat and moves the focus to the input box.
 - **Focus.** The chat shell stands inside an `AdornerDecorator`: the focus ring is drawn in the adorner layer, and the host does not have to provide one (in the live Pilot client the buttons had no ring). After a choice in the **Mode**, **Effort** or model list, focus returns to the button so that Tab does not continue "into nowhere". The **Send** button has a fill for keyboard focus.
 - Snapshots: `*-narrow-welcome` (520 px, the list hidden), `*-narrow-overlay` (the list on top) and `*-focus-ring`; the scenarios fail if the list is not hidden in a narrow window or the empty screen is wider than the conversation.
+
+## Settings
+
+- **One edge.** The agent, the tab captions, the pages and the buttons at the bottom stand on the same left and right edge. The scroll bar takes the margin, not the width of the fields. A line above the bottom buttons shows that the page goes on under them.
+- **Captions and hints differ.** The caption of a field has the text colour, a hint is small and grey and stands right under the control it explains. A hint says what happens, once; what is common to a section stands at its end.
+- **Dependent settings** stand indented under their switch and are disabled while it is off. Their values are kept.
+- **Rare things are folded:** the advanced fields of a provider, the local program of an MCP server, the start of an external program (unfolded by itself when the program was not found or was set up by hand).
+- **An action stands where it belongs.** **Test the connection** is on the **Model** tab only. A mistake found by **Save** opens the tab with the wrong field and moves the focus to it.
+- **Dialogs are the chat's own** (`ConfirmDialog`), not the system message boxes. Where the answer cannot be undone, Enter means **Cancel**.
 
 ## Mode, effort, language
 
 - **A list instead of a toggle.** **Mode** and **Effort** open a popup list (`ChoiceMenu`): an icon, a name, a description of one or two lines, a tick by the selected item, the arrows and Enter, Esc closes. Shift+Tab in the input box cycles the mode. The third mode (**No confirmations**) is in the list only if it is allowed (see [hosting](hosting.md)).
-- **Effort** is shown if the built-in agent is selected and the model is likely to have a reasoning level judging by its name (o1, o3, o4, gpt-5, gpt-oss, grok-4, gemini-2.5 and newer, and so on), or the user has already chosen one, or "Always show the reasoning (effort) choice under the input box" is on (the **Model** tab). If the provider answers the request with an error about reasoning or effort, the chat repeats the request once without it, says so, and does not send it again.
+- **Effort** is shown if the built-in agent is selected and the model is likely to have a reasoning level judging by its name (o1, o3, o4, gpt-5, gpt-oss, grok-4, gemini-2.5 and newer, and so on), or the user has already chosen one, or "Always show the effort picker under the input box" is on (the **Model** tab). If the provider answers the request with an error about reasoning or effort, the chat repeats the request once without it, says so, and does not send it again.
 - **Language** switches on the fly: `ChatView.Relocalize()` rebuilds the shell (the header, the input box, the lists, the captions) and carries over the text and the cursor position in the input box, the search, the state of the side panel, the conversation and the busy state. See [localization](localization.md).
 
 ## How to check

@@ -4,6 +4,27 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- The chat list opened over the conversation closes with Esc and with a click beside it.
+- **Save** in the settings opens the tab with the wrong field and moves the focus to it.
+
+### Changed
+
+- One button shows and hides the chat list. It keeps its icon and its place in every state, so a second click without moving the mouse undoes the first one. The separate button inside the list is gone, and so is `UiIds.SidebarClose`.
+- The settings window is laid out anew: one edge for all parts, captions differ from hints, long explanations are shorter and stand next to the control they explain, settings that depend on a switch are disabled with it, rare fields are folded.
+- **Test the connection** is shown on the **Model** tab only. **Logs folder** moved to the **General** tab.
+- The messages of the settings are the chat's own dialogs instead of system message boxes. Enter means **Cancel** where the answer cannot be undone.
+- The arrows in the chat list no longer open every chat on the way: Enter or Space opens the chosen one.
+- In a pane narrower than 520 px the conversation and the input box have smaller side margins.
+
+### Fixed
+
+- The pages of the settings were bold as a whole: they inherited the weight of the selected tab.
+- The chat list opened over the conversation came back by itself after the window was made narrow again.
+- Fetching the models, testing the connection and checking an MCP server no longer interrupt each other, and a late answer is not shown for another provider.
+- The confirmation dialogs belong to the window of a native host instead of opening behind it.
+
 ## [0.1.18] - 2026-12-22
 
 ### Added

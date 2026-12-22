@@ -17,7 +17,6 @@ namespace NetIntelligentChat.Wpf
             ["send"] = "M8,13 V3.5 M3.5,7.5 L8,3 L12.5,7.5",
             ["chevronDown"] = "M4,6 L8,10 L12,6",
             ["chevronRight"] = "M6,4 L10,8 L6,12",
-            ["collapse"] = "M8,4 L4,8 L8,12 M12.5,4 L8.5,8 L12.5,12",
             ["search"] = "M7,2.5 A4.5,4.5 0 1 0 7,11.5 A4.5,4.5 0 1 0 7,2.5 M10.4,10.4 L13.8,13.8",
             ["close"] = "M4,4 L12,12 M12,4 L4,12",
             ["check"] = "M3.5,8.5 L6.8,11.5 L12.5,4.5",

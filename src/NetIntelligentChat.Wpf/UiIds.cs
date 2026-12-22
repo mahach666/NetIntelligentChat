@@ -28,7 +28,6 @@ namespace NetIntelligentChat.Wpf
         public static string UserMessage => Prefix + "User";
         public static string ErrorMessage => Prefix + "Error";
         public static string Sidebar => Prefix + "Sidebar";
-        public static string SidebarClose => Prefix + "SidebarClose";
         public static string ShowSettings => Prefix + "ShowSettings";
         public static string ChatList => Prefix + "List";
         public static string Provider => Prefix + "Provider";

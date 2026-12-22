@@ -176,6 +176,7 @@ namespace NetIntelligentChat.Wpf
         public void Compact(bool compact)
         {
             _compact = compact;
+            _chipModel.MaxWidth = compact ? 130 : 230;
             Refresh();
         }
 

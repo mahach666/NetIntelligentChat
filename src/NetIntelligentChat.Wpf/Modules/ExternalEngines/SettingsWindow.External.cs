@@ -29,6 +29,9 @@ namespace NetIntelligentChat.Wpf
 
         private readonly TabItem _externalTab = new TabItem { Header = Loc.T("External engine") };
 
+        private readonly TextBlock _externalHeading = Heading("", first: true); // the name of the program: "External engine" is on the tab already
+        // Where the program is and how it is started: needed when it was not found or was set up by hand, otherwise folded away.
+        private readonly Expander _launchPanel = new Expander { Header = Loc.T("Program: path, arguments, environment variables"), Margin = new Thickness(0, 18, 0, 0) };
         private readonly StackPanel _openCodePanel = new StackPanel();
         private readonly TextBox _path = new TextBox();
         private readonly TextBox _args = new TextBox();
@@ -37,36 +40,37 @@ namespace NetIntelligentChat.Wpf
         // The model of the external program: an editable list. The list holds what the program offered when it was asked (remembered between runs),
         // the field still takes any identifier typed by hand.
         private readonly ComboBox _externalModel = new ComboBox { IsEditable = true };
-        private readonly TextBlock _externalModelLabel = new TextBlock { Margin = new Thickness(0, 0, 0, 2), TextWrapping = TextWrapping.Wrap };
+        private readonly TextBlock _externalModelLabel = Label("");
         private readonly TextBlock _externalModelHint = Note();
         private readonly CheckBox _askAgent = new CheckBox
         {
             Content = Wrapped(Loc.T("Double confirmation: ask the engine for permission before every call")),
-            Margin = new Thickness(0, 6, 0, 0),
+            Margin = new Thickness(0, 14, 0, 0),
         };
-        private readonly TextBlock _askAgentHint = Hint(Loc.T("The engine asks by itself, in addition to the confirmation card in the chat window. Writes are confirmed with a card in any case."));
+        private readonly TextBlock _askAgentHint = Indented(Hint(Loc.T("The engine asks by itself, in addition to the confirmation card in the chat window. Writes are confirmed with a card in any case.")));
 
         // command-line agents of the catalog
         private readonly StackPanel _cliPanel = new StackPanel();
         private readonly TextBlock _cliStatus = Note();
         private readonly TextBlock _cliGuide = Hint("");
         private readonly TextBlock _cliProblems = Note();
-        private readonly Button _cliCheck = new Button { Content = Loc.T("Check the program"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
-        private readonly Button _cliSignIn = new Button { Content = Loc.T("Sign in"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
-        private readonly Button _cliInstall = new Button { Content = Loc.T("Install"), Padding = new Thickness(12, 4, 12, 4) };
-        private readonly TextBlock _cliResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0) };
+        private readonly Button _cliCheck = new Button { Content = Loc.T("Check the program"), Margin = new Thickness(0, 0, 8, 0) };
+        private readonly Button _cliSignIn = new Button { Content = Loc.T("Sign in"), Margin = new Thickness(0, 0, 8, 0) };
+        private readonly Button _cliInstall = new Button { Content = Loc.T("Install") };
+        private readonly TextBlock _cliResult = Note();
         private readonly TextBlock _cliWarning = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
 
         // OpenCode and Goose: not in the catalog, but the chat can install them too (release archives from the vendors)
         private readonly StackPanel _programPanel = new StackPanel();
         private readonly TextBlock _programStatus = Note();
-        private readonly Button _programInstall = new Button { Content = Loc.T("Install"), Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
-        private readonly TextBlock _programResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small, Margin = new Thickness(0, 6, 0, 0) };
+        private readonly Button _programInstall = new Button { Content = Loc.T("Install"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+        private readonly TextBlock _programResult = Note();
         private readonly CheckBox _allowRunners = new CheckBox
         {
             Content = Wrapped(Loc.T("If the program is not installed, run it through npx")),
-            Margin = new Thickness(0, 8, 0, 0),
+            Margin = new Thickness(0, 14, 0, 0),
         };
+        private readonly StackPanel _runnersPanel = new StackPanel();
         private readonly StackPanel _isolationPanel = new StackPanel();
         private readonly StackPanel _cliSafetyPanel = new StackPanel();
 
@@ -77,6 +81,8 @@ namespace NetIntelligentChat.Wpf
         private bool _signInRunning;
         private bool _cliBusy;
         private bool _fillingModels;
+        private bool _programFound = true;
+        private bool _launchShown;
 
         /// <summary>The provider the models of the Goose list were asked for (they are offered as provider/model); a list for another provider is asked again.</summary>
         private string _gooseListProvider = "";
@@ -123,14 +129,16 @@ namespace NetIntelligentChat.Wpf
         {
             if (!ExternalEnabled)
                 return;
+            var another = engineId != _shownEngine || !_launchShown;
             ShowEngineFields(engineId);
 
             var cli = CurrentCli;
+            _externalHeading.Text = cli?.Name ?? (engineId == EngineIds.Custom ? Loc.T("External engine") : EngineIds.DisplayName(engineId));
             _externalTab.Visibility = builtIn ? Visibility.Collapsed : Visibility.Visible;
             _openCodePanel.Visibility = engineId == EngineIds.OpenCode ? Visibility.Visible : Visibility.Collapsed;
             _cliPanel.Visibility = cli != null ? Visibility.Visible : Visibility.Collapsed;
             _programPanel.Visibility = EngineInstaller.CanInstall(engineId) && cli == null ? Visibility.Visible : Visibility.Collapsed;
-            _cliSafetyPanel.Visibility = cli != null ? Visibility.Visible : Visibility.Collapsed;
+            _runnersPanel.Visibility = _cliSafetyPanel.Visibility = cli != null ? Visibility.Visible : Visibility.Collapsed;
             _isolationPanel.Visibility = cli != null ? Visibility.Collapsed : Visibility.Visible;
             _askAgent.Visibility = _askAgentHint.Visibility = cli != null ? Visibility.Collapsed : Visibility.Visible; // a catalog program always asks: it is not restricted by us
 
@@ -154,6 +162,12 @@ namespace NetIntelligentChat.Wpf
             if (cli != null)
                 ShowCliGuide(cli);
             UpdateProgramStatus();
+            if (another && !builtIn)
+            {
+                // The start of the program is unfolded when there is something to do or to see in it, and only when an engine is shown: it must not move while the user types.
+                _launchShown = true;
+                _launchPanel.IsExpanded = engineId == EngineIds.Custom || !_programFound || _path.Text.Length > 0 || _args.Text.Length > 0 || _env.Text.Length > 0;
+            }
         }
 
         partial void LoadExternal()
@@ -253,7 +267,7 @@ namespace NetIntelligentChat.Wpf
         private StackPanel BuildExternalPage()
         {
             var page = new StackPanel();
-            page.Children.Add(Heading(Loc.T("External engine"), first: true));
+            page.Children.Add(_externalHeading);
 
             BuildCliPanel();
             page.Children.Add(_cliPanel);
@@ -261,7 +275,7 @@ namespace NetIntelligentChat.Wpf
             page.Children.Add(_programPanel);
 
             var pathRow = new DockPanel();
-            var browse = new Button { Content = Loc.T("Browse…"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
+            var browse = new Button { Content = Loc.T("Browse…"), Margin = new Thickness(8, 0, 0, 0) };
             DockPanel.SetDock(browse, Dock.Right);
             browse.Click += (s, e) => BrowseForExecutable();
             pathRow.Children.Add(browse);
@@ -271,10 +285,12 @@ namespace NetIntelligentChat.Wpf
                 UpdateCliStatus();
                 UpdateProgramStatus();
             };
-            page.Children.Add(Labeled(Loc.T("Path to the program (empty: look in PATH and the usual folders)"), pathRow));
-            page.Children.Add(Labeled(Loc.T("Extra arguments (for “another engine” the whole command after the path, for example acp)"), _args));
+            var start = new StackPanel();
+            start.Children.Add(Labeled(Loc.T("Path to the program (empty: look in PATH and the usual folders)"), pathRow, _path));
+            start.Children.Add(Labeled(Loc.T("Extra arguments (for “another engine” the whole command after the path, for example acp)"), _args));
 
-            var modelPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var modelPanel = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+            AutomationProperties.SetLabeledBy(_externalModel, _externalModelLabel);
             AutomationProperties.SetAutomationId(_externalModel, UiIds.SettingsModel);
             // The list shows the display name with the identifier; the field gets the identifier (it is what the program is asked for).
             TextSearch.SetTextPath(_externalModel, nameof(AcpModelChoice.Id));
@@ -285,18 +301,21 @@ namespace NetIntelligentChat.Wpf
             modelPanel.Children.Add(_externalModelHint);
             page.Children.Add(modelPanel);
 
-            page.Children.Add(Labeled(Loc.T("Environment variables for the engine (one per line: NAME=value; keys are encrypted)"), _env));
+            start.Children.Add(Labeled(Loc.T("Environment variables for the engine (one per line: NAME=value; keys are encrypted)"), _env));
+            start.Children.Add(_runnersPanel);
+            _launchPanel.Content = start;
             page.Children.Add(_askAgent);
             page.Children.Add(_askAgentHint);
 
             _openCodePanel.Children.Add(Labeled(Loc.T("Overlay on the OpenCode configuration (JSON, for your own providers and gateway addresses)"), _overrideJson));
             page.Children.Add(_openCodePanel);
+            page.Children.Add(_launchPanel);
 
-            _isolationPanel.Children.Add(Hint(Loc.T("An external engine runs as a child process of the application. It is isolated: its own configuration and data folder, no shell and no files; only the application's tools are available. Files, network and MCP extensions belong to the built-in agent.")));
+            _isolationPanel.Children.Add(Hint(Loc.T("An external engine runs as a child process of the application. It is isolated: its own configuration and data folder, no shell and no files; only the application's tools are available. Files, network and MCP extensions belong to the built-in agent."), 18));
             page.Children.Add(_isolationPanel);
 
-            _cliSafetyPanel.Children.Add(Hint(Loc.T("This program runs as a child process with your own account and settings; it is not isolated like OpenCode or Goose. Everything it wants to do with your files, commands or network is shown as a confirmation card in the chat window. Its sign-in stays inside the program: the chat never sees your password or token. Files, network and MCP extensions of the chat belong to the built-in agent.")));
-            var own = new Button { Content = Loc.T("Add your own program…"), Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+            _cliSafetyPanel.Children.Add(Hint(Loc.T("This program runs as a child process with your own account and settings; it is not isolated like OpenCode or Goose. Everything it wants to do with your files, commands or network is shown as a confirmation card in the chat window. Its sign-in stays inside the program: the chat never sees your password or token. Files, network and MCP extensions of the chat belong to the built-in agent."), 18));
+            var own = new Button { Content = Loc.T("Add your own program…"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 18, 0, 0) };
             own.Click += (s, e) => OpenEnginesFile();
             _cliSafetyPanel.Children.Add(own);
             _cliSafetyPanel.Children.Add(Hint(Loc.T("Other command-line agents that speak ACP can be listed in the file engines.json in the chat's data folder. The button creates it with an example. Reopen the settings after editing it.")));
@@ -315,7 +334,7 @@ namespace NetIntelligentChat.Wpf
             _cliInstall.Click += async (s, e) => await InstallEngineAsync();
             _allowRunners.Click += (s, e) => UpdateCliStatus();
 
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             buttons.Children.Add(_cliCheck);
             buttons.Children.Add(_cliSignIn);
             buttons.Children.Add(_cliInstall);
@@ -326,8 +345,8 @@ namespace NetIntelligentChat.Wpf
             _cliPanel.Children.Add(_cliResult);
             _cliWarning.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
             _cliPanel.Children.Add(_cliWarning);
-            _cliPanel.Children.Add(_allowRunners);
-            _cliPanel.Children.Add(Hint(Loc.T("Off by default: running through npx downloads the program from the npm registry and runs it, which many companies do not allow.")));
+            _runnersPanel.Children.Add(_allowRunners);
+            _runnersPanel.Children.Add(Indented(Hint(Loc.T("Off by default: running through npx downloads the program from the npm registry and runs it, which many companies do not allow."))));
             _cliPanel.Children.Add(_cliProblems);
         }
 
@@ -349,10 +368,11 @@ namespace NetIntelligentChat.Wpf
             var typed = new ChatSettings { ExecutablePath = _path.Text.Trim() };
             var context = Context(typed);
             var found = EngineLocator.FindByNames(EngineLocator.ExecutableNames(id), typed.ExecutablePath, context.PathVariable, context.ExtraDirectories, out _);
+            _programFound = found != null;
             _programStatus.SetResourceReference(TextBlock.ForegroundProperty, found == null ? "Danger" : "Success");
             _programStatus.Text = found != null
                 ? Loc.F("Found: {0}", found)
-                : Loc.F("{0} was not found. Press Install to download it, or set the path to it above.", EngineIds.DisplayName(id));
+                : Loc.F("{0} was not found. Press Install to download it, or set the path to it below.", EngineIds.DisplayName(id));
         }
 
         private void ShowProgramResult(string text, string brush)
@@ -361,10 +381,11 @@ namespace NetIntelligentChat.Wpf
             _programResult.Text = text;
         }
 
-        private void ShowCliGuide(CliEngine cli)
+        /// <summary>How to sign in and what applies; how to install is shown only while the program is missing.</summary>
+        private void FillCliGuide(CliEngine cli)
         {
             var lines = new List<string>();
-            if (!string.IsNullOrWhiteSpace(cli.InstallHint))
+            if (!_programFound && !string.IsNullOrWhiteSpace(cli.InstallHint))
                 lines.Add(Loc.F("Install: {0}", Loc.T(cli.InstallHint)));
             if (!string.IsNullOrWhiteSpace(cli.SignInHint))
                 lines.Add(Loc.F("Sign in: {0}", Loc.T(cli.SignInHint)));
@@ -376,7 +397,10 @@ namespace NetIntelligentChat.Wpf
                 lines.Add(Loc.F("More: {0}", cli.HomePage));
             _cliGuide.Text = string.Join("\n", lines);
             _cliGuide.Visibility = lines.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
 
+        private void ShowCliGuide(CliEngine cli)
+        {
             var problems = CliCatalog.Problems;
             _cliProblems.Visibility = problems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             _cliProblems.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
@@ -394,6 +418,8 @@ namespace NetIntelligentChat.Wpf
             var resolution = CliLauncher.Resolve(cli, typed, context.PathVariable, context.ExtraDirectories);
             _cliStatus.SetResourceReference(TextBlock.ForegroundProperty, resolution.Availability == CliAvailability.Missing ? "Danger" : "Success");
             _cliStatus.Text = resolution.Summary; // the install hint is in the guide right below
+            _programFound = resolution.Availability != CliAvailability.Missing;
+            FillCliGuide(cli);
             // the button exists for npm packages and for the programs the chat knows how to install: always for this user only, no administrator rights
             _cliInstall.Visibility = EngineInstaller.CanInstall(cli) ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -665,6 +691,7 @@ namespace NetIntelligentChat.Wpf
                 else
                 {
                     var hint = CurrentCli?.SignInHint;
+                    _launchPanel.IsExpanded = true; // the environment variables the message is about are in there
                     var keys = choice.Variables.Length == 0 ? "" : "\n" + Loc.F("This program signs in with a key: add {0} to the environment variables below.", string.Join(", ", choice.Variables));
                     ShowCliResult(probe.Message + keys + (string.IsNullOrWhiteSpace(hint) ? "" : "\n" + Loc.T(hint)), "Danger");
                 }
@@ -721,7 +748,7 @@ namespace NetIntelligentChat.Wpf
 
             var question = Loc.F("This will install {0} for your account only, into:\n{1}\n\nThis is what will happen:\n\n{2}", name, plan.Destination ?? plan.Prefix, plan.CommandLine)
                 + "\n\n" + Loc.T("Continue?");
-            if (MessageBox.Show(this, question, Title, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            if (!ConfirmDialog.Ask(this, Title, question, Loc.T("Install")))
             {
                 show(Loc.T("The installation was cancelled."), "Muted");
                 return;
@@ -791,7 +818,7 @@ namespace NetIntelligentChat.Wpf
             if (plan.SkippedEnvironment.Length > 0)
                 question += "\n\n" + Loc.F("Ignored for safety: {0}", string.Join(", ", plan.SkippedEnvironment));
             question += "\n\n" + Loc.T("Continue?");
-            if (MessageBox.Show(this, question, Title, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            if (!ConfirmDialog.Ask(this, Title, question, Loc.T("Sign in")))
             {
                 ShowCliResult(Loc.T("The sign-in was cancelled."), "Muted");
                 return;
@@ -816,7 +843,7 @@ namespace NetIntelligentChat.Wpf
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is IOException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show(this, Loc.F("Folder: {0}", _host.Paths.Root), Title);
+                ConfirmDialog.Notify(this, Title, Loc.F("Could not open the folder {0}: {1}", _host.Paths.Root, ex.Message));
             }
         }
 

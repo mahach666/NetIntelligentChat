@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Agent;
@@ -37,12 +38,16 @@ namespace NetIntelligentChat.Wpf
             new KeyValuePair<string, string>(McpConfirm.Never, Loc.T("Never ask (trusted server)")),
         };
 
+        /// <summary>The one left and right edge of the window: the agent, the tab captions, the pages and the buttons stand on it.</summary>
+        private const double Edge = 24;
+        private const double TabPadding = 14; // the inner margin of a tab caption in Theme.xaml
+
         private readonly ChatHost _host;
         private readonly ChatSettings _settings;
         private bool _loading;
 
         private readonly ComboBox _engine = new ComboBox();
-        private readonly TabControl _tabs = new TabControl { Margin = new Thickness(12, 4, 12, 0) };
+        private readonly TabControl _tabs = new TabControl { Margin = new Thickness(Edge - TabPadding, 4, Edge - TabPadding, 0) };
         private readonly TabItem _modelTab = new TabItem { Header = Loc.T("Model") };
         private readonly TabItem _accessTab = new TabItem { Header = Loc.T("Access") };
         private readonly TabItem _extensionsTab = new TabItem { Header = Loc.T("Extensions") };
@@ -56,66 +61,73 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBlock _presetNote = Note();
         private readonly TextBox _baseUrl = new TextBox();
         private readonly PasswordBox _apiKey = new PasswordBox();
-        private readonly CheckBox _clearKey = new CheckBox { Margin = new Thickness(0, 4, 0, 0) };
+        private readonly TextBlock _apiKeyLabel = Label("");
+        private readonly CheckBox _clearKey = new CheckBox { Content = Wrapped(Loc.T("Delete the saved key (a key is currently set)")), Margin = new Thickness(0, 8, 0, 0) };
         private readonly TextBox _headers = Multiline(60);
         private readonly ComboBox _model = new ComboBox { IsEditable = true };
-        private readonly Button _fetchModels = new Button { Content = Loc.T("Get the list"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
+        private readonly Button _fetchModels = new Button { Content = Loc.T("Get the list"), Margin = new Thickness(8, 0, 0, 0) };
         private readonly TextBlock _modelsResult = Note();
-        private readonly CheckBox _alwaysEffort = new CheckBox { Margin = new Thickness(0, 8, 0, 0) };
+        private readonly CheckBox _alwaysEffort = new CheckBox { Margin = new Thickness(0, 14, 0, 0) };
         private readonly TextBox _timeout = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly TextBox _toolRounds = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
-        private readonly Button _test = new Button { Content = Loc.T("Test the connection"), Padding = new Thickness(12, 4, 12, 4) };
-        private readonly TextBlock _testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small };
+        private readonly Button _test = new Button { Content = Loc.T("Test the connection") };
+        private readonly TextBlock _testResult = Note();
 
         // ---- the Access tab ----
-        private readonly CheckBox _filesEnabled = new CheckBox { Content = Loc.T("Let the agent work with files on this computer") };
-        private readonly TextBox _folders = Multiline(110);
-        private readonly CheckBox _filesAnywhere = new CheckBox { Margin = new Thickness(0, 8, 0, 0) };
-        private readonly CheckBox _webAnyHost = new CheckBox { Margin = new Thickness(0, 8, 0, 0) };
+        private readonly CheckBox _filesEnabled = new CheckBox { Content = Wrapped(Loc.T("Let the agent work with files on this computer")), Margin = new Thickness(0, 8, 0, 0) };
+        private readonly TextBox _folders = Multiline(80);
+        private readonly CheckBox _filesAnywhere = new CheckBox { Margin = new Thickness(0, 14, 0, 0) };
+        private readonly CheckBox _webAnyHost = new CheckBox { Margin = new Thickness(0, 14, 0, 0) };
         private readonly TextBox _maxReadKb = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
-        private readonly CheckBox _webEnabled = new CheckBox { Content = Loc.T("Let the agent read web pages over the network (the web_fetch tool)") };
+        private readonly CheckBox _webEnabled = new CheckBox { Content = Wrapped(Loc.T("Let the agent read web pages over the network (the web_fetch tool)")), Margin = new Thickness(0, 8, 0, 0) };
         private readonly Dictionary<string, CheckBox> _toolGroups = new Dictionary<string, CheckBox>();
         private readonly TextBox _webHosts = Multiline(80);
 
         // ---- the Extensions tab ----
         private McpServerSetting _server;
-        private readonly ListBox _servers = new ListBox { DisplayMemberPath = "Name", Height = 90 };
+        private readonly ListBox _servers = new ListBox { DisplayMemberPath = "Name", MaxHeight = 150 };
+        private readonly TextBlock _noServers = Hint(Loc.T("No servers yet. Add one with the buttons below."));
+        private readonly Button _removeServer = new Button { Content = Loc.T("Delete"), VerticalAlignment = VerticalAlignment.Top };
         private readonly StackPanel _serverForm = new StackPanel();
-        private readonly CheckBox _serverEnabled = new CheckBox { Content = Loc.T("Enabled") };
-        private readonly CheckBox _serverKnowledgeBase = new CheckBox { Content = Loc.T("Knowledge base: the agent looks in it first and follows its documents") };
+        private readonly CheckBox _serverEnabled = new CheckBox { Content = Loc.T("Enabled"), Margin = new Thickness(0, 18, 0, 0) };
+        private readonly CheckBox _serverKnowledgeBase = new CheckBox { Content = Wrapped(Loc.T("Knowledge base: the agent looks in it first and follows its documents")), Margin = new Thickness(0, 14, 0, 0) };
+        private readonly Expander _serverProgram = new Expander { Header = Loc.T("Local program (stdio) instead of an address"), Margin = new Thickness(0, 16, 0, 0) };
         private readonly TextBox _serverName = new TextBox();
         private readonly TextBox _serverUrl = new TextBox();
         private readonly TextBox _serverHeaders = Multiline(50);
         private readonly TextBox _serverCommand = new TextBox();
         private readonly TextBox _serverArgs = new TextBox();
         private readonly TextBox _serverEnv = Multiline(50);
-        private readonly Button _serverCheck = new Button { Content = Loc.T("Check the server"), Padding = new Thickness(10, 2, 10, 2), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+        private readonly Button _serverCheck = new Button { Content = Loc.T("Check the server"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 16, 0, 0) };
         private readonly TextBlock _serverCheckResult = Note();
         private readonly ComboBox _serverConfirm = new ComboBox { ItemsSource = ConfirmModes(), DisplayMemberPath = "Value", SelectedValuePath = "Key" };
         private readonly CheckBox _allowLocal = new CheckBox
         {
             Content = Wrapped(Loc.T("Allow launching local MCP servers (child processes of the application)")),
-            Margin = new Thickness(0, 4, 0, 0),
+            Margin = new Thickness(0, 8, 0, 0),
         };
         private readonly CheckBox _externalMcp = new CheckBox
         {
             Content = Wrapped(Loc.T("Enable the external MCP server")),
-            Margin = new Thickness(0, 4, 0, 0),
+            Margin = new Thickness(0, 8, 0, 0),
         };
         private readonly TextBox _externalMcpPort = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left, MaxLength = 10 };
         private readonly TextBlock _externalMcpStatus = Note();
 
         // ---- the General tab ----
-        private readonly ComboBox _defaultMode = new ComboBox { ItemsSource = new[] { Loc.T("Read only"), Loc.T("Write with confirmation") } };
+        private readonly ComboBox _defaultMode = new ComboBox { ItemsSource = new[] { Loc.T("Read only"), Loc.T("Ask first") } };
         private readonly ComboBox _theme = new ComboBox();
         private readonly ComboBox _language = new ComboBox { SelectedValuePath = "Key" };
-        private readonly CheckBox _allowUnattended = new CheckBox { Margin = new Thickness(0, 8, 0, 0) };
+        private readonly CheckBox _allowUnattended = new CheckBox { Margin = new Thickness(0, 14, 0, 0) };
         private readonly TextBox _allowedDatabases = new TextBox();
         private readonly TextBox _instructions = Multiline(90);
-        private readonly CheckBox _saveHistory = new CheckBox { Content = Wrapped(Loc.T("Keep chat history on this computer (encrypted, in your Windows profile)")) };
+        private readonly CheckBox _saveHistory = new CheckBox { Content = Wrapped(Loc.T("Keep chat history on this computer (encrypted, in your Windows profile)")), Margin = new Thickness(0, 8, 0, 0) };
         private readonly TextBox _maxChats = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
 
-        private CancellationTokenSource _network;
+        // One per operation: a check of a server must not interrupt a test of the connection.
+        private CancellationTokenSource _fetching;
+        private CancellationTokenSource _testing;
+        private CancellationTokenSource _checking;
 
         public SettingsWindow(ChatHost host)
         {
@@ -157,8 +169,10 @@ namespace NetIntelligentChat.Wpf
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            var top = new StackPanel { Margin = new Thickness(16, 12, 16, 4) };
-            top.Children.Add(new TextBlock { Text = Loc.T("Agent"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) }.Themed(TextBlock.ForegroundProperty, "Text"));
+            var top = new DockPanel { Margin = new Thickness(Edge, 16, Edge, 6) };
+            var agent = new TextBlock { Text = Loc.T("Agent"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Text");
+            AutomationProperties.SetLabeledBy(_engine, agent);
+            top.Children.Add(agent);
             var engines = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>(EngineIds.BuiltIn, host.Profile.Branding.BuiltInEngineLabel) };
             AddEngines(engines);
             _engine.ItemsSource = engines;
@@ -170,7 +184,7 @@ namespace NetIntelligentChat.Wpf
             NameItems(_servers, "Name", typeof(ListBoxItem));
             NameItems(_serverConfirm, "Value", typeof(ComboBoxItem));
             NameItems(_language, "Value", typeof(ComboBoxItem));
-            foreach (var box in new[] { _allowLocal, _externalMcp, _saveHistory, _allowUnattended, _alwaysEffort, _filesAnywhere, _webAnyHost })
+            foreach (var box in new[] { _allowLocal, _externalMcp, _saveHistory, _allowUnattended, _alwaysEffort, _filesAnywhere, _webAnyHost, _clearKey, _filesEnabled, _webEnabled, _serverKnowledgeBase })
                 AutomationProperties.SetName(box, ((TextBlock)box.Content).Text); // the checkbox name for UIA does not depend on the nested text block
             AutomationProperties.SetAutomationId(_engine, UiIds.SettingsEngine);
             AutomationProperties.SetAutomationId(_preset, UiIds.SettingsPreset);
@@ -182,7 +196,6 @@ namespace NetIntelligentChat.Wpf
             if (engines.Count > 1)
             {
                 top.Children.Add(_engine);
-                top.Children.Add(Hint(Loc.T("The built-in agent runs inside the application with no external programs. OpenCode and Goose are installed separately and are not part of the chat.")));
                 root.Children.Add(top);
             }
 
@@ -207,49 +220,54 @@ namespace NetIntelligentChat.Wpf
             // window opens, and with an external program that left the built-in provider's page on screen with no tab marked.
             _tabs.SelectionChanged += (s, e) =>
             {
-                if (ReferenceEquals(e.OriginalSource, _tabs))
-                    EnsureVisibleTab();
+                if (!ReferenceEquals(e.OriginalSource, _tabs))
+                    return;
+                EnsureVisibleTab();
+                UpdateTestVisibility();
             };
             Loaded += (s, e) => EnsureVisibleTab();
             Grid.SetRow(_tabs, 1);
             root.Children.Add(_tabs);
 
-            // "Test connection" and its result live in the bottom panel: visible on any tab and at any window size.
-            var bottom = new Grid { Margin = new Thickness(16, 8, 16, 12) };
-            bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            _testResult.Margin = new Thickness(0, 0, 12, 0);
-            _testResult.VerticalAlignment = VerticalAlignment.Center;
+            // "Test the connection" and its result belong to the model tab but stand in the bottom panel: visible at any scroll position and window size.
+            // The result has a row of its own: beside the buttons a long answer would be a narrow column.
+            var bottom = new DockPanel { Margin = new Thickness(Edge, 12, Edge, 14), LastChildFill = false };
+            _testResult.Margin = new Thickness(0, 0, 0, 10);
             _testResult.MaxHeight = 62;
             _testResult.TextTrimming = TextTrimming.CharacterEllipsis;
+            DockPanel.SetDock(_testResult, Dock.Top);
             bottom.Children.Add(_testResult);
             // A long server answer does not fit into the lines at the bottom of the window: the tooltip shows the full text.
             System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock))
                 .AddValueChanged(_testResult, (s, e) => _testResult.ToolTip = string.IsNullOrEmpty(_testResult.Text) ? null : _testResult.Text);
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            Grid.SetColumn(buttons, 1);
-            bottom.Children.Add(buttons);
             AutomationProperties.SetAutomationId(_test, UiIds.SettingsTest);
-            _test.Margin = new Thickness(0, 0, 8, 0);
             _test.Click += async (s, e) => await TestConnectionAsync();
-            buttons.Children.Add(_test);
-            var logs = new Button { Content = Loc.T("Logs folder"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 16, 0) };
-            logs.Click += (s, e) => OpenFolder(_host.Paths.Logs);
+            DockPanel.SetDock(_test, Dock.Left);
+            bottom.Children.Add(_test);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+            DockPanel.SetDock(buttons, Dock.Right);
+            bottom.Children.Add(buttons);
             var save = new Button { Content = Loc.T("Save"), Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true }.Styled("PrimaryButton");
             AutomationProperties.SetAutomationId(save, UiIds.SettingsSave);
             save.Click += (s, e) => Save();
             var cancel = new Button { Content = Loc.T("Cancel"), Padding = new Thickness(18, 6, 18, 6), IsCancel = true };
             AutomationProperties.SetAutomationId(cancel, UiIds.SettingsCancel);
             cancel.Click += (s, e) => Close(); // IsCancel closes only a window opened with ShowDialog
-            buttons.Children.Add(logs);
             buttons.Children.Add(save);
             buttons.Children.Add(cancel);
-            Grid.SetRow(bottom, 2);
-            root.Children.Add(bottom);
+            // The line says that the page goes on under the buttons: without it the text looks cut off.
+            var bottomEdge = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = bottom }.Themed(Border.BorderBrushProperty, "Border");
+            Grid.SetRow(bottomEdge, 2);
+            root.Children.Add(bottomEdge);
             Content = root;
 
             Load();
-            Closed += (s, e) => _network?.Cancel();
+            Closed += (s, e) =>
+            {
+                _fetching?.Cancel();
+                _testing?.Cancel();
+                _checking?.Cancel();
+            };
         }
 
         /// <summary>Opens the needed tab: model, access, extensions, external or general.</summary>
@@ -290,9 +308,9 @@ namespace NetIntelligentChat.Wpf
             var page = new StackPanel();
             page.Children.Add(Heading(Loc.T("Provider"), first: true));
 
-            var row = new DockPanel();
-            var remove = new Button { Content = Loc.T("Delete"), Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
-            var add = new Button { Content = Loc.T("Add"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 2, 10, 2) };
+            var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var remove = new Button { Content = Loc.T("Delete"), Margin = new Thickness(8, 0, 0, 0) };
+            var add = new Button { Content = Loc.T("Add"), Margin = new Thickness(8, 0, 0, 0) };
             AutomationProperties.SetAutomationId(remove, UiIds.SettingsRemoveProvider);
             AutomationProperties.SetAutomationId(add, UiIds.SettingsAddProvider);
             add.Click += (s, e) => AddProvider();
@@ -302,6 +320,7 @@ namespace NetIntelligentChat.Wpf
             row.Children.Add(remove);
             row.Children.Add(add);
             AutomationProperties.SetAutomationId(_providers, UiIds.SettingsProvider);
+            AutomationProperties.SetName(_providers, Loc.T("Provider"));
             _providers.SelectionChanged += (s, e) => OnProviderSelected();
             row.Children.Add(_providers);
             page.Children.Add(row);
@@ -310,23 +329,19 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(_providerName, UiIds.SettingsProviderName);
             _providerName.TextChanged += (s, e) => OnProviderNameChanged();
             _preset.SelectionChanged += (s, e) => OnPresetSelected();
-            var identity = new Grid();
-            identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
-            identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var nameField = Labeled(Loc.T("Name"), _providerName);
-            var presetField = Labeled(Loc.T("Fill from a template"), _preset);
-            Grid.SetColumn(presetField, 2);
-            identity.Children.Add(nameField);
-            identity.Children.Add(presetField);
-            page.Children.Add(identity);
+            page.Children.Add(SideBySide(Labeled(Loc.T("Name"), _providerName), Labeled(Loc.T("Fill from a template"), _preset)));
             page.Children.Add(_presetNote);
 
             AutomationProperties.SetAutomationId(_baseUrl, UiIds.SettingsBaseUrl);
             page.Children.Add(Labeled(Loc.T("API address (without /chat/completions)"), _baseUrl));
 
             AutomationProperties.SetAutomationId(_apiKey, UiIds.SettingsApiKey);
-            page.Children.Add(Labeled(Loc.T("API key (leave empty to keep the current one)"), _apiKey));
+            _apiKey.PasswordChanged += (s, e) =>
+            {
+                if (_apiKey.Password.Length > 0)
+                    _clearKey.IsChecked = false; // a new key replaces the saved one; "delete" would throw both away
+            };
+            page.Children.Add(Labeled(_apiKeyLabel, _apiKey));
             page.Children.Add(_clearKey);
             page.Children.Add(Hint(Loc.T("The key is stored encrypted (DPAPI) and never reaches the log. Local models do not need one.")));
             AddAccountSignIn(page);
@@ -339,93 +354,95 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(_model, UiIds.SettingsModel);
             modelRow.Children.Add(_fetchModels);
             modelRow.Children.Add(_model);
-            page.Children.Add(Labeled(Loc.T("Model name (pick from the list or type it)"), modelRow));
+            page.Children.Add(Labeled(Loc.T("Model name (pick from the list or type it)"), modelRow, _model));
             page.Children.Add(_modelsResult);
             page.Children.Add(Hint(Loc.T("The model must support tool calling (tools).")));
             AutomationProperties.SetAutomationId(_alwaysEffort, UiIds.SettingsAlwaysEffort);
             page.Children.Add(_alwaysEffort);
-            page.Children.Add(Hint(Loc.T("The effort button under the input box is shown by default for OpenAI, gpt-oss, Gemini and Grok models: their providers document the reasoning_effort parameter. For other models turn it on here; the provider may ignore the parameter.")));
+            page.Children.Add(Indented(Hint(Loc.T("For all providers. OpenAI, gpt-oss, Gemini and Grok models show it without this switch; other models may ignore the choice."))));
 
-            // Rare fields are collapsed so that the test button and its result fit into the window without scrolling.
+            // Rare fields are collapsed so that the page fits into the window without scrolling.
             var advanced = new StackPanel();
             advanced.Children.Add(Labeled(Loc.T("Extra headers (one per line: Name: value)"), _headers));
-            var limits = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+            KeepInRange(_timeout, 10, 1800);
+            KeepInRange(_toolRounds, 1, 50);
+            var limits = new StackPanel { Orientation = Orientation.Horizontal };
             limits.Children.Add(Labeled(Loc.T("Wait for an answer, s"), _timeout));
             limits.Children.Add(new Border { Width = 24 });
             limits.Children.Add(Labeled(Loc.T("Tool rounds per answer"), _toolRounds));
             advanced.Children.Add(limits);
-            page.Children.Add(new Expander { Header = Loc.T("Advanced: headers, timeout, number of rounds"), Content = advanced, Margin = new Thickness(0, 14, 0, 0) });
+            page.Children.Add(new Expander { Header = Loc.T("Advanced: headers, timeout, number of rounds"), Content = advanced, Margin = new Thickness(0, 18, 0, 0) });
             return page;
         }
 
         private StackPanel BuildAccessPage()
         {
             var page = new StackPanel();
-            var firstSection = true;
             if (_host.Profile.ToolGroups.Count > 0)
             {
                 page.Children.Add(Heading(Loc.F("Tools: {0}", _host.Profile.Branding.AccessHostName), first: true));
-                firstSection = false;
                 foreach (var group in _host.Profile.ToolGroups)
                 {
-                    var box = new CheckBox { Content = group.Title, Margin = new Thickness(0, 4, 0, 0) };
+                    var box = new CheckBox { Content = Wrapped(group.Title), Margin = new Thickness(0, 10, 0, 0) };
+                    AutomationProperties.SetName(box, group.Title ?? "");
                     box.IsChecked = _settings.IsToolGroupEnabled(_host.Profile, group.Id);
                     AutomationProperties.SetAutomationId(box, UiIds.SettingsToolGroup(group.Id));
                     _toolGroups[group.Id] = box;
                     page.Children.Add(box);
                     if (!string.IsNullOrWhiteSpace(group.Hint))
-                        page.Children.Add(Hint(group.Hint));
+                        page.Children.Add(Indented(Hint(group.Hint)));
                 }
             }
 
             var sources = _host.ToolSources;
             if (sources.Count > 0)
             {
-                page.Children.Add(Heading(Loc.T("Connected modules"), first: firstSection));
-                firstSection = false;
+                page.Children.Add(Heading(Loc.T("Connected modules"), first: page.Children.Count == 0));
+                page.Children.Add(Hint(Loc.T("A module runs inside the application with the same rights as the application; whatever it reads goes to the model of the selected provider. Only switch on modules you trust. Writing, if the module can do it, goes through a card.")));
                 foreach (var source in sources)
                 {
                     var key = ChatSettings.ToolSourceKey(source.Id);
-                    var box = new CheckBox { Content = source.Title, Margin = new Thickness(0, 4, 0, 0), IsChecked = _settings.IsToolSourceEnabled(source.Id) };
+                    var box = new CheckBox { Content = Wrapped(source.Title), Margin = new Thickness(0, 10, 0, 0), IsChecked = _settings.IsToolSourceEnabled(source.Id) };
+                    AutomationProperties.SetName(box, source.Title ?? "");
                     AutomationProperties.SetAutomationId(box, UiIds.SettingsToolSource(source.Id));
                     _toolGroups[key] = box;
                     page.Children.Add(box);
-                    page.Children.Add(Hint((string.IsNullOrWhiteSpace(source.Description) ? "" : source.Description.Trim() + " ") +
-                                           Loc.T("A module runs inside the application with the same rights as the application; whatever it reads goes to the model of the selected provider. Only switch on modules you trust. Writing, if the module can do it, goes through a card.")));
+                    if (!string.IsNullOrWhiteSpace(source.Description))
+                        page.Children.Add(Indented(Hint(source.Description.Trim())));
                 }
             }
 
             if (_host.HasModule(ModuleIds.Files))
             {
-            page.Children.Add(Heading(Loc.T("Files"), first: firstSection));
-            firstSection = false;
+            page.Children.Add(Heading(Loc.T("Files"), first: page.Children.Count == 0));
             AutomationProperties.SetAutomationId(_filesEnabled, UiIds.SettingsFilesEnabled);
             page.Children.Add(_filesEnabled);
             AutomationProperties.SetAutomationId(_folders, UiIds.SettingsFolders);
-            page.Children.Add(Labeled(Loc.T("Folders (one per line: “path” — read only, “path ; write” — files may be changed)"), _folders));
             AutomationProperties.SetAutomationId(_filesAnywhere, UiIds.SettingsFilesAnywhere);
-            page.Children.Add(_filesAnywhere);
-            page.Children.Add(Hint(Loc.T("Without this switch the agent reads only the folders above; for any other folder it asks you with a card. The switch opens reading only: changing files still needs a folder with “; write” in the list and a card for every change. The folder with settings and chat history stays closed.")));
             AutomationProperties.SetAutomationId(_maxReadKb, UiIds.SettingsMaxReadKb);
-            page.Children.Add(Labeled(Loc.T("The agent gets at most this many KB per file read"), _maxReadKb));
-            page.Children.Add(Hint(Loc.T("The agent sees the listed folders; for any other folder it asks you with a card (for this chat or always). Changing files must be allowed both in the list (write) and by the “Ask first” mode under the input box; ") +
-                                   Loc.T("every change is confirmed with a card (except in “No confirmations” mode). The content of the files it reads goes to the selected provider's model: ") +
-                                   Loc.T("do not open folders with data that must not leave the company. The folder with settings and chat history is always closed to the agent.")));
+            KeepInRange(_maxReadKb, 1, 4096);
+            page.Children.Add(Dependent(_filesEnabled,
+                Labeled(Loc.T("Folders"), _folders),
+                Hint(Loc.T("One folder per line: “path” lets the agent read, “path ; write” also lets it change files. For any other folder the agent asks with a card, and “Always allow” adds it to this list.")),
+                _filesAnywhere,
+                Indented(Hint(Loc.T("The agent reads any folder without a card. This opens reading only: to change files it still needs “; write” in the list or your permission on a card."))),
+                Labeled(Loc.T("The agent gets at most this many KB per file read"), _maxReadKb)));
+            page.Children.Add(Hint(Loc.T("Everything the agent reads goes to the model of the selected provider: do not open folders with data that must not leave the company. Changing files also needs the “Ask first” mode, and every change is confirmed with a card (except in “No confirmations” mode). The folder with settings and chat history is always closed."), 14));
             }
 
             if (_host.HasModule(ModuleIds.Web))
             {
-            page.Children.Add(Heading(Loc.T("Network"), first: firstSection));
+            page.Children.Add(Heading(Loc.T("Network"), first: page.Children.Count == 0));
             AutomationProperties.SetAutomationId(_webEnabled, UiIds.SettingsWebEnabled);
             page.Children.Add(_webEnabled);
             AutomationProperties.SetAutomationId(_webHosts, UiIds.SettingsWebHosts);
-            page.Children.Add(Labeled(Loc.T("Hosts the agent visits without asking (one per line; *.corp.local is allowed)"), _webHosts));
             AutomationProperties.SetAutomationId(_webAnyHost, UiIds.SettingsWebAnyHost);
-            page.Children.Add(_webAnyHost);
-            page.Children.Add(Hint(Loc.T("Without this switch a new host needs your confirmation on a card (“Always allow this host” adds it to the list above). This switch skips the card for every address, so use it only on a trusted network and with a provider you trust.")));
-            page.Children.Add(Hint(Loc.T("Pages are read only (GET). The agent visits a new host after you confirm in a card; the confirmation lasts until the end of the chat. ") +
-                                   Loc.T("Internal company addresses are allowed: that is how, for example, an internal RAG server is connected. ") +
-                                   Loc.T("A page may contain malicious instructions for the model, so it is better to keep writes confirmed.")));
+            page.Children.Add(Dependent(_webEnabled,
+                Labeled(Loc.T("Trusted hosts"), _webHosts),
+                Hint(Loc.T("One per line, *.corp.local is allowed. The agent opens these hosts without asking; any other host needs your confirmation on a card.")),
+                _webAnyHost,
+                Indented(Hint(Loc.T("No address needs a card any more, internal ones included. Use it only on a trusted network and with a provider you trust.")))));
+            page.Children.Add(Hint(Loc.T("Pages are only read (GET). A page may contain malicious instructions for the model, so it is better to keep writes confirmed."), 14));
             }
             return page;
         }
@@ -441,32 +458,37 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(_servers, UiIds.SettingsMcpServers);
             _servers.ItemsSource = _settings.McpServers;
             _servers.SelectionChanged += (s, e) => OnServerSelected();
-            page.Children.Add(_servers);
+            AutomationProperties.SetName(_servers, Loc.T("MCP servers"));
+            _noServers.Margin = new Thickness(8, 6, 8, 6);
+            var listHost = new Grid();
+            listHost.Children.Add(_noServers);
+            listHost.Children.Add(_servers);
+            page.Children.Add(new Border { CornerRadius = new CornerRadius(Ui.RadiusControl), BorderThickness = new Thickness(1), Padding = new Thickness(4), Margin = new Thickness(0, 10, 0, 0), Child = listHost }
+                .Themed(Border.BackgroundProperty, "Raised").Themed(Border.BorderBrushProperty, "Border"));
 
-            var row = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-            var add = new Button { Content = Loc.T("Add a server"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
-            var remove = new Button { Content = Loc.T("Delete"), Padding = new Thickness(10, 2, 10, 2) };
+            var add = new Button { Content = Loc.T("Add a server"), Margin = new Thickness(0, 0, 8, 6) };
             AutomationProperties.SetAutomationId(add, UiIds.SettingsAddServer);
-            AutomationProperties.SetAutomationId(remove, UiIds.SettingsRemoveServer);
+            AutomationProperties.SetAutomationId(_removeServer, UiIds.SettingsRemoveServer);
             add.Click += (s, e) => AddServer();
-            remove.Click += (s, e) => RemoveServer();
-            var addKnowledge = new Button { Content = Loc.T("Add a knowledge base…"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
+            _removeServer.Click += (s, e) => RemoveServer();
+            var addKnowledge = new Button { Content = Loc.T("Add a knowledge base…"), Margin = new Thickness(0, 0, 8, 6) };
             AutomationProperties.SetAutomationId(addKnowledge, UiIds.SettingsAddKnowledgeBase);
             addKnowledge.Click += (s, e) => AddKnowledgeBase();
-            row.Children.Add(add);
-            row.Children.Add(addKnowledge);
-            var desktop = new Button { Content = "DeskDive…", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
+            var desktop = new Button { Content = "DeskDive…", Margin = new Thickness(0, 0, 8, 6) };
             AutomationProperties.SetAutomationId(desktop, "SettingsDeskDive");
             desktop.Click += (s, e) => AddDeskDive();
-            row.Children.Add(desktop);
-            row.Children.Add(remove);
+            var additions = new WrapPanel();
+            additions.Children.Add(add);
+            additions.Children.Add(addKnowledge);
+            additions.Children.Add(desktop);
+            // Deleting stands apart from adding, like in the row of the provider.
+            var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            DockPanel.SetDock(_removeServer, Dock.Right);
+            row.Children.Add(_removeServer);
+            row.Children.Add(additions);
             page.Children.Add(row);
 
-            _serverEnabled.Margin = new Thickness(0, 10, 0, 0);
             _serverForm.Children.Add(_serverEnabled);
-            _serverKnowledgeBase.Margin = new Thickness(0, 8, 0, 0);
-            AutomationProperties.SetAutomationId(_serverKnowledgeBase, UiIds.SettingsServerKnowledgeBase);
-            _serverForm.Children.Add(_serverKnowledgeBase);
             AutomationProperties.SetAutomationId(_serverName, UiIds.SettingsServerName);
             _serverName.TextChanged += (s, e) => OnServerNameChanged();
             _serverForm.Children.Add(Labeled(Loc.T("Name (Latin letters, digits, “_” and “-”)"), _serverName));
@@ -474,35 +496,40 @@ namespace NetIntelligentChat.Wpf
             _serverForm.Children.Add(Labeled(Loc.T("MCP server address over HTTP (for example http://rag.corp.local/mcp)"), _serverUrl));
             _serverForm.Children.Add(Labeled(Loc.T("Headers (one per line: Name: value; values are encrypted)"), _serverHeaders));
             AutomationProperties.SetAutomationId(_serverCommand, UiIds.SettingsServerCommand);
-            _serverForm.Children.Add(Labeled(Loc.T("Or a local server program (stdio), for example npx. Needs the box below"), _serverCommand));
-            _serverForm.Children.Add(Labeled(Loc.T("Program arguments"), _serverArgs));
-            _serverForm.Children.Add(Labeled(Loc.T("Program environment variables (NAME=value; keys are encrypted)"), _serverEnv));
             _serverForm.Children.Add(Labeled(Loc.T("Call confirmation"), _serverConfirm));
+            AutomationProperties.SetAutomationId(_serverKnowledgeBase, UiIds.SettingsServerKnowledgeBase);
+            _serverForm.Children.Add(_serverKnowledgeBase);
+            var program = new StackPanel();
+            program.Children.Add(Labeled(Loc.T("Program, for example npx"), _serverCommand));
+            program.Children.Add(Hint(Loc.T("It runs only if “Allow launching local MCP servers” is on, see below.")));
+            program.Children.Add(Labeled(Loc.T("Program arguments"), _serverArgs));
+            program.Children.Add(Labeled(Loc.T("Program environment variables (NAME=value; keys are encrypted)"), _serverEnv));
+            _serverProgram.Content = program;
+            _serverForm.Children.Add(_serverProgram);
             AutomationProperties.SetAutomationId(_serverCheck, UiIds.SettingsCheckServer);
             _serverCheck.Click += async (s, e) => await CheckServerAsync();
             _serverForm.Children.Add(_serverCheck);
             _serverForm.Children.Add(_serverCheckResult);
-            _serverForm.IsEnabled = false;
             page.Children.Add(_serverForm);
 
             AutomationProperties.SetAutomationId(_allowLocal, UiIds.SettingsAllowLocalMcp);
             page.Children.Add(Heading(Loc.T("Local servers")));
             page.Children.Add(_allowLocal);
-            page.Children.Add(Hint(Loc.T("A local server is a separate program on your computer that the application starts as a child process. ") +
+            page.Children.Add(Indented(Hint(Loc.T("A local server is a separate program on your computer that the application starts as a child process. ") +
                                    Loc.T("In many companies security policy forbids running unapproved programs: turn this on only if it is allowed. ") +
-                                   Loc.T("Servers over the network do not depend on this box.")));
+                                   Loc.T("Servers over the network do not depend on this box."))));
 
             }
 
             if (_host.HasModule(ModuleIds.ExternalMcp))
             {
-                page.Children.Add(Heading(Loc.T("External MCP"), first: !_host.HasModule(ModuleIds.McpExtensions)));
+                page.Children.Add(Heading(Loc.T("External MCP"), first: page.Children.Count == 0));
                 AutomationProperties.SetAutomationId(_externalMcp, UiIds.SettingsExternalMcp);
                 page.Children.Add(_externalMcp);
-                page.Children.Add(Hint(Loc.T("External MCP agents connect over HTTP on the loopback interface (127.0.0.1) to the tools of this application. Writes still follow the access mode and the confirmation cards of the chat.")));
+                page.Children.Add(Indented(Hint(Loc.T("External MCP agents connect over HTTP on the loopback interface (127.0.0.1) to the tools of this application. Writes still follow the access mode and the confirmation cards of the chat."))));
                 AutomationProperties.SetAutomationId(_externalMcpPort, UiIds.SettingsExternalMcpPort);
-                page.Children.Add(Labeled(Loc.T("Port (127.0.0.1 only)"), _externalMcpPort));
-                page.Children.Add(_externalMcpStatus);
+                page.Children.Add(Dependent(_externalMcp, Labeled(Loc.T("Port"), _externalMcpPort)));
+                page.Children.Add(Indented(_externalMcpStatus));
                 _externalMcp.Checked += (s, e) => UpdateExternalMcpStatus();
                 _externalMcp.Unchecked += (s, e) => UpdateExternalMcpStatus();
                 _externalMcpPort.TextChanged += (s, e) => UpdateExternalMcpStatus();
@@ -510,10 +537,10 @@ namespace NetIntelligentChat.Wpf
 
             if (_host.HasModule(ModuleIds.UserContent))
             {
-            page.Children.Add(Heading(Loc.T("Instructions and commands"), first: !_host.HasModule(ModuleIds.McpExtensions)));
-            var folders = new StackPanel { Orientation = Orientation.Horizontal };
-            var instructions = new Button { Content = Loc.T("Instructions folder"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
-            var commands = new Button { Content = Loc.T("Commands folder"), Padding = new Thickness(10, 2, 10, 2) };
+            page.Children.Add(Heading(Loc.T("Instructions and commands"), first: page.Children.Count == 0));
+            var folders = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var instructions = new Button { Content = Loc.T("Instructions folder"), Margin = new Thickness(0, 0, 8, 6) };
+            var commands = new Button { Content = Loc.T("Commands folder"), Margin = new Thickness(0, 0, 0, 6) };
             instructions.Click += (s, e) => OpenFolder(_host.Paths.Instructions);
             commands.Click += (s, e) => OpenFolder(_host.Paths.Commands);
             folders.Children.Add(instructions);
@@ -528,18 +555,19 @@ namespace NetIntelligentChat.Wpf
         private StackPanel BuildGeneralPage()
         {
             var page = new StackPanel();
-            page.Children.Add(Heading(Loc.T("General"), first: true));
+            page.Children.Add(Heading(Loc.T("Appearance"), first: true));
             AutomationProperties.SetAutomationId(_theme, UiIds.SettingsTheme);
-            page.Children.Add(Labeled(Loc.T("Chat window appearance"), _theme));
             AutomationProperties.SetAutomationId(_language, UiIds.SettingsLanguage);
-            page.Children.Add(Labeled(Loc.T("Interface language"), _language));
+            page.Children.Add(SideBySide(Labeled(Loc.T("Appearance theme"), _theme), Labeled(Loc.T("Interface language"), _language)));
             page.Children.Add(Hint(Loc.F("“Like {0}”: the language is taken from where the chat runs. The language changes right after “Save”; messages already written stay in their own language.", _host.Profile.Branding.LanguageFollowName)));
-            page.Children.Add(Labeled(Loc.T("Write mode when a chat opens"), _defaultMode));
+
+            page.Children.Add(Heading(Loc.T("Writing and instructions")));
+            page.Children.Add(Labeled(Loc.T("Mode when a chat opens"), _defaultMode));
             if (_host.Profile.OfferUnattendedWrites)
             {
                 AutomationProperties.SetAutomationId(_allowUnattended, UiIds.SettingsAllowUnattended);
                 page.Children.Add(_allowUnattended);
-                page.Children.Add(Hint(Loc.T("Then the Mode list under the input box gets a “No confirmations” item: the agent changes data right away, with no cards. Use it on test data. The mode itself is not kept between runs.")));
+                page.Children.Add(Indented(Hint(Loc.T("Then the Mode list under the input box gets a “No confirmations” item: the agent changes data right away, with no cards. Use it on test data. The mode itself is not kept between runs."))));
             }
             page.Children.Add(Labeled(_host.Profile.Branding.AllowedContextLabel, _allowedDatabases));
             page.Children.Add(Labeled(Loc.T("Extra instructions for the agent (company terminology, answer rules)"), _instructions));
@@ -548,8 +576,14 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(_saveHistory, UiIds.SettingsSaveHistory);
             page.Children.Add(_saveHistory);
             AutomationProperties.SetAutomationId(_maxChats, UiIds.SettingsMaxChats);
-            page.Children.Add(Labeled(Loc.T("How many chats to keep (older ones are deleted)"), _maxChats));
-            page.Children.Add(Hint(Loc.T("If turned off, new chats are not written to disk; saved ones stay. You can delete everything at once with the button in the chat list on the left.")));
+            KeepInRange(_maxChats, 10, 5000);
+            page.Children.Add(Dependent(_saveHistory, Labeled(Loc.T("How many chats to keep (older ones are deleted)"), _maxChats)));
+            page.Children.Add(Hint(Loc.T("If turned off, new chats are not written to disk; saved ones stay. You can delete everything at once with the button in the chat list on the left."), 14));
+
+            page.Children.Add(Heading(Loc.T("Diagnostics")));
+            var logs = new Button { Content = Loc.T("Logs folder"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+            logs.Click += (s, e) => OpenFolder(_host.Paths.Logs);
+            page.Children.Add(logs);
             return page;
         }
 
@@ -558,10 +592,21 @@ namespace NetIntelligentChat.Wpf
             var id = SelectedEngine;
             var builtIn = id == EngineIds.BuiltIn;
             _modelTab.Visibility = _accessTab.Visibility = _extensionsTab.Visibility = builtIn ? Visibility.Visible : Visibility.Collapsed;
-            _test.Visibility = _testResult.Visibility = builtIn ? Visibility.Visible : Visibility.Collapsed;
             UpdateExternalPanels(id, builtIn);
 
             EnsureVisibleTab();
+            UpdateTestVisibility();
+        }
+
+        /// <summary>The test sends a message to the model of the model tab: on the other tabs it would look like a check of what they show.</summary>
+        private void UpdateTestVisibility()
+        {
+            var shown = ReferenceEquals(_tabs.SelectedItem, _modelTab) && SelectedEngine == EngineIds.BuiltIn;
+            _test.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            if (shown)
+                _testResult.ClearValue(VisibilityProperty); // an empty line hides itself, see Note
+            else
+                _testResult.Visibility = Visibility.Collapsed;
         }
 
         private string SelectedEngine => (string)_engine.SelectedValue ?? EngineIds.BuiltIn;
@@ -636,11 +681,11 @@ namespace NetIntelligentChat.Wpf
         {
             if (_settings.Providers.Count <= 1)
             {
-                MessageBox.Show(this, Loc.T("At least one provider must remain. Change it, or add another and delete this one."), Title, MessageBoxButton.OK, MessageBoxImage.Information);
+                ConfirmDialog.Notify(this, Title, Loc.T("At least one provider must remain. Change it, or add another and delete this one."));
                 return;
             }
             var question = Loc.F("Delete the provider “{0}” together with its saved key?", string.IsNullOrWhiteSpace(_provider.Name) ? Loc.T("unnamed") : _provider.Name);
-            if (MessageBox.Show(this, question, Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (!ConfirmDialog.Ask(this, Title, question, Loc.T("Delete"), danger: true))
                 return;
             var index = _settings.Providers.IndexOf(_provider);
             _settings.Providers.Remove(_provider);
@@ -659,7 +704,7 @@ namespace NetIntelligentChat.Wpf
             _baseUrl.Text = preset.BaseUrl;
             if (IsPlaceholderName(_providerName.Text) || ProviderPreset.All.Any(p => p.Name == _providerName.Text))
                 _providerName.Text = preset.Name;
-            _presetNote.Text = preset.Note ?? (preset.NeedsKey ? "" : Loc.T("No key needed."));
+            _presetNote.Text = (Loc.F("The address is filled in from the template “{0}”.", preset.Name) + " " + (preset.Note ?? (preset.NeedsKey ? "" : Loc.T("No key needed.")))).Trim();
             _loading = true;
             try
             {
@@ -703,8 +748,8 @@ namespace NetIntelligentChat.Wpf
         private void UpdateKeyState()
         {
             var hasKey = !string.IsNullOrEmpty(_provider?.ApiKey);
-            _clearKey.IsEnabled = hasKey;
-            _clearKey.Content = hasKey ? Loc.T("Delete the saved key (a key is currently set)") : Loc.T("No key");
+            _clearKey.Visibility = hasKey ? Visibility.Visible : Visibility.Collapsed;
+            _apiKeyLabel.Text = hasKey ? Loc.T("API key (leave empty to keep the current one)") : Loc.T("API key");
         }
 
         /// <summary>Moves the form values to the provider being edited. Can be called any number of times.</summary>
@@ -744,9 +789,9 @@ namespace NetIntelligentChat.Wpf
                 return;
             }
 
-            _network?.Cancel();
-            var cancellation = _network = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            _fetchModels.IsEnabled = false;
+            _fetching?.Cancel();
+            var cancellation = _fetching = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            SetBusy(_fetchModels, true);
             _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             _modelsResult.Text = Loc.T("Requesting the list…");
             try
@@ -756,16 +801,19 @@ namespace NetIntelligentChat.Wpf
                     models = await Task.Run(() => new OpenAiChatClient(http, provider).ListModelsAsync(cancellation.Token));
 
                 provider.Models = models;
-                if (ReferenceEquals(_provider, provider))
-                {
-                    var text = _model.Text;
-                    _model.ItemsSource = new List<string>(models);
-                    _model.Text = text;
-                }
+                if (!ReferenceEquals(_provider, provider))
+                    return; // another provider is on screen by now: the answer is not about it
+                var text = _model.Text;
+                _model.ItemsSource = new List<string>(models);
+                _model.Text = text;
                 _modelsResult.SetResourceReference(TextBlock.ForegroundProperty, "Success");
                 _modelsResult.Text = models.Count == 0
                     ? Loc.T("The provider returned an empty list: type the model name by hand.")
                     : Loc.F("Models received: {0}. Pick the one you need in the list.", models.Count);
+            }
+            catch (Exception ex) when ((ex is AgentException || ex is OperationCanceledException) && !ReferenceEquals(_provider, provider))
+            {
+                // Another provider is on screen by now: the error is not about it.
             }
             catch (AgentException ex)
             {
@@ -779,7 +827,7 @@ namespace NetIntelligentChat.Wpf
             }
             finally
             {
-                _fetchModels.IsEnabled = true;
+                SetBusy(_fetchModels, false);
             }
         }
 
@@ -796,9 +844,9 @@ namespace NetIntelligentChat.Wpf
                 return;
             }
 
-            _network?.Cancel();
-            var cancellation = _network = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-            _test.IsEnabled = false;
+            _testing?.Cancel();
+            var cancellation = _testing = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            SetBusy(_test, true);
             _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             _testResult.Text = Loc.T("Testing…");
             var timer = Stopwatch.StartNew();
@@ -812,8 +860,14 @@ namespace NetIntelligentChat.Wpf
                     var response = await Task.Run(() => client.CompleteAsync(model, messages, new List<JObject>(), null, null, cancellation.Token));
                     answer = response.Content.Trim();
                 }
+                if (!ReferenceEquals(_provider, provider))
+                    return; // another provider is on screen by now: the answer is not about it
                 _testResult.SetResourceReference(TextBlock.ForegroundProperty, "Success");
                 _testResult.Text = Loc.F("The connection works, {0} ms. The model answered: “{1}”.", timer.ElapsedMilliseconds, answer.Length > 80 ? answer.Substring(0, 80) + "…" : answer);
+            }
+            catch (Exception ex) when ((ex is AgentException || ex is OperationCanceledException) && !ReferenceEquals(_provider, provider))
+            {
+                // Another provider is on screen by now: the error is not about it.
             }
             catch (AgentException ex)
             {
@@ -827,7 +881,7 @@ namespace NetIntelligentChat.Wpf
             }
             finally
             {
-                _test.IsEnabled = true;
+                SetBusy(_test, false);
             }
         }
 
@@ -921,9 +975,9 @@ namespace NetIntelligentChat.Wpf
             var server = _server;
             if (server == null)
                 return;
-            _network?.Cancel();
-            var cancellation = _network = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            _serverCheck.IsEnabled = false;
+            _checking?.Cancel();
+            var cancellation = _checking = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            SetBusy(_serverCheck, true);
             _serverCheckResult.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             _serverCheckResult.Text = Loc.T("Checking…");
             try
@@ -939,11 +993,13 @@ namespace NetIntelligentChat.Wpf
             }
             catch (OperationCanceledException)
             {
-                // The window closed, or another request replaced this one.
+                // The window closed or the time is over: "Checking…" must not stay.
+                if (ReferenceEquals(_server, server))
+                    _serverCheckResult.Text = "";
             }
             finally
             {
-                _serverCheck.IsEnabled = true;
+                SetBusy(_serverCheck, false);
             }
         }
 
@@ -951,7 +1007,7 @@ namespace NetIntelligentChat.Wpf
         {
             if (_server == null)
                 return;
-            if (MessageBox.Show(this, Loc.F("Delete the server “{0}” from the settings?", _server.Name), Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (!ConfirmDialog.Ask(this, Title, Loc.F("Delete the server “{0}” from the settings?", _server.Name), Loc.T("Delete"), danger: true))
                 return;
             _settings.McpServers.Remove(_server);
             _server = null;
@@ -965,7 +1021,10 @@ namespace NetIntelligentChat.Wpf
             _loading = true;
             try
             {
-                _serverForm.IsEnabled = _server != null;
+                _serverForm.Visibility = _server != null ? Visibility.Visible : Visibility.Collapsed;
+                _removeServer.IsEnabled = _server != null;
+                _noServers.Visibility = _settings.McpServers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                _serverProgram.IsExpanded = !string.IsNullOrWhiteSpace(_server?.Command);
                 _serverEnabled.IsChecked = _server?.Enabled ?? false;
                 _serverKnowledgeBase.IsChecked = _server?.KnowledgeBase ?? false;
                 _serverName.Text = _server?.Name ?? "";
@@ -1084,7 +1143,8 @@ namespace NetIntelligentChat.Wpf
                 result.ExternalMcp = new ExternalMcpSettings
                 {
                     Enabled = _externalMcp.IsChecked == true,
-                    Port = validPort ? port : 0,
+                    // A wrong port of a server that is off must not stop Save: the field cannot be corrected while it is disabled.
+                    Port = validPort ? port : _externalMcp.IsChecked == true ? 0 : ExternalMcpSettings.NormalizePort(_settings.ExternalMcp.Port),
                 };
             }
 
@@ -1107,10 +1167,12 @@ namespace NetIntelligentChat.Wpf
         private void Save()
         {
             var settings = Collect();
-            var problem = Validate(settings);
+            var problem = Validate(settings, out var place);
             if (problem != null)
             {
-                MessageBox.Show(this, problem, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                var field = place(); // the message appears over the field it is about, not over whatever tab was open
+                ConfirmDialog.Notify(this, Title, problem);
+                field?.Focus();
                 return;
             }
             try
@@ -1119,18 +1181,26 @@ namespace NetIntelligentChat.Wpf
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show(this, Loc.F("Could not save the settings: {0}", ex.Message), Title, MessageBoxButton.OK, MessageBoxImage.Error);
+                ConfirmDialog.Notify(this, Title, Loc.F("Could not save the settings: {0}", ex.Message));
                 return;
             }
             if (_host.HasModule(ModuleIds.ExternalMcp) && settings.ExternalMcp.Enabled && !string.IsNullOrEmpty(_host.ExternalMcpError))
-                MessageBox.Show(this, Loc.F("The server could not start: {0}", _host.ExternalMcpError), Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                ConfirmDialog.Notify(this, Title, Loc.F("The server could not start: {0}", _host.ExternalMcpError));
             Close();
         }
 
-        private string Validate(ChatSettings settings)
+        /// <param name="settings">What is about to be saved.</param>
+        /// <param name="place">Opens the tab and the entry the problem is in and returns the field to correct.</param>
+        private string Validate(ChatSettings settings, out Func<Control> place)
         {
             foreach (var provider in settings.Providers.Where(p => !string.IsNullOrWhiteSpace(p.BaseUrl)))
             {
+                place = () =>
+                {
+                    ShowTab("model");
+                    _providers.SelectedItem = _settings.Providers.FirstOrDefault(p => p.Id == provider.Id) ?? _provider;
+                    return _baseUrl;
+                };
                 try
                 {
                     OpenAiChatClient.EndpointOf(provider.BaseUrl);
@@ -1141,7 +1211,12 @@ namespace NetIntelligentChat.Wpf
                 }
             }
 
-            foreach (var folder in settings.Files.Folders)
+            place = () =>
+            {
+                ShowTab("access");
+                return _folders;
+            };
+            foreach (var folder in settings.Files.Folders.Where(f => settings.Files.Enabled)) // while the access is off the list is only kept and cannot be edited
             {
                 if (!Path.IsPathRooted(folder.Path))
                     return Loc.F("The folder “{0}” is not a full path. Example: C:\\Projects\\docs", folder.Path);
@@ -1151,12 +1226,21 @@ namespace NetIntelligentChat.Wpf
             foreach (var server in settings.McpServers)
             {
                 var name = server.Name ?? "";
+                var index = settings.McpServers.IndexOf(server);
+                Func<Control> At(Control field) => () =>
+                {
+                    ShowTab("extensions");
+                    _servers.SelectedIndex = index; // the settings being saved are a copy with the same order
+                    return field;
+                };
+                place = At(_serverName);
                 if (!ServerNamePattern.IsMatch(name))
                     return Loc.F("The MCP server name “{0}” is not valid: only Latin letters, digits, “_” and “-”, up to 32 characters.", name);
                 if (!seen.Add(name))
                     return Loc.F("Two MCP servers are named “{0}”. Names must differ.", name);
                 if (!server.Enabled)
                     continue;
+                place = At(_serverUrl);
                 if (!string.IsNullOrWhiteSpace(server.Url))
                 {
                     if (!Uri.TryCreate(server.Url.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
@@ -1168,14 +1252,25 @@ namespace NetIntelligentChat.Wpf
                 }
                 else if (!settings.AllowLocalMcpServers)
                 {
+                    place = At(_allowLocal);
                     return Loc.F("MCP server “{0}” runs a local program, but running local servers is turned off. Turn it on in the “Extensions” tab or disable the server.", name);
                 }
             }
 
+            place = () =>
+            {
+                ShowTab("extensions");
+                return _externalMcpPort;
+            };
             if (_host.HasModule(ModuleIds.ExternalMcp)
                 && (settings.ExternalMcp == null || settings.ExternalMcp.Port < ExternalMcpSettings.MinPort || settings.ExternalMcp.Port > ExternalMcpSettings.MaxPort))
                 return Loc.F("The port must be a number from {0} to {1}.", ExternalMcpSettings.MinPort, ExternalMcpSettings.MaxPort);
 
+            place = () =>
+            {
+                ShowTab("external");
+                return null;
+            };
             string external = null;
             ValidateExternal(settings, ref external);
             return external;
@@ -1193,7 +1288,9 @@ namespace NetIntelligentChat.Wpf
             if (_loading || _externalMcpStatus == null)
                 return;
             int port;
-            if (!TryReadExternalMcpPort(out port))
+            var valid = TryReadExternalMcpPort(out port);
+            _externalMcpStatus.SetResourceReference(TextBlock.ForegroundProperty, valid ? "Muted" : "Danger");
+            if (!valid)
             {
                 _externalMcpStatus.Text = Loc.F("The port must be a number from {0} to {1}.", ExternalMcpSettings.MinPort, ExternalMcpSettings.MaxPort);
                 return;
@@ -1210,6 +1307,7 @@ namespace NetIntelligentChat.Wpf
                 var error = _host.ExternalMcpError;
                 if (!string.IsNullOrEmpty(error))
                 {
+                    _externalMcpStatus.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
                     _externalMcpStatus.Text = Loc.F("The server could not start: {0}", error);
                     return;
                 }
@@ -1234,8 +1332,30 @@ namespace NetIntelligentChat.Wpf
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is IOException || ex is UnauthorizedAccessException)
             {
-                MessageBox.Show(this, Loc.F("Folder: {0}", folder), Title);
+                ConfirmDialog.Notify(this, Title, Loc.F("Could not open the folder {0}: {1}", folder, ex.Message));
             }
+        }
+
+        /// <summary>A disabled button loses the keyboard focus, and the next Tab would start from the top of the window: the focus comes back with the button.</summary>
+        private void SetBusy(Button button, bool busy)
+        {
+            if (busy)
+            {
+                button.Tag = button.IsKeyboardFocused;
+                button.IsEnabled = false;
+                return;
+            }
+            button.IsEnabled = true;
+            if (true.Equals(button.Tag) && IsActive && (Keyboard.FocusedElement == null || ReferenceEquals(Keyboard.FocusedElement, this)))
+                button.Focus();
+        }
+
+        /// <summary>A number out of range is corrected when the field is left: the user sees what will be saved.</summary>
+        private static void KeepInRange(TextBox box, int min, int max)
+        {
+            var last = min;
+            box.GotKeyboardFocus += (s, e) => last = ParseInt(box.Text, last, min, max);
+            box.LostKeyboardFocus += (s, e) => box.Text = ParseInt(box.Text, last, min, max).ToString();
         }
 
         /// <summary>The list item's name for UI Automation: without it screen readers and auto-tests see only the type name ("System.Windows.Controls.ListBoxItem").</summary>
@@ -1244,6 +1364,8 @@ namespace NetIntelligentChat.Wpf
             var themed = containerType == typeof(ComboBoxItem) ? "ThemedComboBoxItem" : "ThemedListBoxItem";
             var style = new Style(containerType) { BasedOn = ChatTheme.Style(themed) };
             style.Setters.Add(new Setter(AutomationProperties.NameProperty, new System.Windows.Data.Binding(path)));
+            if (containerType == typeof(ListBoxItem))
+                style.Setters.Add(new Setter(PaddingProperty, new Thickness(8, 6, 8, 6)));
             control.ItemContainerStyle = style;
 
             if (control is ComboBox)
@@ -1259,8 +1381,17 @@ namespace NetIntelligentChat.Wpf
 
         private static ScrollViewer Page(StackPanel content)
         {
-            content.Margin = new Thickness(14, 4, 14, 14);
-            return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content };
+            const double scrollBar = 12; // the width of ThinScrollBar in Theme.xaml
+            content.Margin = new Thickness(TabPadding, 4, TabPadding, 20);
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content };
+            // The scroll bar stands in the right margin: the fields keep their width and their edge when it appears.
+            scroll.ScrollChanged += (s, e) =>
+            {
+                var right = scroll.ComputedVerticalScrollBarVisibility == Visibility.Visible ? TabPadding - scrollBar : TabPadding;
+                if (content.Margin.Right != right)
+                    content.Margin = new Thickness(TabPadding, 4, right, 20);
+            };
+            return scroll;
         }
 
         private static TextBox Multiline(double height) => new TextBox
@@ -1279,19 +1410,18 @@ namespace NetIntelligentChat.Wpf
             Text = text,
             FontSize = Ui.Heading,
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, first ? 8 : 26, 0, 6),
+            Margin = new Thickness(0, first ? 14 : 30, 0, 4),
         }.Themed(TextBlock.ForegroundProperty, "Text");
 
-        private static TextBlock Hint(string text) => new TextBlock
+        private static TextBlock Hint(string text, double above = 5) => new TextBlock
         {
             Text = text,
             TextWrapping = TextWrapping.Wrap,
             FontSize = Ui.Small,
             LineHeight = 17,
-            Margin = new Thickness(0, 4, 0, 4),
+            Margin = new Thickness(0, above, 0, 0),
         }.Themed(TextBlock.ForegroundProperty, "Muted");
 
-        // A long checkbox caption wraps to the second line instead of being cut by the window edge.
         /// <summary>
         /// A switch that opens a lot (any folder, any host) asks once more, in plain words, what it opens. “Cancel” puts the box back.
         /// Loading the settings into the window does not ask.
@@ -1305,20 +1435,70 @@ namespace NetIntelligentChat.Wpf
             box.IsChecked = false;
         }
 
+        /// <summary>A long checkbox caption wraps to the second line instead of being cut by the window edge.</summary>
         private static TextBlock Wrapped(string text) => new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
 
+        /// <summary>A line for the outcome of an action. While it is empty it takes no space.</summary>
         private static TextBlock Note() => new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
             FontSize = Ui.Small,
-            Margin = new Thickness(0, 2, 0, 0),
+            Margin = new Thickness(0, 6, 0, 0),
+            Style = HiddenWhenEmpty(),
         }.Themed(TextBlock.ForegroundProperty, "Muted");
 
-        private static UIElement Labeled(string label, UIElement control)
+        private static Style HiddenWhenEmpty()
         {
-            var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 5), TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small }.Themed(TextBlock.ForegroundProperty, "Muted"));
+            var empty = new Trigger { Property = TextBlock.TextProperty, Value = "" };
+            empty.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));
+            var style = new Style(typeof(TextBlock));
+            style.Triggers.Add(empty);
+            return style;
+        }
+
+        /// <summary>The caption of a field: the text colour, so that it differs from the grey hints.</summary>
+        private static TextBlock Label(string text) =>
+            new TextBlock { Text = text, Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap }.Themed(TextBlock.ForegroundProperty, "Text");
+
+        private static FrameworkElement Labeled(string label, UIElement control, UIElement field = null) => Labeled(Label(label), control, field);
+
+        /// <summary>A caption above a control. <paramref name="field"/> is the one the caption names when the control is a row with a button.</summary>
+        private static FrameworkElement Labeled(TextBlock label, UIElement control, UIElement field = null)
+        {
+            var panel = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+            panel.Children.Add(label);
             panel.Children.Add(control);
+            AutomationProperties.SetLabeledBy(field ?? control, label);
+            return panel;
+        }
+
+        private static Grid SideBySide(UIElement left, UIElement right)
+        {
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(right, 2);
+            grid.Children.Add(left);
+            grid.Children.Add(right);
+            return grid;
+        }
+
+        /// <summary>Moves an element under the caption of the checkbox above it.</summary>
+        private static T Indented<T>(T element) where T : FrameworkElement
+        {
+            var margin = element.Margin;
+            element.Margin = new Thickness(26, margin.Top, margin.Right, margin.Bottom);
+            return element;
+        }
+
+        /// <summary>What a switch turns on stands under it and cannot be edited while it is off. Saving keeps the values either way.</summary>
+        private static StackPanel Dependent(CheckBox parent, params UIElement[] children)
+        {
+            var panel = Indented(new StackPanel());
+            foreach (var child in children)
+                panel.Children.Add(child);
+            panel.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(CheckBox.IsChecked)) { Source = parent });
             return panel;
         }
     }

@@ -97,8 +97,10 @@ namespace NetIntelligentChat.Wpf
         private static UIElement Labeled(string label, UIElement control)
         {
             var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 5), TextWrapping = TextWrapping.Wrap, FontSize = Ui.Small }.Themed(TextBlock.ForegroundProperty, "Muted"));
+            var caption = new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap }.Themed(TextBlock.ForegroundProperty, "Text");
+            panel.Children.Add(caption);
             panel.Children.Add(control);
+            AutomationProperties.SetLabeledBy(control, caption);
             return panel;
         }
 

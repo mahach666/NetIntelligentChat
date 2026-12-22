@@ -17,13 +17,15 @@ namespace NetIntelligentChat.Wpf
             var page = new StackPanel();
             page.Children.Add(Heading(_host.Profile.ProductId + " " + _host.Profile.Version, first: true));
             _autoUpdates.Content = Wrapped(Loc.T("Check for updates when the chat opens"));
+            AutomationProperties.SetName(_autoUpdates, Loc.T("Check for updates when the chat opens"));
+            _autoUpdates.Margin = new Thickness(0, 10, 0, 0);
             _autoUpdates.IsChecked = _settings.CheckHostUpdates;
             page.Children.Add(_autoUpdates);
             var status = Hint("");
             page.Children.Add(status);
-            var actions = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
-            var check = new Button { Content = Loc.T("Check for updates"), Padding = new Thickness(12, 5, 12, 5) };
-            var install = new Button { Content = Loc.T("Install update…"), Margin = new Thickness(8, 0, 0, 0), Padding = check.Padding };
+            var actions = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
+            var check = new Button { Content = Loc.T("Check for updates") };
+            var install = new Button { Content = Loc.T("Install update…"), Margin = new Thickness(8, 0, 0, 0) };
             AutomationProperties.SetAutomationId(check, "CheckHostUpdates");
             AutomationProperties.SetAutomationId(install, "InstallHostUpdate");
             actions.Children.Add(check);
@@ -36,6 +38,7 @@ namespace NetIntelligentChat.Wpf
             {
                 check.IsEnabled = !updates.Busy;
                 install.Visibility = !updates.Busy && updates.Current?.InstallAsync != null ? Visibility.Visible : Visibility.Collapsed;
+                status.SetResourceReference(TextBlock.ForegroundProperty, error == null ? "Muted" : "Danger");
                 status.Text = error ?? (updates.Busy ? Loc.T("Checking…") : updates.Current?.Message ?? "");
             }
 
@@ -45,8 +48,7 @@ namespace NetIntelligentChat.Wpf
                 var offer = updates.Current;
                 bool applying = sender == install;
                 if (applying && (offer?.InstallAsync == null ||
-                    MessageBox.Show(this, offer.Confirmation, Loc.T("Updates"), MessageBoxButton.YesNo,
-                        MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)) return;
+                    !ConfirmDialog.Ask(this, Loc.T("Updates"), offer.Confirmation, Loc.T("Install"), safeDefault: true))) return;
                 check.IsEnabled = install.IsEnabled = false;
                 status.Text = applying ? Loc.T("Installing…") : Loc.T("Checking…");
                 try

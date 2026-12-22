@@ -195,8 +195,8 @@ namespace NetIntelligentChat.Wpf
                     {
                         var count = await Task.Run(() => WindowsDocument.PageCount(bytes));
                         var range = await _ui.InvokeAsync(() => generation != _generation || _disposed != 0 ? null :
-                            count == 1 ? "1" : TextPrompt.Ask(Window.GetWindow(this), name,
-                                Loc.F("PDF pages (1–{0}), e.g. 1-3", count), "1"));
+                            count == 1 ? "1" : TextPrompt.Ask(OwnerWindow(), name,
+                                Loc.F("PDF pages (1–{0}), e.g. 1-3", count), "1", _host.SettingsOwnerHandle));
                         if (range == null)
                             return;
                         var parts = range.Split('-');
