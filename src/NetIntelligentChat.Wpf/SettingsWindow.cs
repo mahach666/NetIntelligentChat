@@ -128,6 +128,8 @@ namespace NetIntelligentChat.Wpf
             MinWidth = 600;
             MinHeight = 480;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            if (host.SettingsOwnerHandle != IntPtr.Zero)
+                new System.Windows.Interop.WindowInteropHelper(this) { Owner = host.SettingsOwnerHandle };
             ShowInTaskbar = false;
             _theme.ItemsSource = new[] { Loc.F("Like {0}", host.Profile.Branding.ThemeFollowName), Loc.T("Light"), Loc.T("Dark") };
             // Languages are listed by their own names, so that a user who cannot read the current language can still find theirs.
@@ -199,6 +201,7 @@ namespace NetIntelligentChat.Wpf
             }
             AddExternalTab();
             _tabs.Items.Add(_generalTab);
+            if (_host.Updates != null) AddUpdatesTab();
             // A tab that is hidden for the chosen engine must never stay selected: the control selects its first tab (the model tab) by itself when the
             // window opens, and with an external program that left the built-in provider's page on screen with no tab marked.
             _tabs.SelectionChanged += (s, e) =>
@@ -257,6 +260,7 @@ namespace NetIntelligentChat.Wpf
                 case "access": tab = _accessTab; break;
                 case "extensions": tab = _extensionsTab; break;
                 case "external": ExternalTab(ref tab); break;
+                case "updates": tab = _updatesTab; break;
                 case "general": tab = _generalTab; break;
             }
             // The model tab belongs to the built-in agent: with an external program chosen, the settings of that program are what the model chip means.
@@ -1092,6 +1096,7 @@ namespace NetIntelligentChat.Wpf
             result.AlwaysShowEffort = _alwaysEffort.IsChecked == true;
             result.AllowedDatabases = _allowedDatabases.Text.Trim();
             result.ExtraInstructions = _instructions.Text.Trim();
+            if (_host.Updates != null) result.CheckHostUpdates = _autoUpdates.IsChecked == true;
             result.SaveHistory = _saveHistory.IsChecked == true;
             result.HistoryMaxChats = ParseInt(_maxChats.Text, _settings.HistoryMaxChats, 10, 5000);
             return result;

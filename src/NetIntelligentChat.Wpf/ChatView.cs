@@ -401,7 +401,24 @@ namespace NetIntelligentChat.Wpf
                 .Styled("GhostButton");
             AutomationProperties.SetAutomationId(settings, UiIds.Settings);
             AutomationProperties.SetName(settings, Loc.T("Settings"));
-            settings.Click += (s, e) => RunGuarded(() => OpenSettings(null));
+            if (_host.Updates != null)
+                settings.Loaded += async (s, e) =>
+                {
+                    var updates = _host.Updates;
+                    if (_host.Settings.CheckHostUpdates && updates.Current == null && !updates.Busy)
+                    {
+                        try { await updates.CheckAsync(false); }
+                        catch (OperationCanceledException) { return; }
+                        catch (Exception ex) { _host.Log.Write("update-check", new { error = ex.GetType().Name }); }
+                    }
+                    if (updates.Current?.InstallAsync != null)
+                        settings.Content = UiKit.IconWithText("sliders", Loc.T("Update available"), 15, Ui.Body, "Text");
+                };
+            settings.Click += (s, e) => RunGuarded(() =>
+            {
+                OpenSettings(_host.Updates?.Current?.InstallAsync != null ? "updates" : null);
+                settings.Content = UiKit.IconWithText("sliders", (_host.Updates?.Current?.InstallAsync != null ? Loc.T("Update available") : Loc.T("Settings")), 15, Ui.Body, "Text");
+            });
             var clear = new Button { Content = Icons.Create("trash", 15, "Muted"), Width = 34, Height = 34, ToolTip = UiKit.Tip(Loc.T("Clear history…")) }
                 .Styled("IconButton");
             AutomationProperties.SetName(clear, Loc.T("Clear history"));
@@ -1091,10 +1108,13 @@ namespace NetIntelligentChat.Wpf
 
         private void OpenSettings(string tab)
         {
-            var owner = OwnerWindow();
-            var window = new SettingsWindow(_host) { Owner = owner };
-            if (owner == null)
-                window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            var window = new SettingsWindow(_host);
+            if (_host.SettingsOwnerHandle == IntPtr.Zero)
+            {
+                window.Owner = OwnerWindow();
+                if (window.Owner == null)
+                    window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
             if (tab != null)
                 window.ShowTab(tab);
             window.ShowDialog();

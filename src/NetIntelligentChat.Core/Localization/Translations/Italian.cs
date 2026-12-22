@@ -5,6 +5,12 @@ namespace NetIntelligentChat.Core.Localization
     {
         internal static TranslationTable Build() => new TranslationTable
         {
+            { "Updates", "Aggiornamenti" },
+            { "Check for updates", "Cerca aggiornamenti" },
+            { "Check for updates when the chat opens", "Cerca aggiornamenti all’apertura della chat" },
+            { "Install update…", "Installa aggiornamento…" },
+            { "Installing…", "Installazione…" },
+            { "Update available", "Aggiornamento disponibile" },
             { "Goal", "Obiettivo" },
             { "Completed", "Completato" },
             { "Paused", "In pausa" },

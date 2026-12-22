@@ -96,6 +96,7 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("ja-light-connections", () => Scenarios.Connections(work, ThemeModes.Dark, output, "ja", check: false));
             failures += Run("language-switch", () => Scenarios.LanguageSwitch(work, output));
             failures += Run("settings-changed-while-busy", () => Scenarios.SettingsChangedWhileBusy(work));
+            failures += Run("updates", () => Scenarios.Updates(work, output));
             failures += Run("code-mode", () => Scenarios.CodeMode(work));
             failures += Run("external-mcp", () => Scenarios.ExternalMcp(work));
 
@@ -212,6 +213,44 @@ namespace NetIntelligentChat.UiPreview
 
     internal static class Scenarios
     {
+        public static void Updates(string work, string output)
+        {
+            int checks = 0;
+            var parent = new Window { ShowInTaskbar = false };
+            var handle = new System.Windows.Interop.WindowInteropHelper(parent).EnsureHandle();
+            using var host = new ChatHostBuilder(new ChatProfile(), Dispatcher.CurrentDispatcher)
+                .SettingsOwner(handle)
+                .DataRoot(Path.Combine(work, Guid.NewGuid().ToString("N")))
+                .Protector(new PlainSecretProtector())
+                .Tools(s => new ToolSet(s.Mode, s.Confirmations))
+                .Updates((manual, token) =>
+                {
+                    if (!manual) throw new InvalidOperationException("Unexpected automatic check.");
+                    checks++;
+                    return System.Threading.Tasks.Task.FromResult(new ChatUpdate("Version 1.0.0", "Install 1.0.0?",
+                        ct => throw new InvalidOperationException("Must not install during a check.")));
+                }).Build();
+            var window = new SettingsWindow(host) { Width = 780, Height = 600,
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+            window.ShowTab("updates");
+            window.Show();
+            Pump();
+            Button ActionButton(string id) => Find<Button>(window,
+                b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == id);
+            Require(new System.Windows.Interop.WindowInteropHelper(window).Owner == handle,
+                "Settings lost the native owner of the docked chat.");
+            Require(checks == 0 && !host.Settings.CheckHostUpdates, "Automatic checks must be opt-in.");
+            var button = ActionButton("CheckHostUpdates");
+            Require(button != null, "Update check button is missing.");
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Pump();
+            Require(checks == 1 && ActionButton("InstallHostUpdate")?.IsVisible == true, "Update offer was not displayed.");
+            Capture((FrameworkElement)window.Content, window.ActualWidth, window.ActualHeight,
+                Path.Combine(output, "settings-updates.png"), existingWindow: window);
+            window.Close();
+            parent.Close();
+        }
+
         public static void CodeMode(string work)
         {
             var builder = new ChatHostBuilder(new ChatProfile(), Dispatcher.CurrentDispatcher)

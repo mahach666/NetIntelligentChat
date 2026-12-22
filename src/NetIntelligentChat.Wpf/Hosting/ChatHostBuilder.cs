@@ -49,11 +49,28 @@ namespace NetIntelligentChat.Wpf.Hosting
         internal Dispatcher Ui { get; }
         internal ChatContext ContextValue { get; private set; } = ChatContext.None;
         internal IChatSurface SurfaceValue { get; private set; }
+        internal IntPtr SettingsOwnerHandle { get; private set; }
+
+        /// <summary>Set the native parent for the settings dialog of a docked view without a WPF window.</summary>
+        public ChatHostBuilder SettingsOwner(IntPtr handle)
+        {
+            SettingsOwnerHandle = handle;
+            return this;
+        }
         internal Func<ChatHostServices, IMcpToolProvider> ToolsFactory { get; private set; }
         internal CodeModeOptions CodeMode { get; private set; }
         internal List<IChatModule> Modules { get; } = new List<IChatModule>();
         internal string LocalAppDataValue { get; private set; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         internal ISecretProtector ProtectorValue { get; private set; }
+        internal Func<bool, System.Threading.CancellationToken, System.Threading.Tasks.Task<ChatUpdate>> UpdateCheck { get; private set; }
+
+        /// <summary>Enable the Updates tab. The callback receives true for a manual check. Background checks require user opt-in.</summary>
+        public ChatHostBuilder Updates(Func<bool, System.Threading.CancellationToken, System.Threading.Tasks.Task<ChatUpdate>> check)
+        {
+            UpdateCheck = check ?? throw new ArgumentNullException(nameof(check));
+            return this;
+        }
+
         internal Func<ChatSettings> DefaultsValue { get; private set; }
         internal Func<bool?> HostThemeValue { get; private set; }
         internal Func<string> HostLanguageValue { get; private set; }
