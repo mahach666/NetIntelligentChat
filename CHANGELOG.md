@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.18] - 2026-12-22
+
 ### Added
 
 - A button that hides the chat list when it is open over the conversation in a narrow window.
@@ -192,7 +194,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.17...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.18...HEAD
+[0.1.18]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.17...v0.1.18
 [0.1.17]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.16...v0.1.17
 [0.1.16]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.15...v0.1.16
 [0.1.15]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.14...v0.1.15
