@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-23
+
 ### Added
 
 - **Claude** in the **Agent** list: the chat works through the `claude` program installed on the computer, with the sign-in made in it. The program is started without its own tools and settings and gets only the application's tools; the chat never sees its token. The entry for the Agent SDK adapter stays as **Claude (Agent SDK adapter)**.
@@ -220,7 +222,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.18...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.19...HEAD
+[0.1.19]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.18...v0.1.19
 [0.1.18]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.17...v0.1.18
 [0.1.17]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.16...v0.1.17
 [0.1.16]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.15...v0.1.16
