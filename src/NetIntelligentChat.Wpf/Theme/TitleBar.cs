@@ -21,6 +21,22 @@ namespace NetIntelligentChat.Wpf
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
+        private const int GwlStyle = -16;
+        private const int WsMinimizeBox = 0x20000;
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+        [DllImport("user32.dll")]
+        private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+
+        /// <summary>Removes the minimise button but keeps the window resizable (WPF has no ResizeMode for that).</summary>
+        public static void RemoveMinimize(Window window) => window.SourceInitialized += (s, e) =>
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            SetWindowLong(handle, GwlStyle, GetWindowLong(handle, GwlStyle) & ~WsMinimizeBox);
+        };
+
         /// <summary>Attaches a window to the theme: the title bar is recolored when shown and on every theme change.</summary>
         public static void Follow(Window window)
         {

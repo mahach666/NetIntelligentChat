@@ -147,6 +147,9 @@ namespace NetIntelligentChat.Wpf.Hosting
 
         public string Title => Profile.Title;
 
+        /// <summary>The settings window is open next to the host application (see <see cref="ChatHostBuilder.SettingsOwner"/>). Read on the UI thread.</summary>
+        public bool SettingsOpen => _view?.SettingsOpen == true;
+
         public event EventHandler SettingsChanged;
 
         /// <summary>

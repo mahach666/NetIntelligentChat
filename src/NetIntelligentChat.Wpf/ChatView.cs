@@ -44,6 +44,9 @@ namespace NetIntelligentChat.Wpf
         private readonly Dispatcher _ui;
         private readonly ColumnDefinition _sidebarColumn = new ColumnDefinition { Width = new GridLength(SidebarWidth) };
         private FrameworkElement _sidebar;
+        private Button _sidebarClose;
+        private SettingsWindow _settingsWindow;
+        private FrameworkElement _settingsCover;
         // The shell root is inside an AdornerDecorator: the adorner layer (the focus ring) is needed even when the host shows the tab without one.
         private Grid _shell;
         /// <summary>Below this window width the chat list takes no space but opens over the conversation.</summary>
@@ -152,7 +155,9 @@ namespace NetIntelligentChat.Wpf
             ColumnDefinitions.Clear();
             _shell?.ColumnDefinitions.Clear(); // _sidebarColumn lives between shell builds and cannot be listed in two tables
             _shell = new Grid();
-            Children.Add(new AdornerDecorator { Child = _shell });
+            Children.Add(new AdornerDecorator { Child = _shell, IsEnabled = _settingsCover == null });
+            if (_settingsCover != null)
+                Children.Add(_settingsCover);
             _chatList = new ListBox();
             _chatSearch = new TextBox { Padding = new Thickness(32, 7, 10, 7), FontSize = 13 };
             _shell.ColumnDefinitions.Add(_sidebarColumn);
@@ -370,7 +375,21 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(newChat, UiIds.NewChat);
             AutomationProperties.SetName(newChat, Loc.T("New chat"));
             newChat.Click += (s, e) => RunGuarded(StartNewChat);
-            top.Children.Add(newChat);
+
+            // The list opened over the conversation covers the button that opened it, so it needs its own way out.
+            _sidebarClose = new Button { Content = Icons.Create("collapse", 16, "Muted"), Margin = new Thickness(6, 0, 0, 0), ToolTip = UiKit.Tip(Loc.T("Hide the chat list")) }.Styled("IconButton");
+            AutomationProperties.SetAutomationId(_sidebarClose, UiIds.SidebarClose);
+            AutomationProperties.SetName(_sidebarClose, Loc.T("Hide the chat list"));
+            _sidebarClose.Click += (s, e) => RunGuarded(() =>
+            {
+                CloseSidebarOverlay();
+                _input.Focus();
+            });
+            var header = new DockPanel();
+            DockPanel.SetDock(_sidebarClose, Dock.Right);
+            header.Children.Add(_sidebarClose);
+            header.Children.Add(newChat);
+            top.Children.Add(header);
 
             var searchIcon = Icons.Create("search", 14, "Faint");
             searchIcon.HorizontalAlignment = HorizontalAlignment.Left;
@@ -414,11 +433,8 @@ namespace NetIntelligentChat.Wpf
                     if (updates.Current?.InstallAsync != null)
                         settings.Content = UiKit.IconWithText("sliders", Loc.T("Update available"), 15, Ui.Body, "Text");
                 };
-            settings.Click += (s, e) => RunGuarded(() =>
-            {
-                OpenSettings(_host.Updates?.Current?.InstallAsync != null ? "updates" : null);
-                settings.Content = UiKit.IconWithText("sliders", (_host.Updates?.Current?.InstallAsync != null ? Loc.T("Update available") : Loc.T("Settings")), 15, Ui.Body, "Text");
-            });
+            settings.Click += (s, e) => RunGuarded(() => OpenSettings(_host.Updates?.Current?.InstallAsync != null ? "updates" : null, () =>
+                settings.Content = UiKit.IconWithText("sliders", (_host.Updates?.Current?.InstallAsync != null ? Loc.T("Update available") : Loc.T("Settings")), 15, Ui.Body, "Text")));
             var clear = new Button { Content = Icons.Create("trash", 15, "Muted"), Width = 34, Height = 34, ToolTip = UiKit.Tip(Loc.T("Clear history…")) }
                 .Styled("IconButton");
             AutomationProperties.SetName(clear, Loc.T("Clear history"));
@@ -476,6 +492,7 @@ namespace NetIntelligentChat.Wpf
             _sidebarOverlay = _sidebarWanted && narrow;
             _sidebarColumn.Width = _sidebarWanted && !narrow ? new GridLength(SidebarWidth) : new GridLength(0);
             _sidebar.Visibility = _sidebarWanted ? Visibility.Visible : Visibility.Collapsed;
+            _sidebarClose.Visibility = _sidebarOverlay ? Visibility.Visible : Visibility.Collapsed;
             SetColumnSpan(_sidebar, narrow ? 2 : 1);
             _sidebar.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
             _sidebar.Width = narrow ? SidebarWidth : double.NaN;
@@ -1106,9 +1123,18 @@ namespace NetIntelligentChat.Wpf
             return string.Join("\n", lines);
         }
 
-        private void OpenSettings(string tab)
+        private void OpenSettings(string tab, Action closed = null)
         {
+            if (_settingsWindow != null)
+            {
+                if (tab != null)
+                    _settingsWindow.ShowTab(tab);
+                _settingsWindow.Activate();
+                return;
+            }
             var window = new SettingsWindow(_host);
+            if (closed != null)
+                window.Closed += (s, e) => RunGuarded(closed);
             if (_host.SettingsOwnerHandle == IntPtr.Zero)
             {
                 window.Owner = OwnerWindow();
@@ -1117,7 +1143,61 @@ namespace NetIntelligentChat.Wpf
             }
             if (tab != null)
                 window.ShowTab(tab);
-            window.ShowDialog();
+            if (_host.SettingsOwnerHandle == IntPtr.Zero)
+                window.ShowDialog();
+            else
+                ShowSettingsBesideHost(window);
+        }
+
+        internal bool SettingsOpen => _settingsWindow != null;
+
+        /// <summary>
+        /// A native host keeps working while the settings are open: a modal window would block all of it. Only the chat is covered, because the settings
+        /// window edits a copy of the settings and saving it would undo a model or access change made in the chat meanwhile.
+        /// </summary>
+        private void ShowSettingsBesideHost(SettingsWindow window)
+        {
+            void Uncover()
+            {
+                Children.Remove(_settingsCover);
+                _settingsCover = null;
+                _settingsWindow = null;
+                Children[0].IsEnabled = true;
+            }
+            window.Closed += (s, e) =>
+            {
+                Uncover();
+                if (Volatile.Read(ref _disposed) == 0)
+                    _input.Focus();
+            };
+            _settingsWindow = window;
+            _settingsCover = BuildSettingsCover(window);
+            Children[0].IsEnabled = false;
+            Children.Add(_settingsCover);
+            try
+            {
+                window.Show();
+            }
+            catch
+            {
+                Uncover();
+                throw;
+            }
+        }
+
+        private static FrameworkElement BuildSettingsCover(Window window)
+        {
+            var show = new Button { Content = Loc.T("Show settings"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0) }.Styled("PrimaryButton");
+            AutomationProperties.SetAutomationId(show, UiIds.ShowSettings);
+            show.Click += (s, e) => window.Activate();
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24), MaxWidth = 360 };
+            text.Children.Add(new TextBlock { Text = Loc.T("The settings are open in a separate window. Close it to continue the chat."), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = Ui.Message }
+                .Themed(TextBlock.ForegroundProperty, "Text"));
+            text.Children.Add(show);
+            var cover = new Grid();
+            cover.Children.Add(new Border { Opacity = 0.9 }.Themed(Border.BackgroundProperty, "Bg"));
+            cover.Children.Add(text);
+            return cover;
         }
 
         /// <summary>The host window for dialogs. The view in a tab does not always belong to a Window (GetWindow returns null), then the application's main window is used.</summary>
@@ -1708,6 +1788,10 @@ namespace NetIntelligentChat.Wpf
 
         internal void PreviewToggleSidebar() => ToggleSidebar();
 
+        internal void PreviewOpenSettings(string tab) => OpenSettings(tab);
+
+        internal SettingsWindow PreviewSettingsWindow => _settingsWindow;
+
         /// <summary>Whether the empty screen fits into the visible width of the conversation (it used to have a fixed width and got clipped).</summary>
         internal bool PreviewWelcomeFits() => _welcome == null || _welcome.ActualWidth <= _scroll.ViewportWidth - 56 + 0.5;
 
@@ -1745,6 +1829,7 @@ namespace NetIntelligentChat.Wpf
             _host.EffortChanged -= OnEffortChangedElsewhere;
             _host.AccessChanged -= OnAccessChangedElsewhere;
             ChatTheme.Changed -= OnThemeChanged;
+            _settingsWindow?.Close();
             var session = _session;
             _session = null;
             session?.Dispose();

@@ -4,6 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- A button that hides the chat list when it is open over the conversation in a narrow window.
+- `ChatHost.SettingsOpen` tells a native host that the settings window is open.
+
+### Changed
+
+- With `ChatHostBuilder.SettingsOwner` the settings window no longer blocks the host application. The chat is covered until the window is closed.
+- The settings window has no minimise button: it has no taskbar button, so a minimised window was hard to find.
+
 ## [0.1.17] - 2026-12-22
 
 ### Added

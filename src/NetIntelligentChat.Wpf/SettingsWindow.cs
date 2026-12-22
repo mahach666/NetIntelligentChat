@@ -150,6 +150,7 @@ namespace NetIntelligentChat.Wpf
             this.Themed(BackgroundProperty, "Bg");
             SetResourceReference(ForegroundProperty, "Text");
             TitleBar.Follow(this);
+            TitleBar.RemoveMinimize(this); // without a taskbar button a minimised window is hard to find again
 
             var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -239,6 +240,7 @@ namespace NetIntelligentChat.Wpf
             save.Click += (s, e) => Save();
             var cancel = new Button { Content = Loc.T("Cancel"), Padding = new Thickness(18, 6, 18, 6), IsCancel = true };
             AutomationProperties.SetAutomationId(cancel, UiIds.SettingsCancel);
+            cancel.Click += (s, e) => Close(); // IsCancel closes only a window opened with ShowDialog
             buttons.Children.Add(logs);
             buttons.Children.Add(save);
             buttons.Children.Add(cancel);
