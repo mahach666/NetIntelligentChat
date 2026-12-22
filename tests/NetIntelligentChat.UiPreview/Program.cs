@@ -609,6 +609,10 @@ namespace NetIntelligentChat.UiPreview
                 Require(IsWindowEnabled(handle), "The settings window blocked the host application.");
                 Require((GetWindowLong(new System.Windows.Interop.WindowInteropHelper(window).Handle, -16) & 0x20000) == 0, "The settings window can be minimised.");
                 Require(!view.Children[0].IsEnabled && Button(view, UiIds.ShowSettings) != null, "The chat is not covered while the settings are open.");
+                Pump();
+                var show = Button(view, UiIds.ShowSettings);
+                var hit = view.InputHitTest(show.TranslatePoint(new Point(show.ActualWidth / 2, show.ActualHeight / 2), view)) as DependencyObject;
+                Require(hit != null && (ReferenceEquals(hit, show) || show.IsAncestorOf(hit)), "The mouse does not reach the button that shows the settings: " + hit);
                 view.PreviewOpenSettings("model");
                 Require(ReferenceEquals(window, view.PreviewSettingsWindow), "A second settings window opened.");
                 // Another language rebuilds the chat; Save does it before the window closes.
