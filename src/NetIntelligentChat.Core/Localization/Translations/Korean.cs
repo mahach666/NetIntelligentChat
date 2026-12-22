@@ -5,6 +5,24 @@ namespace NetIntelligentChat.Core.Localization
     {
         internal static TranslationTable Build() => new TranslationTable
         {
+            { "Goal", "목표" },
+            { "Completed", "완료" },
+            { "Paused", "일시 정지됨" },
+            { "In progress", "진행 중" },
+            { "Pause", "일시 정지" },
+            { "Resume", "계속" },
+            { "Clear goal", "목표 지우기" },
+            { "Paste file paths…", "파일 경로 붙여넣기…" },
+            { "Full paths, one per line or in double quotes", "전체 경로를 한 줄에 하나씩 입력하거나 큰따옴표로 묶으세요" },
+            { "Attach files", "파일 첨부" },
+            { "Loading files…", "파일 불러오는 중…" },
+            { "Remove attachment", "첨부 파일 삭제" },
+            { "Image only", "이미지만" },
+            { "Screen control", "화면 제어" },
+            { "PDF pages (1–{0}), e.g. 1-3", "PDF 페이지 (1–{0}), 예 1-3" },
+            { "Unsupported file format.", "지원하지 않는 파일 형식입니다." },
+            { "Images unavailable. Only text will be sent.", "이미지를 사용할 수 없어 텍스트만 보냅니다." },
+            { "Limit per message: {0} files or pages, {1} characters, {2} MB.", "메시지당 파일 또는 페이지 {0}개, {1}자, {2}MB까지 가능합니다." },
             // Branding: default welcome texts, suggestions and names
             { "Ask the agent…", "에이전트에게 물어보세요…" },
             { "How can I help?", "무엇을 도와드릴까요?" },

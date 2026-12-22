@@ -20,7 +20,7 @@ namespace NetIntelligentChat.Core.Agent
     /// It starts no external programs: the model is called over HTTP (an OpenAI-compatible API), the host's tools are called directly in the module's code,
     /// without a bridge or a pipe. Writing still goes only through the confirmation card in the host (inside the tools).
     /// </summary>
-    public sealed class BuiltInAgentConnection : IAgentConnection, IRestorableAgent
+    public sealed class BuiltInAgentConnection : IAttachmentAgent, IRestorableAgent
     {
         public static string DisplayNameText => Loc.T("Built-in agent");
         private const int MaxToolResultChars = 40000;
@@ -116,7 +116,9 @@ namespace NetIntelligentChat.Core.Agent
         {
             // Images do not go into the saved history: they are large and would be outdated when the chat is restored.
             lock (_gate)
-                return new JArray(_history.Select(m => IsImageMessage(m) ? ImageStubMessage() : m.DeepClone()));
+                return new JArray(_history.Select(m => m["_attachment"] != null
+                    ? Message("user", (string)m["_attachment"])
+                    : IsImageMessage(m) ? ImageStubMessage() : m.DeepClone()));
         }
 
         public void RestoreHistory(JArray history)
@@ -135,7 +137,10 @@ namespace NetIntelligentChat.Core.Agent
             (_tools as IToolSession)?.Dispose();
         }
 
-        public async Task<string> PromptAsync(string text, CancellationToken parentCancellation)
+        public Task<string> PromptAsync(string text, CancellationToken parentCancellation) =>
+            SendPromptAsync(new ChatPrompt(text), parentCancellation);
+
+        public async Task<string> SendPromptAsync(ChatPrompt prompt, CancellationToken parentCancellation)
         {
             using (var turn = CancellationTokenSource.CreateLinkedTokenSource(parentCancellation))
             {
@@ -143,7 +148,7 @@ namespace NetIntelligentChat.Core.Agent
                     _current = turn;
                 try
                 {
-                    return await RunTurnAsync(text, turn.Token).ConfigureAwait(false);
+                    return await RunTurnAsync(prompt, turn.Token).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -153,10 +158,23 @@ namespace NetIntelligentChat.Core.Agent
             }
         }
 
-        private async Task<string> RunTurnAsync(string text, CancellationToken cancellation)
+        private async Task<string> RunTurnAsync(ChatPrompt prompt, CancellationToken cancellation)
         {
+            var user = Message("user", prompt.Content);
+            if (prompt.Summary != prompt.Content)
+                user["_attachment"] = prompt.Summary;
+            if (prompt.Images.Count > 0)
+            {
+                if (_imagesRejected)
+                {
+                    _sink.Notice(Loc.T("Images unavailable. Only text will be sent."));
+                    user["content"] = prompt.Content + ChatPrompt.NoImages;
+                }
+                else
+                    user["content"] = ImageParts(prompt.Content, prompt.Images);
+            }
             lock (_gate)
-                _history.Add(Message("user", text));
+                _history.Add(user);
 
             var startCount = _history.Count - 1;
             var maxRounds = Math.Max(1, _settings.MaxToolRounds);
@@ -168,7 +186,7 @@ namespace NetIntelligentChat.Core.Agent
                     TrimHistory();
 
                     var definitions = _tools.ListTools();
-                    var messages = BuildRequest(definitions);
+                    var messages = BuildRequest(definitions, prompt.IsGoal);
                     var tools = definitions.Select(ToOpenAiTool).ToList();
                     var timer = Stopwatch.StartNew();
                     ModelResponse response;
@@ -183,7 +201,7 @@ namespace NetIntelligentChat.Core.Agent
                         DropImages();
                         _log?.Invoke("images-rejected", new { model = _model, status = ex.StatusCode });
                         _sink.Notice(Loc.F("Model “{0}” did not accept the image: it seems unable to read pictures. Pictures are no longer sent in this chat; choose a model with image support if you need them.", _model));
-                        messages = BuildRequest(definitions);
+                        messages = BuildRequest(definitions, prompt.IsGoal);
                         response = await CompleteAsync(messages, tools, cancellation).ConfigureAwait(false);
                     }
                     _log?.Invoke("model-request", new
@@ -201,8 +219,10 @@ namespace NetIntelligentChat.Core.Agent
                         completionTokens = response.CompletionTokens,
                     });
 
-                    var assistant = Message("assistant", string.IsNullOrEmpty(response.Content) ? null : response.Content);
-                    if (!string.IsNullOrEmpty(response.Reasoning))
+                    // The sink already received the raw signal. Replaying it can make the model repeat it on unrelated turns.
+                    var content = prompt.IsGoal ? ChatGoal.VisibleAnswer(response.Content) : response.Content;
+                    var assistant = Message("assistant", string.IsNullOrEmpty(content) ? null : content);
+                    if ((!prompt.IsGoal || response.ToolCalls.Count > 0) && !string.IsNullOrEmpty(response.Reasoning))
                         assistant["reasoning_content"] = response.Reasoning; // providers that send reasoning expect it back together with the tool calls
                     if (response.ToolCalls.Count > 0)
                     {
@@ -244,7 +264,7 @@ namespace NetIntelligentChat.Core.Agent
             catch (OperationCanceledException)
             {
                 _log?.Invoke("turn-cancelled", null);
-                RollBack(startCount, text, "[answer interrupted by the user]");
+                RollBack(startCount, prompt.Summary, "[answer interrupted by the user]");
                 throw;
             }
             catch (AgentException)
@@ -356,7 +376,7 @@ namespace NetIntelligentChat.Core.Agent
                 : text.Substring(0, MaxToolResultChars) + "\n…[answer truncated: showing " + MaxToolResultChars + " of " + text.Length + " characters; narrow the request]";
         }
 
-        private List<JObject> BuildRequest(IReadOnlyList<McpToolDefinition> definitions)
+        private List<JObject> BuildRequest(IReadOnlyList<McpToolDefinition> definitions, bool isGoal)
         {
             var messages = new List<JObject>();
             var system = (_systemPrompt ?? "").TrimEnd();
@@ -365,6 +385,8 @@ namespace NetIntelligentChat.Core.Agent
             if (!string.IsNullOrWhiteSpace(notes))
                 system += "\n\n" + notes.Trim();
             system += "\n\n" + ModeNote(definitions, _autoApprove?.Invoke() ?? false);
+            if (isGoal)
+                system += "\n\n" + ChatGoal.Instructions;
             messages.Add(Message("system", system.Trim()));
             lock (_gate)
             {
@@ -384,14 +406,24 @@ namespace NetIntelligentChat.Core.Agent
         private static JObject ImageMessage(IReadOnlyList<ToolImage> images)
         {
             var caption = string.Join("; ", images.Select(i => i.Caption).Where(c => !string.IsNullOrWhiteSpace(c)));
-            var parts = new JArray(new JObject
-            {
-                ["type"] = "text",
-                ["text"] = "Images from tool results" + (caption.Length > 0 ? " (" + caption + ")" : "") + ". This is not a message from the user.",
-            });
+            var text = "Images from tool results" + (caption.Length > 0 ? " (" + caption + ")" : "") + ". This is not a message from the user.";
+            return new JObject { ["role"] = "user", ["content"] = ImageParts(text, images), [ImageMarker] = true };
+        }
+
+        private static JArray ImageParts(string text, IReadOnlyList<ToolImage> images)
+        {
+            var parts = new JArray(new JObject { ["type"] = "text", ["text"] = text });
             foreach (var image in images)
                 parts.Add(new JObject { ["type"] = "image_url", ["image_url"] = new JObject { ["url"] = "data:" + image.MimeType + ";base64," + Convert.ToBase64String(image.Data) } });
-            return new JObject { ["role"] = "user", ["content"] = parts, [ImageMarker] = true };
+            return parts;
+        }
+
+        private static JObject WithoutImages(JObject message)
+        {
+            if (IsImageMessage(message))
+                return ImageStubMessage();
+            message["content"] = (string)message["content"][0]["text"] + ChatPrompt.NoImages;
+            return message;
         }
 
         private static JObject ImageStubMessage() => new JObject { ["role"] = "user", ["content"] = ImageStub, [ImageMarker] = true };
@@ -405,7 +437,7 @@ namespace NetIntelligentChat.Core.Agent
                 if (!(_history[i]["content"] is JArray))
                     continue;
                 if (++kept > MaxImageMessages)
-                    _history[i] = ImageStubMessage();
+                    _history[i] = WithoutImages(_history[i]);
             }
         }
 
@@ -416,17 +448,18 @@ namespace NetIntelligentChat.Core.Agent
                 for (var i = 0; i < _history.Count; i++)
                 {
                     if (_history[i]["content"] is JArray)
-                        _history[i] = ImageStubMessage();
+                        _history[i] = WithoutImages(_history[i]);
                 }
             }
         }
 
         private static JObject ForProvider(JObject message)
         {
-            if (message[ImageMarker] == null)
+            if (message["_attachment"] == null && message[ImageMarker] == null)
                 return message;
             var clone = (JObject)message.DeepClone();
             clone.Remove(ImageMarker);
+            clone.Remove("_attachment");
             return clone;
         }
 

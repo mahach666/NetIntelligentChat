@@ -383,6 +383,45 @@ namespace NetIntelligentChat.Core.Tests
 
     public class FileToolsWithAskingTests
     {
+        private sealed class TestPreview : IFilePreview
+        {
+            public string Description => " Supports PDF.";
+            public bool Supports(string extension) => extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+            public int Calls { get; private set; }
+
+            public Task<McpToolResult> ReadAsync(string name, byte[] data, int page, CancellationToken cancellation)
+            {
+                Calls++;
+                Assert.Equal("test.pdf", name);
+                Assert.Equal(2, page);
+                Assert.Equal(new byte[] { 0, 1, 2 }, data);
+                return Task.FromResult(McpToolResult.Ok("preview"));
+            }
+        }
+
+        [Fact]
+        public async Task File_previews_obey_folder_grants_and_the_configured_byte_limit()
+        {
+            using var dir = new TempDirectory();
+            using var outside = new TempDirectory();
+            var preview = new TestPreview();
+            var policy = new FolderPolicy(new[] { new FolderGrant { Path = dir.Path } });
+            var tools = new FileTools(() => policy, new WriteModeSwitch(), new FakeConfirmations(), 4, null, preview);
+            var path = Path.Combine(dir.Path, "test.pdf");
+            var other = Path.Combine(outside.Path, "test.pdf");
+            var data = new byte[] { 0, 1, 2 };
+            File.WriteAllBytes(other, data);
+            File.WriteAllBytes(path, new byte[4097]);
+            var request = new JObject { ["path"] = other, ["offset"] = 2 };
+            Assert.True((await tools.CallAsync("fs_read", request, CancellationToken.None)).IsError);
+            request["path"] = path;
+            Assert.True((await tools.CallAsync("fs_read", request, CancellationToken.None)).IsError);
+            Assert.Equal(0, preview.Calls);
+            File.WriteAllBytes(path, data);
+            Assert.Equal("preview", (await tools.CallAsync("fs_read", request, CancellationToken.None)).Text);
+            Assert.Equal(1, preview.Calls);
+        }
+
         private sealed class Rig : IDisposable
         {
             public TempDirectory Other = new TempDirectory();

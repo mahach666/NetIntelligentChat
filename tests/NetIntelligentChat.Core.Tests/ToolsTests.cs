@@ -649,6 +649,28 @@ namespace NetIntelligentChat.Core.Tests
             new McpExtensions(servers, allowLocal, transports, confirmations, n => notices?.Add(n));
 
         [Fact]
+        public async Task DeskDive_is_opt_in_and_declined_calls_never_reach_the_desktop()
+        {
+            var server = McpServerSetting.DeskDive(@"C:\Tools\deskdive.exe");
+            Assert.False(server.Enabled);
+            Assert.Equal("mcp", server.Arguments);
+            Assert.Equal(McpConfirm.Ask, server.Confirm);
+            server.Enabled = true;
+            server.Confirm = McpConfirm.Never;
+            var transport = new FakeTransport();
+            var confirmations = new FakeConfirmations { Decision = ConfirmationDecision.Rejected };
+            using var blocked = Create(new[] { server }, _ => transport, confirmations);
+            await blocked.InitializeAsync(CancellationToken.None);
+            Assert.Empty(blocked.ListTools());
+            using var allowed = Create(new[] { server }, _ => transport, confirmations, allowLocal: true);
+            await allowed.InitializeAsync(CancellationToken.None);
+            var result = await allowed.CallAsync("deskdive_search", new JObject(), CancellationToken.None);
+            Assert.True(result.IsDeclined);
+            Assert.Single(confirmations.Requests);
+            Assert.Empty(transport.Calls);
+        }
+
+        [Fact]
         public async Task Tools_get_the_server_prefix_and_valid_names()
         {
             var extensions = Create(new[] { new McpServerSetting { Name = "RAG server", Url = "https://rag.test/mcp" } }, s => new FakeTransport(), new FakeConfirmations());

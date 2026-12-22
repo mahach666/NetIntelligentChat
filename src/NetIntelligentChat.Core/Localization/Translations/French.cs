@@ -5,6 +5,24 @@ namespace NetIntelligentChat.Core.Localization
     {
         internal static TranslationTable Build() => new TranslationTable
         {
+            { "Goal", "Objectif" },
+            { "Completed", "Terminé" },
+            { "Paused", "En pause" },
+            { "In progress", "En cours" },
+            { "Pause", "Suspendre" },
+            { "Resume", "Reprendre" },
+            { "Clear goal", "Effacer l’objectif" },
+            { "Paste file paths…", "Coller les chemins…" },
+            { "Full paths, one per line or in double quotes", "Chemins complets, un par ligne ou entre guillemets doubles" },
+            { "Attach files", "Joindre des fichiers" },
+            { "Loading files…", "Chargement des fichiers…" },
+            { "Remove attachment", "Retirer la pièce jointe" },
+            { "Image only", "Image seule" },
+            { "Screen control", "Contrôle de l’écran" },
+            { "PDF pages (1–{0}), e.g. 1-3", "Pages PDF (1–{0}), ex. 1-3" },
+            { "Unsupported file format.", "Format non pris en charge." },
+            { "Images unavailable. Only text will be sent.", "Images indisponibles. Seul le texte sera envoyé." },
+            { "Limit per message: {0} files or pages, {1} characters, {2} MB.", "Maximum par message de {0} fichiers ou pages, {1} caractères, {2} Mo." },
             // Branding: default welcome texts, suggestions and names
             { "Ask the agent…", "Demandez à l’agent…" },
             { "How can I help?", "Comment puis-je vous aider ?" },

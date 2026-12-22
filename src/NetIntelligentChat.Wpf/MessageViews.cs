@@ -63,7 +63,7 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetName(_copy, Loc.T("Copy the answer"));
             _copy.Click += (s, e) =>
             {
-                if (Clipboard2.TrySetText(_text.ToString()))
+                if (Clipboard2.TrySetText(Text))
                     _copy.Content = UiKit.IconWithText("check", Loc.T("Copied"), 14, Ui.Small, "Success");
             };
 
@@ -82,11 +82,13 @@ namespace NetIntelligentChat.Wpf
         /// <summary>The answer is finished: the button that copies the whole answer appears.</summary>
         public void Complete()
         {
-            if (_text.Length > 0)
+            if (Text.Length > 0)
                 _copy.Visibility = Visibility.Visible;
         }
 
-        public string Text => _text.ToString();
+        internal bool GoalReply { get; set; }
+
+        public string Text => GoalReply ? ChatGoal.VisibleAnswer(_text.ToString()) : _text.ToString();
 
         public void AppendText(string chunk)
         {
@@ -110,9 +112,9 @@ namespace NetIntelligentChat.Wpf
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 _renderScheduled = false;
-                if (_text.Length > 0)
-                    _body.Visibility = Visibility.Visible;
-                _body.Document = FlowRenderer.Render(_text.ToString());
+                var text = Text;
+                _body.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                _body.Document = FlowRenderer.Render(text);
             }), DispatcherPriority.Background);
         }
     }

@@ -5,6 +5,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
+    <DefineConstants>$(DefineConstants);NIC_WINDOWS_DOCUMENTS</DefineConstants>
     <AssemblyName>NetIntelligentChat.Demo</AssemblyName>
     <RootNamespace>NetIntelligentChat.Demo</RootNamespace>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
@@ -14,6 +15,8 @@
   <Import Project="..\..\build\NetIntelligentChat.props" />
 
   <ItemGroup>
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" ExcludeAssets="runtime" />
     <PackageReference Include="Jint" Version="4.18.2" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>

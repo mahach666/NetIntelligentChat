@@ -31,7 +31,7 @@ namespace NetIntelligentChat.Wpf
     /// The layout is built in code (no XAML) so that the project builds and can be checked in any environment.
     /// Agent events arrive from background threads and are moved to the UI thread by the Post method.
     /// </summary>
-    public sealed class ChatView : Grid, IDisposable
+    public sealed partial class ChatView : Grid, IDisposable
     {
         private const double SidebarWidth = 260;
         // The conversation column: at 14 px it is about 90 characters per line, beyond that the eye loses the start of the next one. We do not stretch it wider.
@@ -108,6 +108,7 @@ namespace NetIntelligentChat.Wpf
             host.Mode.Changed += OnModeChangedElsewhere;
             host.EffortChanged += OnEffortChangedElsewhere;
             host.AccessChanged += OnAccessChangedElsewhere;
+            InstallDropHandlers();
             BuildUi();
 
             _host.SettingsChanged += OnSettingsChanged;
@@ -120,6 +121,7 @@ namespace NetIntelligentChat.Wpf
             };
             Loaded += (s, e) => _input.Focus();
             _record = NewRecord();
+            UpdateGoal();
             ShowWelcome();
             UpdateHeader();
             UpdateModeMenu();
@@ -266,12 +268,13 @@ namespace NetIntelligentChat.Wpf
             _stop = new Button { Content = Icons.Create("stop", 14, "Text"), Visibility = Visibility.Collapsed, ToolTip = UiKit.Tip(Loc.T("Stop the answer (Esc)")) }.Styled("RoundStopButton");
             AutomationProperties.SetAutomationId(_stop, UiIds.Stop);
             AutomationProperties.SetName(_stop, Loc.T("Stop"));
-            _stop.Click += (s, e) => _session?.CancelTurn();
+            _stop.Click += (s, e) => StopAnswer();
 
             var toolbar = new Grid { Margin = new Thickness(0, 2, 0, 0) };
             toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var chips = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            AddComposerActions(chips);
             chips.Children.Add(_picker.Chip);
             chips.Children.Add(_engineChip);
             chips.Children.Add(_effortMenu.Chip);
@@ -288,7 +291,14 @@ namespace NetIntelligentChat.Wpf
             toolbar.Children.Add(_effortMenu.Popup);
 
             var cardContent = new StackPanel();
+            _goalPanel = new StackPanel();
+            _filePanel = new WrapPanel();
+            cardContent.Children.Add(_goalPanel);
+            cardContent.Children.Add(_filePanel);
+            cardContent.Children.Add(BuildPathInput());
             cardContent.Children.Add(inputHost);
+            UpdateGoal();
+            RenderFiles();
             cardContent.Children.Add(toolbar);
             var card = new Border
             {
@@ -639,6 +649,7 @@ namespace NetIntelligentChat.Wpf
             _host.ForgetChatAccess();
             ResetSession();
             _record = record;
+            UpdateGoal();
             _transcript.Children.Clear();
             _welcome = null;
             _restoring = true; // the saved conversation appears at once as a whole, without a hundred elements fading in one by one
@@ -710,11 +721,30 @@ namespace NetIntelligentChat.Wpf
 
         // ---- user messages ----
 
-        private void Send()
+        private void Send(string command = null)
         {
-            var typed = _input.Text.Trim();
-            if (typed.Length == 0 || _busy)
+            var typed = command ?? _input.Text.Trim();
+            if (_loadingFiles || EnteringPaths || (typed.Length == 0 && _attachments.Count == 0))
                 return;
+            if (_busy)
+            {
+                if (typed.Equals("/goal status", StringComparison.OrdinalIgnoreCase))
+                {
+                    GoalCommand(typed, true);
+                    return;
+                }
+                if (typed.Equals("/goal pause", StringComparison.OrdinalIgnoreCase) && _record.Goal?.Running == true)
+                {
+                    _input.Clear();
+                    StopAnswer();
+                }
+                return;
+            }
+            if (typed.Equals("/goal", StringComparison.OrdinalIgnoreCase) || typed.StartsWith("/goal ", StringComparison.OrdinalIgnoreCase))
+            {
+                GoalCommand(typed, command == null);
+                return;
+            }
 
             var resolved = SlashCommands.Resolve(typed, _host.Commands());
             if (resolved.Kind == SlashKind.Local)
@@ -728,6 +758,19 @@ namespace NetIntelligentChat.Wpf
                 return;
             var toSend = resolved.Kind == SlashKind.Expanded ? resolved.Text : typed;
             _input.Clear();
+            SendTurn(typed, new ChatPrompt(toSend, _attachments), true);
+        }
+
+        private void SendTurn(string typed, ChatPrompt prompt, bool includeFiles)
+        {
+            if (includeFiles && _attachments.Count > 0)
+            {
+                typed = (typed + "\n" + string.Join("\n", _attachments.Select(f => "📎 " + f.Name))).Trim();
+                _attachments.Clear();
+                RenderFiles();
+            }
+            _goalAnswer.Clear();
+            SetBusy(true);
             _assistant = null;
             RemoveWelcome();
             Add(MessageFactory.User(typed));
@@ -739,12 +782,19 @@ namespace NetIntelligentChat.Wpf
             {
                 try
                 {
-                    await session.SendAsync(toSend).ConfigureAwait(false);
+                    await session.SendPromptAsync(prompt).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
                     _host.Log.Write("send-crashed", ex.GetType().Name + ": " + ex.Message);
-                    Post(() => Add(MessageFactory.Error(Loc.F("Internal chat error: {0}", ex.Message))));
+                    Post(() =>
+                    {
+                        if (_session != session)
+                            return;
+                        PauseGoal();
+                        SetBusy(false);
+                        Add(MessageFactory.Error(Loc.F("Internal chat error: {0}", ex.Message)));
+                    });
                 }
             });
         }
@@ -798,7 +848,7 @@ namespace NetIntelligentChat.Wpf
             else if (e.Key == Key.Escape && _busy)
             {
                 e.Handled = true;
-                _session?.CancelTurn();
+                StopAnswer();
             }
             else if (e.Key == Key.Tab && Keyboard.Modifiers == ModifierKeys.Shift && _host.Profile.ShowWriteToggle)
             {
@@ -808,7 +858,7 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        private void UpdateSendEnabled() => _send.IsEnabled = !_busy && _input.Text.Trim().Length > 0;
+        private void UpdateSendEnabled() => _send.IsEnabled = !_busy && !_loadingFiles && !EnteringPaths && (_attachments.Count > 0 || _input.Text.Trim().Length > 0);
 
         // ---- access mode ----
 
@@ -1071,6 +1121,7 @@ namespace NetIntelligentChat.Wpf
             _host.ForgetChatAccess();
             ResetSession();
             _record = NewRecord();
+            UpdateGoal();
             _pendingRestore = null;
             _transcript.Children.Clear();
             _welcome = null;
@@ -1088,6 +1139,11 @@ namespace NetIntelligentChat.Wpf
         private void ResetSession()
         {
             _generation++;
+            ClosePathInput();
+            PauseGoal();
+            _loadingFiles = false;
+            _attachments.Clear();
+            RenderFiles();
             CancelOpenCards();
             var old = _session;
             _session = null;
@@ -1260,6 +1316,7 @@ namespace NetIntelligentChat.Wpf
                     SetStatus(Loc.T("The agent is answering… Esc to stop"));
                     break;
                 case ChatState.Failed:
+                    PauseGoal();
                     SetBusy(false);
                     SetStatus(Loc.T("The agent is unavailable. Fix the settings or resend the message."));
                     break;
@@ -1269,12 +1326,16 @@ namespace NetIntelligentChat.Wpf
                 default:
                     SetBusy(false);
                     SetStatus(IdleHint);
+                    if (_continueGoal)
+                        ContinueGoal();
                     break;
             }
         });
 
         private void OnAssistantText(string chunk) => Post(() =>
         {
+            if (_record.Goal?.Running == true)
+                _goalAnswer.Append(chunk);
             CurrentAssistant().AppendText(chunk);
             UpdateThinking();
             ScrollToEndIfAtBottom();
@@ -1285,6 +1346,9 @@ namespace NetIntelligentChat.Wpf
         private void OnToolActivity(string id, string title, string status) => Post(() =>
         {
             _assistant?.Complete();
+            _goalAnswer.Clear();
+            if (status == "declined" || status == "failed" || status == "cancelled")
+                PauseGoal();
             _assistant = null; // the next answer text goes into a new block under the tool call
             if (!_toolLines.TryGetValue(id, out var line))
             {
@@ -1302,6 +1366,12 @@ namespace NetIntelligentChat.Wpf
         {
             _assistant?.Complete();
             _assistant = null;
+            if (_record.Goal?.Running == true)
+            {
+                _continueGoal = _record.Goal.Finish(stopReason, _goalAnswer.ToString());
+                _recorder.Save();
+                UpdateGoal();
+            }
             var notice = ChatTexts.StopNotice(stopReason);
             if (notice != null)
                 Add(MessageFactory.Notice(notice));
@@ -1312,6 +1382,7 @@ namespace NetIntelligentChat.Wpf
         {
             _assistant?.Complete();
             _assistant = null;
+            PauseGoal();
             Add(MessageFactory.Error(message));
             RefreshList();
         });
@@ -1332,46 +1403,49 @@ namespace NetIntelligentChat.Wpf
 
             private bool Live => _view._generation == _generation;
 
-            public void StateChanged(ChatState state, string detail)
+            private void Dispatch(Action callback)
             {
                 if (Live)
-                    _view.OnState(state, detail);
+                    _view.Post(() =>
+                    {
+                        if (Live)
+                            callback();
+                    });
+            }
+
+            public void StateChanged(ChatState state, string detail)
+            {
+                Dispatch(() => _view.OnState(state, detail));
             }
 
             public void AssistantText(string chunk)
             {
-                if (Live)
-                    _view.OnAssistantText(chunk);
+                Dispatch(() => _view.OnAssistantText(chunk));
             }
 
             public void AssistantThought(string chunk)
             {
-                if (Live)
-                    _view.OnAssistantThought(chunk);
+                Dispatch(() => _view.OnAssistantThought(chunk));
             }
 
             public void ToolActivity(string id, string title, string status)
             {
-                if (Live)
-                    _view.OnToolActivity(id, title, status);
+                Dispatch(() => _view.OnToolActivity(id, title, status));
             }
 
             public void TurnFinished(string stopReason)
             {
-                if (Live)
-                    _view.OnTurnFinished(stopReason);
+                Dispatch(() => _view.OnTurnFinished(stopReason));
             }
 
             public void Error(string message)
             {
-                if (Live)
-                    _view.OnError(message);
+                Dispatch(() => _view.OnError(message));
             }
 
             public void Notice(string message)
             {
-                if (Live)
-                    _view.OnNotice(message);
+                Dispatch(() => _view.OnNotice(message));
             }
 
             public Task<string> AskPermissionAsync(AcpPermissionRequest request, CancellationToken cancellation) =>
@@ -1398,6 +1472,8 @@ namespace NetIntelligentChat.Wpf
             using (cancellation.Register(() => Post(() => card.Resolve(-1, Loc.T("cancelled")))))
             {
                 var index = await card.Result.ConfigureAwait(false);
+                if (index < 0 || index >= request.Options.Length || !request.Options[index].IsAllow)
+                    Post(PauseGoal);
                 return index >= 0 && index < request.Options.Length ? request.Options[index].OptionId : null;
             }
         }
@@ -1428,6 +1504,7 @@ namespace NetIntelligentChat.Wpf
                 var finished = await Task.WhenAny(card.Result, Task.Delay(timeout)).ConfigureAwait(false);
                 if (finished != card.Result)
                 {
+                    Post(PauseGoal);
                     Post(() => card.Resolve(-1, Loc.T("timed out")));
                     return ConfirmationDecision.TimedOut;
                 }
@@ -1437,6 +1514,7 @@ namespace NetIntelligentChat.Wpf
                     return ConfirmationDecision.Approved;
                 if (remember && index == 1)
                     return ConfirmationDecision.ApprovedAlways;
+                Post(PauseGoal);
                 if (index == (remember ? 2 : 1))
                     return ConfirmationDecision.Rejected;
                 return cancellation.IsCancellationRequested || Volatile.Read(ref _disposed) == 1 ? ConfirmationDecision.Cancelled : ConfirmationDecision.TimedOut;
@@ -1449,7 +1527,7 @@ namespace NetIntelligentChat.Wpf
         {
             if (_assistant == null)
             {
-                _assistant = new AssistantMessage();
+                _assistant = new AssistantMessage { GoalReply = _record.Goal?.Running == true };
                 Add(_assistant);
             }
             return _assistant;
@@ -1550,6 +1628,7 @@ namespace NetIntelligentChat.Wpf
         private void SetBusy(bool busy)
         {
             _busy = busy;
+            UpdateGoal();
             _send.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
             _stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             _picker.Chip.IsEnabled = !busy;

@@ -5,6 +5,24 @@ namespace NetIntelligentChat.Core.Localization
     {
         internal static TranslationTable Build() => new TranslationTable
         {
+            { "Goal", "目标" },
+            { "Completed", "已完成" },
+            { "Paused", "已暂停" },
+            { "In progress", "进行中" },
+            { "Pause", "暂停" },
+            { "Resume", "继续" },
+            { "Clear goal", "清除目标" },
+            { "Paste file paths…", "粘贴文件路径…" },
+            { "Full paths, one per line or in double quotes", "完整路径，每行一个或用双引号括起" },
+            { "Attach files", "添加附件" },
+            { "Loading files…", "正在加载文件…" },
+            { "Remove attachment", "移除附件" },
+            { "Image only", "仅图像" },
+            { "Screen control", "屏幕控制" },
+            { "PDF pages (1–{0}), e.g. 1-3", "PDF 页码 (1–{0})，如 1-3" },
+            { "Unsupported file format.", "不支持此文件格式。" },
+            { "Images unavailable. Only text will be sent.", "图像不可用，将仅发送文本。" },
+            { "Limit per message: {0} files or pages, {1} characters, {2} MB.", "每条消息最多 {0} 个文件或页面、{1} 个字符、{2} MB。" },
             // Branding: default welcome texts, suggestions and names
             { "Ask the agent…", "向智能体提问…" },
             { "How can I help?", "有什么可以帮您？" },

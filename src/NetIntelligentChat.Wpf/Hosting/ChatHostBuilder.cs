@@ -106,7 +106,7 @@ namespace NetIntelligentChat.Wpf.Hosting
         public ChatHostBuilder StandardModules()
         {
             Module(new Core.Modules.UserContentModule());
-            Module(new Core.Modules.FilesModule());
+            Module(new Core.Modules.FilesModule { Preview = new ImageFilePreview() });
             Module(new Core.Modules.DataSetsModule());
             Module(new Core.Modules.WebModule());
             Module(new Core.Modules.AccountsModule());

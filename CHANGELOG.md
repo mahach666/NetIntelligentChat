@@ -4,6 +4,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.16] - 2026-12-22
+
+### Added
+- Attach files from the picker, a drop, the clipboard or a list of full paths. Use the dedicated path field for long paths on Windows.
+- Send text and images to the built-in agent and compatible ACP agents. Source hosts can enable PDF page rendering, text extraction and Windows OCR.
+- Run a chat goal for up to five turns with pause, resume and clear controls.
+- Configure DeskDive as an optional local MCP server with a confirmation for each call.
+
+### Fixed
+- Keep goal control lines out of subsequent ordinary replies from the built-in agent.
+- Wait briefly for final error output when an ACP engine disconnects.
+
 ## [0.1.15] - 2026-12-22
 
 ### Added
@@ -163,7 +175,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.15...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.16...HEAD
+[0.1.16]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.15...v0.1.16
 [0.1.15]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.14...v0.1.15
 [0.1.11]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.9...v0.1.10

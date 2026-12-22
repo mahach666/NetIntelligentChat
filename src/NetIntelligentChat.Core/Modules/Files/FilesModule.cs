@@ -13,6 +13,7 @@ namespace NetIntelligentChat.Core.Modules
     public sealed class FilesModule : IToolModule
     {
         public string Id => ModuleIds.Files;
+        public IFilePreview Preview { get; set; }
 
         public void ContributeTools(ToolModuleContext context)
         {
@@ -28,7 +29,7 @@ namespace NetIntelligentChat.Core.Modules
             var current = policy();
             if (current == null || !current.IsUsable)
                 return;
-            context.Providers.Add(new FileTools(policy, context.Mode, context.Confirmations, settings.Files.MaxReadKb, context.Log));
+            context.Providers.Add(new FileTools(policy, context.Mode, context.Confirmations, settings.Files.MaxReadKb, context.Log, Preview));
             context.Capabilities.Files = true;
             context.Capabilities.FilesReadAnywhere = current.ReadAnywhere;
             context.Capabilities.FilesAsk = current.CanAsk;

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace NetIntelligentChat.Core.Rpc
 {
@@ -63,6 +64,7 @@ namespace NetIntelligentChat.Core.Rpc
         private readonly Process _process;
         private readonly object _gate = new object();
         private readonly Queue<string> _stderr = new Queue<string>();
+        private readonly TaskCompletionSource<bool> _stderrClosed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _disposed;
 
         private EngineProcess(Process process)
@@ -138,12 +140,22 @@ namespace NetIntelligentChat.Core.Rpc
                 return string.Join("\n", _stderr);
         }
 
+        // stdout and stderr are drained independently. A child may keep stderr open after the peer closes.
+        internal async Task<string> FinalStderrAsync()
+        {
+            await Task.WhenAny(_stderrClosed.Task, Task.Delay(TimeSpan.FromSeconds(1))).ConfigureAwait(false);
+            return RecentStderr();
+        }
+
         public event Action<string> StderrLine;
 
         private void OnStderr(string line)
         {
             if (line == null)
+            {
+                _stderrClosed.TrySetResult(true);
                 return;
+            }
             lock (_gate)
             {
                 _stderr.Enqueue(line);

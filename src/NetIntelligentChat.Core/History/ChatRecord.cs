@@ -42,6 +42,7 @@ namespace NetIntelligentChat.Core.History
         public string EngineId { get; set; }
         public string Provider { get; set; }
         public string Model { get; set; }
+        public Chat.ChatGoal Goal { get; set; }
 
         public List<TranscriptItem> Items { get; set; } = new List<TranscriptItem>();
 
