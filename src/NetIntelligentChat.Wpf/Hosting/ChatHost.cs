@@ -46,9 +46,11 @@ namespace NetIntelligentChat.Wpf.Hosting
         internal ChatHost(ChatHostBuilder builder)
         {
             Profile = builder.Profile;
+            if (builder.UpdateCheck != null) Updates = new ChatUpdateSession(builder.UpdateCheck);
             Ui = builder.Ui;
             Context = builder.ContextValue;
             _surface = builder.SurfaceValue;
+            SettingsOwnerHandle = builder.SettingsOwnerHandle;
             _modules = builder.Modules.ToList();
             _codeMode = builder.CodeMode;
             Protector = builder.ProtectorValue ?? new DpapiProtector(Profile.ProductId + ".settings.v1");
@@ -121,6 +123,8 @@ namespace NetIntelligentChat.Wpf.Hosting
             }
         }
 
+        internal ChatUpdateSession Updates { get; }
+        internal IntPtr SettingsOwnerHandle { get; }
         public ChatProfile Profile { get; }
         public Dispatcher Ui { get; }
         public ChatContext Context { get; }
@@ -560,6 +564,7 @@ namespace NetIntelligentChat.Wpf.Hosting
                     Log.Write("shutdown-error", ex.GetType().Name + ": " + ex.Message);
                 }
             }
+            Updates?.Dispose();
             _http?.Dispose();
             _httpNoRedirect?.Dispose();
         }

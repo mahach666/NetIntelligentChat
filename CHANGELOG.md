@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- Added `ChatHostBuilder.SettingsOwner` for docked views in native applications.
+- Optional host update checks and a confirmation dialog in WPF. Hosts choose the source and installer through `ChatHostBuilder.Updates`. Automatic checks require user opt-in.
+
 ## [0.1.16] - 2026-12-22
 
 ### Added

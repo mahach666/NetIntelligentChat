@@ -26,6 +26,27 @@ A ready-made AI chat with an agent for desktop applications on .NET: Pilot, Revi
 - **Three ways to connect a model**: an API key, a sign-in in the browser (OpenRouter) and the user's own command-line agent that does its own sign-in. See [docs/connections.md](docs/connections.md).
 - **Code Mode for large tool catalogs.** Call `ChatHostBuilder.UseCodeMode()` to expose all enabled built-in agent tools through `search` and `execute`. With a standalone `IMcpToolProvider`, call `provider.UseCodeMode()`. In both cases, the model discovers tools through code and runs a JavaScript async arrow function in a local Jint sandbox against the same tools, with the same access mode, confirmation cards, file policy, result sets and logging, returning only compact JSON ([docs/code-mode.md](docs/code-mode.md)).
 
+## Host updates
+
+A docked chat in a native application can use `ChatHostBuilder.SettingsOwner(hwnd)` to keep the settings dialog above its host window. Pass the main window handle on the UI thread. WPF applications can rely on the default owner.
+
+Register `ChatHostBuilder.Updates` to add **Settings → Updates**. Without a callback the tab is hidden. Automatic checks when the chat opens are off by default. A manual check passes `true` to the callback. A host can use its own catalog, internal service or file share.
+
+For example, given an application-specific `catalog` and `installer`, the host can supply a check like this.
+
+```csharp
+builder.Updates(async (manual, token) =>
+{
+    var package = await catalog.FindNewerAsync(manual, token);
+    if (package == null) return new ChatUpdate("Up to date.");
+    return new ChatUpdate($"Available version {package.Version}",
+        $"Install {package.Version} for this user?",
+        ct => installer.VerifyAndApplyAsync(package, ct));
+});
+```
+
+`ChatUpdate` is in `NetIntelligentChat.Core.Host`. Return a message alone for status or an unavailable installer. WPF asks for confirmation before invoking the install callback, which returns a status string. A new check or installation invalidates the previous offer. The host owns version selection, network policy, permissions and restart handling. Bind the offer to the exact target and package, then revalidate the destination and verify the bytes before applying. Keep changes to the installation inside the install callback.
+
 ## Files, goals and desktop control
 
 The built-in agent supports attachments, goals and MCP extensions with your configured model API. OpenCode and other ACP agents are optional. Image understanding depends on the model and its API endpoint.

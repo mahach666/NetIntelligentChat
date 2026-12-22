@@ -322,6 +322,7 @@ namespace NetIntelligentChat.Core.Settings
         }
 
         /// <summary>Keep the chat history on disk (encrypted, in the user's profile).</summary>
+        public bool CheckHostUpdates { get; set; }
         public bool SaveHistory { get; set; } = true;
 
         /// <summary>How many chats to keep. Old ones are deleted.</summary>
