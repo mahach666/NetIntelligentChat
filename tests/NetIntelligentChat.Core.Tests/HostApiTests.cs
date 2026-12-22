@@ -249,6 +249,19 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Theory]
+        [InlineData("https://opencode.ai/zen/go/v1", "OpenCode Go")]
+        [InlineData(" https://opencode.ai/zen/v1/ ", "OpenCode Zen")]
+        [InlineData("HTTPS://API.OPENAI.COM/v1", "OpenAI")]
+        [InlineData("https://api.openai.com/v2", null)]
+        [InlineData("https://proxy.example/v1", null)]
+        [InlineData("", null)]
+        [InlineData(null, null)]
+        public void The_template_of_an_address_is_found_again(string url, string expected)
+        {
+            Assert.Equal(expected, ProviderPreset.ForAddress(url)?.Name);
+        }
+
+        [Theory]
         [InlineData("https://opencode.ai/zen/go/v1", "x-opencode-session")]
         [InlineData("https://opencode.ai/zen/v1/", "x-opencode-session")]
         [InlineData("https://opencode.ai/inference/go/openai/v1", "x-opencode-session")]

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Localization;
+using NetIntelligentChat.Core.Rpc;
 using NetIntelligentChat.Core.Settings;
 
 namespace NetIntelligentChat.Core.Acp
@@ -33,6 +34,22 @@ namespace NetIntelligentChat.Core.Acp
         {
             new CliEngine
             {
+                // The program itself, with the account the user signed in to in it. The next entry is an adapter built on the Agent SDK, for which Anthropic allows only API keys.
+                Id = "claude-code",
+                Name = "Claude",
+                Protocol = EngineProtocol.ClaudeStream,
+                Executables = new[] { "claude.exe", "claude.cmd", "claude" },
+                NpxPackage = "@anthropic-ai/claude-code",
+                Hosts = new[] { "api.anthropic.com" },
+                InstallHint = Loc.K("Install it from claude.com/claude-code, or install Node.js and run: npm install -g @anthropic-ai/claude-code"),
+                SignInHint = Loc.K("Press Sign in: the claude program opens its own login page in your browser. If you already use claude in a terminal, you are signed in. The chat never sees the sign-in."),
+                Terms = Loc.K("The chat starts the claude program installed on this computer. It answers with your own account and counts against its limits, and Anthropic's terms apply to it. The terms do not say directly whether another application may start the program with a subscription; if that matters to you, use an API key."),
+                ApiKeyVariables = new[] { "ANTHROPIC_API_KEY" },
+                LoginArguments = new[] { "auth", "login" },
+                HomePage = "https://code.claude.com/docs",
+            },
+            new CliEngine
+            {
                 Id = "claude",
                 Name = "Claude (Agent SDK adapter)",
                 Executables = new[] { "claude-agent-acp.cmd", "claude-agent-acp.exe", "claude-agent-acp" },
@@ -40,7 +57,7 @@ namespace NetIntelligentChat.Core.Acp
                 Hosts = new[] { "api.anthropic.com" },
                 InstallHint = Loc.K("Install Node.js 22 or newer, then run: npm install -g @agentclientprotocol/claude-agent-acp"),
                 SignInHint = Loc.K("Add ANTHROPIC_API_KEY (or your Amazon Bedrock / Google Vertex credentials) to the environment variables below."),
-                Terms = Loc.K("Anthropic does not allow other applications to sign in with a Claude.ai subscription or to route requests through it. Use an API key or a cloud provider credential here; use your subscription only inside Claude Code itself."),
+                Terms = Loc.K("Anthropic does not allow products built on its Agent SDK to sign in with a Claude.ai subscription or to route requests through it. Use an API key or a cloud provider credential here."),
                 ApiKeyVariables = new[] { "ANTHROPIC_API_KEY" },
                 LoginArguments = new[] { "--cli", "auth", "login", "--console" },
                 AuthMethods = new[] { "console-login" }, // not "claude-login": that one signs in with a claude.ai subscription, which Anthropic does not allow here
@@ -51,6 +68,7 @@ namespace NetIntelligentChat.Core.Acp
                 Id = "codex",
                 Name = "Codex (OpenAI)",
                 Executables = new[] { "codex-acp.cmd", "codex-acp.exe", "codex-acp" },
+                BaseExecutables = new[] { "codex.exe", "codex.cmd", "codex" },
                 NpxPackage = "@agentclientprotocol/codex-acp",
                 Hosts = new[] { "api.openai.com", "chatgpt.com" },
                 InstallHint = Loc.K("Install Node.js, then run: npm install -g @agentclientprotocol/codex-acp"),

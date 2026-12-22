@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using NetIntelligentChat.Core.Rpc;
 
 namespace NetIntelligentChat.Core.Acp
 {
@@ -15,8 +16,17 @@ namespace NetIntelligentChat.Core.Acp
         /// <summary>Name shown in the engine list.</summary>
         public string Name { get; set; }
 
+        /// <summary>What the program speaks. Entries of the user's <c>engines.json</c> are ACP programs.</summary>
+        public EngineProtocol Protocol { get; set; }
+
         /// <summary>Executable names to look for in PATH and well-known folders, most specific first (Windows shims first).</summary>
         public string[] Executables { get; set; } = new string[0];
+
+        /// <summary>
+        /// For an entry that is an adapter: the names of the program it works with (<c>codex</c> for <c>codex-acp</c>). Found without the adapter, it means that
+        /// the user has the program and only the adapter is missing. Empty: the entry is the program itself.
+        /// </summary>
+        public string[] BaseExecutables { get; set; } = new string[0];
 
         /// <summary>Arguments that switch the program into ACP mode (for example <c>--acp</c>); empty when the program speaks ACP by default.</summary>
         public string[] Arguments { get; set; } = new string[0];

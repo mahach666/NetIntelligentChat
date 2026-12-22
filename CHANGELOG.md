@@ -6,6 +6,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Claude** in the **Agent** list: the chat works through the `claude` program installed on the computer, with the sign-in made in it. The program is started without its own tools and settings and gets only the application's tools; the chat never sees its token. The entry for the Agent SDK adapter stays as **Claude (Agent SDK adapter)**.
+- The chat finds the agent programs installed on the computer. They come first in the **Agent** list and are marked there; while no model is set up, the first screen offers them as buttons.
+- `IInstalledEngines`: an engine module can tell which programs it has found.
 - The chat list opened over the conversation closes with Esc and with a click beside it.
 - **Save** in the settings opens the tab with the wrong field and moves the focus to it.
 
@@ -20,6 +23,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A program (or Node.js) installed while the application is running is found without restarting the application.
+- The template list in the settings stayed empty after a template was chosen. It now shows the template the address belongs to, also for a saved provider.
 - The pages of the settings were bold as a whole: they inherited the weight of the selected tab.
 - The chat list opened over the conversation came back by itself after the window was made narrow again.
 - Fetching the models, testing the connection and checking an MCP server no longer interrupt each other, and a late answer is not shown for another provider.

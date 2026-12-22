@@ -73,6 +73,7 @@ namespace NetIntelligentChat.Wpf
         private readonly StackPanel _runnersPanel = new StackPanel();
         private readonly StackPanel _isolationPanel = new StackPanel();
         private readonly StackPanel _cliSafetyPanel = new StackPanel();
+        private readonly TextBlock _cliSafety = Hint("", 18); // what the chosen program can reach
 
         // The engine fields of the window show one engine at a time; the draft keeps what was typed for the others until Save.
         private ChatSettings _engineDraft = new ChatSettings();
@@ -87,6 +88,9 @@ namespace NetIntelligentChat.Wpf
         /// <summary>The provider the models of the Goose list were asked for (they are offered as provider/model); a list for another provider is asked again.</summary>
         private string _gooseListProvider = "";
 
+        /// <summary>Which programs were on this computer at the last look. Kept between openings of the window; null: not looked yet.</summary>
+        private static volatile IReadOnlyDictionary<string, EnginePresence> _present;
+
         private bool ExternalEnabled => _host.HasModule(ModuleIds.ExternalEngines);
 
         private CliEngine CurrentCli => CliCatalog.Find(CliCatalog.Current, _shownEngine);
@@ -96,16 +100,57 @@ namespace NetIntelligentChat.Wpf
             if (!ExternalEnabled)
                 return;
             CliCatalog.Reload(_host.Paths); // the file engines.json may have been edited since the chat started
-            engines.Add(new KeyValuePair<string, string>(EngineIds.OpenCode, Loc.T("OpenCode (external program)")));
-            engines.Add(new KeyValuePair<string, string>(EngineIds.Goose, Loc.T("Goose (external program)")));
-            foreach (var cli in CliCatalog.Current)
-                engines.Add(new KeyValuePair<string, string>(cli.Id, Loc.F("{0} (external program)", cli.Name)));
+            Loaded += async (s, e) => await LookForProgramsAsync();
+            FillEngines(engines);
+        }
+
+        /// <summary>The programs on this computer come first, then the ones that have to be installed; within each part the order of the catalog stays.</summary>
+        private void FillEngines(List<KeyValuePair<string, string>> engines)
+        {
+            var present = _present;
+            EnginePresence Of(string id) => present != null && present.TryGetValue(id, out var presence) ? presence : EnginePresence.Missing;
+            var names = new[] { EngineIds.OpenCode, EngineIds.Goose }.Select(id => new KeyValuePair<string, string>(id, EngineIds.DisplayName(id)))
+                .Concat(CliCatalog.Current.Select(cli => new KeyValuePair<string, string>(cli.Id, cli.Name)));
+            foreach (var engine in names.OrderByDescending(e => Of(e.Key)))
+                engines.Add(new KeyValuePair<string, string>(engine.Key, present == null ? Loc.F("{0} (external program)", engine.Value) : Mark(engine.Value, Of(engine.Key))));
             engines.Add(new KeyValuePair<string, string>(EngineIds.Custom, Loc.T("Another ACP engine (external program)")));
 
             // a saved engine that is no longer in the list (its entry was removed from engines.json) stays selectable instead of silently switching to the built-in agent
             var saved = _settings.EngineId;
             if (!string.IsNullOrEmpty(saved) && saved != EngineIds.BuiltIn && engines.All(e => e.Key != saved))
                 engines.Add(new KeyValuePair<string, string>(saved, Loc.F("{0} (external program)", EngineIds.DisplayName(saved))));
+        }
+
+        private static string Mark(string name, EnginePresence presence)
+        {
+            switch (presence)
+            {
+                case EnginePresence.Installed: return Loc.F("{0} (installed)", name);
+                case EnginePresence.NeedsAdapter: return Loc.F("{0} (installed, needs an adapter)", name);
+                default: return Loc.F("{0} (not installed)", name);
+            }
+        }
+
+        /// <summary>Looks which programs are on this computer and marks them in the list. The chosen engine stays chosen.</summary>
+        private async Task LookForProgramsAsync()
+        {
+            var settings = _engineDraft.Clone();
+            _present = await Task.Run(() => EngineContexts.Look(settings, _host.Paths, _host.Profile));
+            var engines = new List<KeyValuePair<string, string>> { ((IEnumerable<KeyValuePair<string, string>>)_engine.ItemsSource).First() };
+            FillEngines(engines);
+            var chosen = _engine.SelectedValue;
+            var loading = _loading;
+            _loading = true; // the list is replaced, the choice is not
+            try
+            {
+                _engine.ItemsSource = engines;
+                _engine.SelectedValue = chosen;
+            }
+            finally
+            {
+                _loading = loading;
+            }
+            UpdateCliStatus();
         }
 
         partial void AddExternalTab()
@@ -140,7 +185,11 @@ namespace NetIntelligentChat.Wpf
             _programPanel.Visibility = EngineInstaller.CanInstall(engineId) && cli == null ? Visibility.Visible : Visibility.Collapsed;
             _runnersPanel.Visibility = _cliSafetyPanel.Visibility = cli != null ? Visibility.Visible : Visibility.Collapsed;
             _isolationPanel.Visibility = cli != null ? Visibility.Collapsed : Visibility.Visible;
-            _askAgent.Visibility = _askAgentHint.Visibility = cli != null ? Visibility.Collapsed : Visibility.Visible; // a catalog program always asks: it is not restricted by us
+            var confined = cli == null || cli.Protocol == EngineProtocol.ClaudeStream;
+            _askAgent.Visibility = _askAgentHint.Visibility = confined ? Visibility.Visible : Visibility.Collapsed; // the other catalog programs always ask: they are not restricted by us
+            _cliSafety.Text = confined
+                ? Loc.T("This program runs as a child process with your own account. For the chat it is started without its own tools, settings and extensions: it can neither open files nor run commands, only the application's tools are available to it. Its sign-in stays inside the program: the chat never sees your password or token. Files, network and MCP extensions of the chat belong to the built-in agent.")
+                : Loc.T("This program runs as a child process with your own account and settings; it is not isolated like OpenCode or Goose. Everything it wants to do with your files, commands or network is shown as a confirmation card in the chat window. Its sign-in stays inside the program: the chat never sees your password or token. Files, network and MCP extensions of the chat belong to the built-in agent.");
 
             _externalModelHint.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); // a line of the last model request is gone with the engine
             if (engineId == EngineIds.OpenCode)
@@ -314,7 +363,7 @@ namespace NetIntelligentChat.Wpf
             _isolationPanel.Children.Add(Hint(Loc.T("An external engine runs as a child process of the application. It is isolated: its own configuration and data folder, no shell and no files; only the application's tools are available. Files, network and MCP extensions belong to the built-in agent."), 18));
             page.Children.Add(_isolationPanel);
 
-            _cliSafetyPanel.Children.Add(Hint(Loc.T("This program runs as a child process with your own account and settings; it is not isolated like OpenCode or Goose. Everything it wants to do with your files, commands or network is shown as a confirmation card in the chat window. Its sign-in stays inside the program: the chat never sees your password or token. Files, network and MCP extensions of the chat belong to the built-in agent."), 18));
+            _cliSafetyPanel.Children.Add(_cliSafety);
             var own = new Button { Content = Loc.T("Add your own program…"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 18, 0, 0) };
             own.Click += (s, e) => OpenEnginesFile();
             _cliSafetyPanel.Children.Add(own);
@@ -416,8 +465,13 @@ namespace NetIntelligentChat.Wpf
             var typed = new ChatSettings { ExecutablePath = _path.Text.Trim(), AllowPackageRunners = _allowRunners.IsChecked == true };
             var context = Context(typed);
             var resolution = CliLauncher.Resolve(cli, typed, context.PathVariable, context.ExtraDirectories);
-            _cliStatus.SetResourceReference(TextBlock.ForegroundProperty, resolution.Availability == CliAvailability.Missing ? "Danger" : "Success");
-            _cliStatus.Text = resolution.Summary; // the install hint is in the guide right below
+            var present = _present;
+            var needsAdapter = resolution.Availability == CliAvailability.Missing && typed.ExecutablePath.Length == 0
+                && present != null && present.TryGetValue(cli.Id, out var presence) && presence == EnginePresence.NeedsAdapter;
+            _cliStatus.SetResourceReference(TextBlock.ForegroundProperty, needsAdapter ? "Warn" : resolution.Availability == CliAvailability.Missing ? "Danger" : "Success");
+            _cliStatus.Text = needsAdapter
+                ? Loc.F("{0} is on this computer. The chat talks to it through a small adapter: press Install to add it.", cli.Name)
+                : resolution.Summary; // the install hint is in the guide right below
             _programFound = resolution.Availability != CliAvailability.Missing;
             FillCliGuide(cli);
             // the button exists for npm packages and for the programs the chat knows how to install: always for this user only, no administrator rights
@@ -774,6 +828,7 @@ namespace NetIntelligentChat.Wpf
 
                 UpdateCliStatus();
                 UpdateProgramStatus();
+                _ = LookForProgramsAsync();
                 if (!checkAfter)
                 {
                     show(Loc.F("Installed: {0}", result.Output), "Success");

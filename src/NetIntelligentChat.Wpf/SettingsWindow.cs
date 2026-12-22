@@ -333,6 +333,7 @@ namespace NetIntelligentChat.Wpf
             page.Children.Add(_presetNote);
 
             AutomationProperties.SetAutomationId(_baseUrl, UiIds.SettingsBaseUrl);
+            _baseUrl.TextChanged += (s, e) => ShowPreset();
             page.Children.Add(Labeled(Loc.T("API address (without /chat/completions)"), _baseUrl));
 
             AutomationProperties.SetAutomationId(_apiKey, UiIds.SettingsApiKey);
@@ -705,14 +706,20 @@ namespace NetIntelligentChat.Wpf
             if (IsPlaceholderName(_providerName.Text) || ProviderPreset.All.Any(p => p.Name == _providerName.Text))
                 _providerName.Text = preset.Name;
             _presetNote.Text = (Loc.F("The address is filled in from the template “{0}”.", preset.Name) + " " + (preset.Note ?? (preset.NeedsKey ? "" : Loc.T("No key needed.")))).Trim();
+        }
+
+        /// <summary>The template list shows the template the address belongs to. An address changed by hand belongs to none, and the same template can be chosen again.</summary>
+        private void ShowPreset()
+        {
+            var was = _loading;
             _loading = true;
             try
             {
-                _preset.SelectedIndex = -1;
+                _preset.SelectedItem = ProviderPreset.ForAddress(_baseUrl.Text);
             }
             finally
             {
-                _loading = false;
+                _loading = was;
             }
         }
 

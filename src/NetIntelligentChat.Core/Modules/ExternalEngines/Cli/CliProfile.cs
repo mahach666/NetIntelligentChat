@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using NetIntelligentChat.Core.Claude;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Rpc;
 using NetIntelligentChat.Core.Settings;
@@ -11,6 +12,7 @@ namespace NetIntelligentChat.Core.Acp
     /// isolation like OpenCode and Goose get; instead every permission request of the engine (files, shell, network) goes to the user as a card
     /// in the chat window, and the system prompt is added to the first request.
     /// The application's variables with secret prefixes are removed from the engine's environment.
+    /// The <c>claude</c> program is the exception: its command line lets us switch its own tools off, see <see cref="ClaudeProfile"/>.
     /// </summary>
     public static class CliProfile
     {
@@ -21,10 +23,13 @@ namespace NetIntelligentChat.Core.Acp
             if (resolution.Availability == CliAvailability.Missing)
                 throw new EngineConfigurationException(resolution.Message);
 
+            var claude = engine.Protocol == EngineProtocol.ClaudeStream;
+            var viaNpx = resolution.Availability == CliAvailability.PackageRunner;
+            var program = claude && !viaNpx ? ClaudeProfile.NativeProgram(resolution.FileName) : resolution.FileName;
             var environment = new Dictionary<string, string>();
             var secrets = new List<string>();
             EngineProfiles.StripHostVariables(context, environment);
-            var nodeBased = !string.IsNullOrEmpty(engine.NpxPackage);
+            var nodeBased = !string.IsNullOrEmpty(engine.NpxPackage) && (!claude || viaNpx); // the claude program brings its own runtime, but npx, which downloads it, is Node.js
             if (nodeBased && !(context.HostEnvironment ?? new Dictionary<string, string>()).Keys.Any(k => string.Equals(k, NodeTrust.SystemCaVariable, System.StringComparison.OrdinalIgnoreCase)))
             {
                 // Node.js does not look into the Windows certificate store by itself. An antivirus or a company proxy that replaces the certificates of
@@ -33,6 +38,8 @@ namespace NetIntelligentChat.Core.Acp
                 // older versions ignore it). Checking of certificates stays on. The user's own value of the variable (here or in the settings) wins.
                 environment[NodeTrust.SystemCaVariable] = "1";
             }
+            if (context.RefreshedPath != null)
+                environment["PATH"] = context.RefreshedPath;
             foreach (var pair in engine.Environment ?? new Dictionary<string, string>())
                 environment[pair.Key] = pair.Value;
             EngineProfiles.ApplyUserEnvironment(settings, environment, secrets);
@@ -44,11 +51,11 @@ namespace NetIntelligentChat.Core.Acp
             if ((engine.LoginArguments != null && engine.LoginArguments.Length > 0) || engine.LoginInteractive)
             {
                 // The npx part of the command line (-y package) comes before the program's own arguments; the ACP switch does not belong to a console sign-in.
-                var prefix = resolution.Availability == CliAvailability.PackageRunner ? new[] { "-y", engine.NpxPackage } : new string[0];
+                var prefix = viaNpx ? new[] { "-y", engine.NpxPackage } : new string[0];
                 consoleSignIn = new EngineLaunch
                 {
                     DisplayName = engine.Name,
-                    FileName = resolution.FileName,
+                    FileName = program,
                     Arguments = prefix.Concat(engine.LoginArguments ?? new string[0]).ToArray(),
                     WorkingDirectory = context.Paths.Workspace,
                     Environment = environment,
@@ -56,12 +63,13 @@ namespace NetIntelligentChat.Core.Acp
                 };
             }
 
-            return new EngineLaunch
+            var launch = new EngineLaunch
             {
+                Protocol = engine.Protocol,
                 ConsoleSignIn = consoleSignIn,
                 AllowedAuthMethods = engine.AuthMethods,
                 DisplayName = engine.Name,
-                FileName = resolution.FileName,
+                FileName = program,
                 Arguments = arguments.ToArray(),
                 WorkingDirectory = context.Paths.Workspace,
                 Environment = environment,
@@ -72,6 +80,9 @@ namespace NetIntelligentChat.Core.Acp
                 SystemPromptDelivered = false,
                 ModelAppliedByConfig = false,
             };
+            if (claude)
+                ClaudeProfile.Complete(context, launch, resolution.Arguments);
+            return launch;
         }
     }
 }

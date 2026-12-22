@@ -89,6 +89,7 @@ namespace NetIntelligentChat.Wpf
         private string _sessionEngine;
         private AssistantMessage _assistant;
         private FrameworkElement _welcome;
+        private IReadOnlyList<KeyValuePair<string, string>> _installedEngines = new KeyValuePair<string, string>[0];
         private ThinkingDots _thinking;
         private bool _busy;
         private bool _updatingList;
@@ -1337,6 +1338,29 @@ namespace NetIntelligentChat.Wpf
             _welcome = BuildWelcome();
             _transcript.Children.Add(_welcome);
             FitWelcome();
+            _ = LookForEnginesAsync();
+        }
+
+        /// <summary>While no model is set up: looks for agent programs on this computer and adds their buttons to the card.</summary>
+        private async Task LookForEnginesAsync()
+        {
+            if (!NeedsSetup(_host.Settings))
+                return;
+            var found = await _host.FindInstalledEnginesAsync().ConfigureAwait(false);
+            await Dispatcher.InvokeAsync(() => // a native host may create the view with no synchronization context of WPF: the way back to its thread is explicit
+            {
+                if (found.SequenceEqual(_installedEngines))
+                    return;
+                _installedEngines = found;
+                RefreshWelcome();
+            });
+        }
+
+        private void UseEngine(string id)
+        {
+            var settings = _host.Settings.Clone();
+            settings.ActivateEngine(id);
+            _host.ApplySettings(settings);
         }
 
         private void RemoveWelcome()
@@ -1392,6 +1416,21 @@ namespace NetIntelligentChat.Wpf
                 var setup = new StackPanel(); // the button below the text: in a narrow pane a button beside it leaves the text one word per line
                 setup.Children.Add(setupText);
                 setup.Children.Add(setupButton);
+                if (_installedEngines.Count > 0)
+                {
+                    setup.Children.Add(new TextBlock { Text = Loc.T("Or let a program that is already on this computer answer. It uses its own sign-in:"), TextWrapping = TextWrapping.Wrap, FontSize = Ui.Body, Margin = new Thickness(0, 14, 0, 4) }
+                        .Themed(TextBlock.ForegroundProperty, "Text"));
+                    var programs = new WrapPanel();
+                    foreach (var engine in _installedEngines.Take(MaxEngineButtons)) // the rest are in the settings
+                    {
+                        var id = engine.Key;
+                        var use = new Button { Content = engine.Value, Margin = new Thickness(0, 6, 8, 0) };
+                        AutomationProperties.SetAutomationId(use, UiIds.UseEngine(id));
+                        use.Click += (s, e) => RunGuarded(() => UseEngine(id));
+                        programs.Children.Add(use);
+                    }
+                    setup.Children.Add(programs);
+                }
                 root.Children.Add(new Border { CornerRadius = new CornerRadius(Ui.RadiusPanel), Padding = new Thickness(16, 12, 14, 14), Margin = new Thickness(0, 0, 0, 20), Child = setup }
                     .Themed(Border.BackgroundProperty, "WarnSoft"));
             }
@@ -1452,6 +1491,8 @@ namespace NetIntelligentChat.Wpf
             };
             return button;
         }
+
+        private const int MaxEngineButtons = 5;
 
         private static bool NeedsSetup(ChatSettings settings) =>
             settings.EngineId == EngineIds.BuiltIn && (string.IsNullOrWhiteSpace(settings.BuiltIn.BaseUrl) || string.IsNullOrWhiteSpace(settings.ModelId));

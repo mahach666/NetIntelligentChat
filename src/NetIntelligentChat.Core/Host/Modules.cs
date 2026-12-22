@@ -54,6 +54,16 @@ namespace NetIntelligentChat.Core.Host
         IAgentConnection CreateConnection(EngineModuleContext context);
     }
 
+    /// <summary>
+    /// An optional part of an engine module: finds the agent programs of this computer the chat can work with right away, each with its own sign-in.
+    /// Offered on the first screen while no model is set up.
+    /// </summary>
+    public interface IInstalledEngines
+    {
+        /// <summary>Engine identifiers and names. Looks at files only and may take a while: not for the UI thread.</summary>
+        IReadOnlyList<KeyValuePair<string, string>> FindInstalled(ChatSettings settings, ChatPaths paths, ChatProfile profile);
+    }
+
     /// <summary>Everything a tool module receives from the host.</summary>
     public sealed class ToolModuleContext
     {

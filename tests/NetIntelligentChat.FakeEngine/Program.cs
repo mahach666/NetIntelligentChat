@@ -42,6 +42,11 @@ internal static class Program
 
     private static async Task Main(string[] args)
     {
+        if (FakeClaude.IsAsked(args))
+        {
+            await FakeClaude.RunAsync(args);
+            return;
+        }
         _args = args;
         if (Array.IndexOf(args, "--die-now") >= 0)
         {

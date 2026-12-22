@@ -61,6 +61,9 @@ namespace NetIntelligentChat.Core.Acp
 
         public static async Task<EngineProbeResult> RunAsync(EngineLaunch launch, string workingDirectory, TimeSpan timeout, CancellationToken cancellation, string testMessage = null)
         {
+            if (launch.Protocol == EngineProtocol.ClaudeStream)
+                return await Claude.ClaudeProbe.RunAsync(launch, timeout, cancellation, testMessage).ConfigureAwait(false);
+
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
             {
                 limit.CancelAfter(timeout);

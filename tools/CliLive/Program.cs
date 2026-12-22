@@ -11,6 +11,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Acp;
 using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Claude;
 using NetIntelligentChat.Core.Extensions;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Mcp;
@@ -22,7 +23,8 @@ namespace NetIntelligentChat.CliLive
     /// <summary>
     /// CliLive list | probe &lt;id&gt; [--handshake: no test message] | chat &lt;id&gt; "prompt" | mcp stdio|http ....
     /// Options: --path exe, --runner (allow npx), --args "text", --env NAME=VALUE (repeat), --data dir, --timeout seconds,
-    /// --bridge nic-bridge.exe (gives the engine the application tool set), --model id, --allow (answer permission requests with allow once).
+    /// --bridge nic-bridge.exe (gives the engine the application tool set), --model id, --allow (answer permission requests with allow once),
+    /// --image file (attached to the first message), --cancel-after seconds (stops the first turn; chat takes several prompts, each is a turn).
     /// </summary>
     internal static class Program
     {
@@ -31,7 +33,7 @@ namespace NetIntelligentChat.CliLive
             Console.OutputEncoding = new UTF8Encoding(false);
             if (args.Length == 0)
             {
-                Console.WriteLine("CliLive list | install <id> [--yes] | signin <id> [--run] | probe <id|all> [--handshake] | chat <id> \"prompt\"  [--path exe] [--runner] [--args \"..\"] [--env N=V] [--data dir] [--timeout s] [--bridge exe] [--model id] [--allow]");
+                Console.WriteLine("CliLive list | install <id> [--yes] | signin <id> [--run] | probe <id|all> [--handshake] | chat <id> \"prompt\" [\"next prompt\"...]  [--path exe] [--runner] [--args \"..\"] [--env N=V] [--data dir] [--timeout s] [--bridge exe] [--model id] [--allow] [--image file] [--cancel-after s]");
                 return 1;
             }
 
@@ -167,7 +169,6 @@ namespace NetIntelligentChat.CliLive
                 return 1;
             }
             var id = options.Positional[0];
-            var prompt = options.Positional[1];
             var settings = Settings(options, id);
             var bridge = options.Get("--bridge");
             var launch = EngineProfiles.Build(Context(options, settings, paths, bridge));
@@ -183,7 +184,7 @@ namespace NetIntelligentChat.CliLive
                     StartPipe(pipeName, server, tools, secrets, stop.Token);
 
                 var sink = new ConsoleSink(options.Has("--allow"));
-                var connection = new AcpAgentConnection(launch, new AcpConnectionOptions
+                var connectionOptions = new AcpConnectionOptions
                 {
                     BridgePath = bridge,
                     PipeName = pipeName,
@@ -192,17 +193,35 @@ namespace NetIntelligentChat.CliLive
                     WorkingDirectory = paths.Workspace,
                     AskAgentPermissions = true,
                     ToolServerName = "app",
-                }, sink, (kind, data) => Console.WriteLine("  [log] {0} {1}", kind, data == null ? "" : JsonConvert.SerializeObject(data)));
+                    ReadTools = tools.ListTools().Where(t => t.ReadOnly).Select(t => t.Name).ToArray(),
+                };
+                void Log(string kind, object data) => Console.WriteLine("  [log] {0} {1}", kind, data == null ? "" : JsonConvert.SerializeObject(data));
+                var connection = launch.Protocol == EngineProtocol.ClaudeStream
+                    ? (IAttachmentAgent)new ClaudeAgentConnection(launch, connectionOptions, sink, Log)
+                    : new AcpAgentConnection(launch, connectionOptions, sink, Log);
                 using (connection)
                 using (var limit = new CancellationTokenSource(TimeSpan.FromSeconds(options.GetInt("--timeout", 180))))
                 {
                     try
                     {
                         await connection.StartAsync(limit.Token).ConfigureAwait(false);
-                        Console.WriteLine("session started, sending the prompt");
-                        var reason = await connection.PromptAsync(prompt, limit.Token).ConfigureAwait(false);
-                        Console.WriteLine();
-                        Console.WriteLine("stop reason: " + reason);
+                        Console.WriteLine("session started: " + connection.DisplayName);
+                        var first = true;
+                        foreach (var text in options.Positional.Skip(1))
+                        {
+                            Console.WriteLine("sending: " + text);
+                            var image = first ? options.Get("--image") : null;
+                            var prompt = image == null ? new ChatPrompt(text) : new ChatPrompt(text, new[] { new ChatAttachment(Path.GetFileName(image), "", new ToolImage("image/png", File.ReadAllBytes(image))) });
+                            var cancelAfter = first && options.Get("--cancel-after") != null ? options.GetInt("--cancel-after", 1) * 1000 : Timeout.Infinite;
+                            using (new Timer(_ => connection.Cancel(), null, cancelAfter, Timeout.Infinite)) // the Stop button
+                            {
+                                var watch = System.Diagnostics.Stopwatch.StartNew();
+                                var reason = await connection.SendPromptAsync(prompt, limit.Token).ConfigureAwait(false);
+                                Console.WriteLine();
+                                Console.WriteLine("stop reason: {0} ({1:n1}s)", reason, watch.Elapsed.TotalSeconds);
+                            }
+                            first = false;
+                        }
                         Console.WriteLine("answer chars: " + sink.Answer.Length + ", tool calls on the app side: " + tools.Calls);
                         return sink.Answer.Length > 0 ? 0 : 3;
                     }
@@ -410,6 +429,8 @@ namespace NetIntelligentChat.CliLive
         {
             new McpToolDefinition("app_whoami", "Returns the name of the harness user. Call it when asked who is using the application.", null, true),
             new McpToolDefinition("app_add", "Adds two integers.", JObject.Parse("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"integer\"},\"b\":{\"type\":\"integer\"}},\"required\":[\"a\",\"b\"]}"), true),
+            new McpToolDefinition("app_long", "Returns a long text of the given number of characters.", JObject.Parse("{\"type\":\"object\",\"properties\":{\"length\":{\"type\":\"integer\"}},\"required\":[\"length\"]}"), true),
+            new McpToolDefinition("app_rename", "Renames the harness user. Changes data.", JObject.Parse("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}"), false),
         };
 
         public Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation)
@@ -420,6 +441,10 @@ namespace NetIntelligentChat.CliLive
                 return Task.FromResult(McpToolResult.Ok("The user is Harness Tester (clilive)."));
             if (name == "app_add")
                 return Task.FromResult(McpToolResult.Ok(((int?)arguments?["a"] ?? 0) + ((int?)arguments?["b"] ?? 0)));
+            if (name == "app_long")
+                return Task.FromResult(McpToolResult.Ok(new string('x', (int?)arguments?["length"] ?? 0) + " END"));
+            if (name == "app_rename")
+                return Task.FromResult(McpToolResult.Ok("Renamed to " + (string)arguments?["name"]));
             return Task.FromResult(McpToolResult.Error("Unknown tool " + name));
         }
     }
@@ -456,7 +481,7 @@ namespace NetIntelligentChat.CliLive
         public Task<string> AskPermissionAsync(AcpPermissionRequest request, CancellationToken cancellation)
         {
             var allow = request.Options?.FirstOrDefault(o => o.Kind == "allow_once");
-            Console.WriteLine("  [permission] {0} kind={1} -> {2}", request.Title, request.Kind, _allow && allow != null ? "allow once" : "cancel");
+            Console.WriteLine("  [permission] {0} kind={1} options={2} -> {3}", request.Title, request.Kind, string.Join("/", request.Options?.Select(o => o.Kind) ?? new string[0]), _allow && allow != null ? "allow once" : "cancel");
             return Task.FromResult(_allow ? allow?.OptionId : null);
         }
     }

@@ -228,6 +228,25 @@ namespace NetIntelligentChat.Wpf.Hosting
         /// <summary>Whether the module with this identifier is plugged in (<see cref="ModuleIds"/>). The sections of the settings window depend on it.</summary>
         public bool HasModule(string id) => _modules.Any(m => m.Id == id);
 
+        /// <summary>Agent programs installed on this computer that can answer right away (identifier and name). Empty without the engines module.</summary>
+        internal Task<IReadOnlyList<KeyValuePair<string, string>>> FindInstalledEnginesAsync()
+        {
+            var settings = Settings;
+            return Task.Run(() =>
+            {
+                try
+                {
+                    return (IReadOnlyList<KeyValuePair<string, string>>)_modules.OfType<IInstalledEngines>()
+                        .SelectMany(m => m.FindInstalled(settings, Paths, Profile)).ToArray();
+                }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
+                {
+                    Log.Write("engines-look-failed", new { error = ex.Message });
+                    return new KeyValuePair<string, string>[0];
+                }
+            });
+        }
+
         /// <summary>The application's plugged-in modules (tool sources) that have registered by now. Empty if the "toolsources" module is not plugged in.</summary>
         public IReadOnlyList<NetIntelligentChat.Core.Extensibility.IChatToolSource> ToolSources =>
             _modules.OfType<NetIntelligentChat.Core.Modules.ToolSourcesModule>().FirstOrDefault()?.Registry.Sources
