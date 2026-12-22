@@ -185,6 +185,16 @@ namespace NetIntelligentChat.Core.Settings
     /// </summary>
     public sealed class McpServerSetting
     {
+        public static McpServerSetting DeskDive(string path) => new McpServerSetting
+        {
+            Name = "deskdive", Command = path, Arguments = "mcp", Confirm = McpConfirm.Ask, Enabled = false,
+        };
+
+        internal bool IsDeskDive => string.Equals(Name, "deskdive", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Command, "deskdive", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Command, "deskdive.exe", StringComparison.OrdinalIgnoreCase)
+            || Command?.EndsWith(@"\deskdive.exe", StringComparison.OrdinalIgnoreCase) == true;
+
         public string Id { get; set; } = Guid.NewGuid().ToString("N").Substring(0, 8);
 
         /// <summary>A short name: the prefix of the tool names (name_tool), Latin letters, digits, "_" and "-" only.</summary>

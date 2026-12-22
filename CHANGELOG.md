@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+Added chat attachments via picker, explicit long path lists, drop and paste, optional Windows PDF and OCR support, bounded chat goals and an opt-in DeskDive MCP preset.
+
+Fixed the built-in agent repeating goal control lines in subsequent ordinary replies. The ACP client now waits briefly for final error output when the engine disconnects.
+
 ## [0.1.15] - 2026-12-22
 
 ### Added

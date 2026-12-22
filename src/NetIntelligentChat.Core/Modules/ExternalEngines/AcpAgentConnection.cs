@@ -30,7 +30,7 @@ namespace NetIntelligentChat.Core.Chat
     /// An external engine over the Agent Client Protocol (OpenCode, Goose, your own). Starts the process, runs one ACP session
     /// and gives the engine a bridge to the application's tools. Requires that running external programs is allowed on the computer.
     /// </summary>
-    public sealed class AcpAgentConnection : IAgentConnection, IAcpHandler
+    public sealed class AcpAgentConnection : IAttachmentAgent, IAcpHandler
     {
         public const string AllowOnce = "allow_once";
 
@@ -87,7 +87,7 @@ namespace NetIntelligentChat.Core.Chat
             }
             catch (Exception ex) when (ex is PeerClosedException || ex is JsonRpcException || ex is System.ComponentModel.Win32Exception || ex is System.IO.IOException)
             {
-                var detail = Diagnostics();
+                var detail = ex is PeerClosedException ? await FinalDiagnosticsAsync().ConfigureAwait(false) : Diagnostics();
                 Stop();
                 var reason = ex is JsonRpcException rpc ? AcpClient.Describe(rpc) : ex.Message;
                 var text = Loc.F("Could not start the engine: {0}", reason) + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6));
@@ -100,7 +100,10 @@ namespace NetIntelligentChat.Core.Chat
                 _sink.Notice(Loc.T("The engine was restarted: the earlier conversation context is lost."));
         }
 
-        public async Task<string> PromptAsync(string text, CancellationToken cancellation)
+        public Task<string> PromptAsync(string text, CancellationToken cancellation) =>
+            SendPromptAsync(new ChatPrompt(text), cancellation);
+
+        public async Task<string> SendPromptAsync(ChatPrompt prompt, CancellationToken cancellation)
         {
             AcpClient acp;
             string sessionId;
@@ -114,13 +117,16 @@ namespace NetIntelligentChat.Core.Chat
 
             try
             {
-                var stop = await acp.PromptAsync(sessionId, BuildPrompt(text), cancellation).ConfigureAwait(false);
+                if (!acp.SupportsImages && prompt.Images.Count > 0)
+                    _sink.Notice(Loc.T("Images unavailable. Only text will be sent."));
+                var text = BuildPrompt(acp.SupportsImages ? prompt.Text : prompt.TextOnly);
+                var stop = await acp.PromptAsync(sessionId, text, prompt.Images, cancellation).ConfigureAwait(false);
                 _firstPromptSent = true;
                 return stop;
             }
             catch (PeerClosedException ex)
             {
-                var detail = Diagnostics();
+                var detail = await FinalDiagnosticsAsync().ConfigureAwait(false);
                 throw new AgentException(Loc.T("The engine exited during the answer.") + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6)), true, ex);
             }
             catch (JsonRpcException ex)
@@ -142,6 +148,12 @@ namespace NetIntelligentChat.Core.Chat
             }
             if (acp != null && sessionId != null)
                 acp.Cancel(sessionId);
+        }
+
+        private Task<string> FinalDiagnosticsAsync()
+        {
+            lock (_gate)
+                return _engine?.FinalStderrAsync() ?? Task.FromResult("");
         }
 
         public string Diagnostics()

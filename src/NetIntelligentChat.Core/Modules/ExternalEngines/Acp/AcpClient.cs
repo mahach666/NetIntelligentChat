@@ -1,4 +1,5 @@
 using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Mcp;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -55,6 +56,7 @@ namespace NetIntelligentChat.Core.Acp
                 ["clientInfo"] = new JObject { ["name"] = clientName, ["title"] = clientName, ["version"] = clientVersion },
             }, cancellation).ConfigureAwait(false);
 
+            SupportsImages = (bool?)result["agentCapabilities"]?["promptCapabilities"]?["image"] == true;
             var methods = ParseAuthMethods(result["authMethods"]);
             return new AcpInitializeResult
             {
@@ -244,13 +246,23 @@ namespace NetIntelligentChat.Core.Acp
                 ? SetModelAsync(session.SessionId, modelId, cancellation)
                 : SetModelOptionAsync(session.SessionId, session.ModelOptionId, modelId, cancellation);
 
+        public bool SupportsImages { get; private set; }
+
         /// <summary>One turn: returns stopReason (end_turn, max_tokens, max_turn_requests, refusal, cancelled).</summary>
-        public async Task<string> PromptAsync(string sessionId, string text, CancellationToken cancellation)
+
+        public Task<string> PromptAsync(string sessionId, string text, CancellationToken cancellation) =>
+            PromptAsync(sessionId, text, Array.Empty<ToolImage>(), cancellation);
+
+        internal async Task<string> PromptAsync(string sessionId, string text, IReadOnlyList<ToolImage> images, CancellationToken cancellation)
         {
+            var parts = new JArray(new JObject { ["type"] = "text", ["text"] = text });
+            if (SupportsImages)
+                foreach (var image in images)
+                    parts.Add(new JObject { ["type"] = "image", ["mimeType"] = image.MimeType, ["data"] = Convert.ToBase64String(image.Data) });
             var result = await _peer.SendRequestAsync("session/prompt", new JObject
             {
                 ["sessionId"] = sessionId,
-                ["prompt"] = new JArray(new JObject { ["type"] = "text", ["text"] = text }),
+                ["prompt"] = parts,
             }, cancellation).ConfigureAwait(false);
             return (string)result["stopReason"] ?? "end_turn";
         }

@@ -437,7 +437,7 @@ namespace NetIntelligentChat.Wpf
             _servers.SelectionChanged += (s, e) => OnServerSelected();
             page.Children.Add(_servers);
 
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            var row = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
             var add = new Button { Content = Loc.T("Add a server"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
             var remove = new Button { Content = Loc.T("Delete"), Padding = new Thickness(10, 2, 10, 2) };
             AutomationProperties.SetAutomationId(add, UiIds.SettingsAddServer);
@@ -449,6 +449,10 @@ namespace NetIntelligentChat.Wpf
             addKnowledge.Click += (s, e) => AddKnowledgeBase();
             row.Children.Add(add);
             row.Children.Add(addKnowledge);
+            var desktop = new Button { Content = "DeskDive…", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
+            AutomationProperties.SetAutomationId(desktop, "SettingsDeskDive");
+            desktop.Click += (s, e) => AddDeskDive();
+            row.Children.Add(desktop);
             row.Children.Add(remove);
             page.Children.Add(row);
 
@@ -856,6 +860,29 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
+        private void AddDeskDive()
+        {
+            FlushServer();
+            var existing = _settings.McpServers.FirstOrDefault(s => string.Equals(s.Name, "deskdive", StringComparison.OrdinalIgnoreCase));
+            if (existing == null)
+            {
+                var picker = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "DeskDive · " + Loc.T("Screen control"),
+                    Filter = "DeskDive|deskdive.exe",
+                    CheckFileExists = true,
+                };
+                if (picker.ShowDialog(this) != true)
+                    return;
+                existing = McpServerSetting.DeskDive(picker.FileName);
+                _settings.McpServers.Add(existing);
+            }
+            _server = existing;
+            RebuildServerList();
+            ShowServer();
+            _serverEnabled.Focus();
+        }
+
         private void AddServer()
         {
             FlushServer();
@@ -941,7 +968,8 @@ namespace NetIntelligentChat.Wpf
                 _serverCommand.Text = _server?.Command ?? "";
                 _serverArgs.Text = _server?.Arguments ?? "";
                 _serverEnv.Text = _server == null ? "" : SettingsText.FormatEnvironment(_server.Environment);
-                _serverConfirm.SelectedValue = _server?.Confirm ?? McpConfirm.Ask;
+                _serverConfirm.IsEnabled = _server?.IsDeskDive != true;
+                _serverConfirm.SelectedValue = _server?.IsDeskDive == true ? McpConfirm.Ask : _server?.Confirm ?? McpConfirm.Ask;
                 _serverCheckResult.Text = "";
             }
             finally

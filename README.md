@@ -26,6 +26,22 @@ A ready-made AI chat with an agent for desktop applications on .NET: Pilot, Revi
 - **Three ways to connect a model**: an API key, a sign-in in the browser (OpenRouter) and the user's own command-line agent that does its own sign-in. See [docs/connections.md](docs/connections.md).
 - **Code Mode for large tool catalogs.** Call `ChatHostBuilder.UseCodeMode()` to expose all enabled built-in agent tools through `search` and `execute`. With a standalone `IMcpToolProvider`, call `provider.UseCodeMode()`. In both cases, the model discovers tools through code and runs a JavaScript async arrow function in a local Jint sandbox against the same tools, with the same access mode, confirmation cards, file policy, result sets and logging, returning only compact JSON ([docs/code-mode.md](docs/code-mode.md)).
 
+## Files, goals and desktop control
+
+The built-in agent supports attachments, goals and MCP extensions with your configured model API. OpenCode and other ACP agents are optional. Image understanding depends on the model and its API endpoint.
+
+Use the paperclip, drop files onto the chat or copy files in Explorer and paste them with Ctrl+V. Screenshots can also be pasted. For long lists use Paperclip → Paste file paths… and enter full paths one per line or enclosed in double quotes. Windows can truncate a list typed into its Browse dialog at 259 characters. Review the list and remove unwanted items before sending. Sending shares selected content with the configured agent and potentially its model provider. It grants no folder access. The local transcript records filenames. Answers and tool outputs can quote file contents.
+
+Each message can include up to six files or PDF pages, 60,000 extracted characters and 24 MiB of encoded images. Each input file must also fit in 24 MiB. Use UTF-8 or BOM-marked text, CSV, JSON, code, PNG, JPEG or BMP. For a multipage PDF select a page or a range such as `2-4`. Windows renders the selected pages. PdfPig extracts the text layer and Windows OCR tries to read scans and screenshots. OCR depends on installed languages. Check dimensions against the original. A text-only model cannot inspect linework. If a file is marked image only, choose an image-capable provider and agent. Reattach files after reopening a chat.
+
+When file tools are enabled, the agent can also use `fs_read` for images and, in hosts with Windows PDF support, one PDF page at a time. Use `offset` as the page number starting at 1. Folder permissions and the configured file size limit still apply. Attach selected pages directly for larger documents.
+
+Start with the flag or `/goal Check the door schedule`. Use `/goal status`, `/goal pause`, `/goal resume` or `/goal clear`. A run allows up to five agent turns, continuing only on an explicit continuation signal from the agent. Esc pauses the run. An error, a declined request or missing continuation stops automatic progress. Opening history never restarts a task. Completion is reported by the model. During a goal, the chat removes a final standalone `[GOAL_CONTINUE]` or `[GOAL_DONE]` line from the displayed, copied and saved reply. Ordinary messages keep these lines.
+
+For optional desktop control install [DeskDive](https://github.com/lymvista/DeskDive) separately. In Settings → Extensions select DeskDive and locate `deskdive.exe`. Enable the preset and allow local MCP programs only if intended. It runs `deskdive mcp` over stdio. Every call requires confirmation, including observations. Screenshots may expose other windows to the model.
+
+PDF and OCR in this section require the source host option `NIC_WINDOWS_DOCUMENTS` used by the demo, Revit and Pilot. Add PdfPig 0.1.16 and Windows API references (Microsoft.Windows.SDK.Contracts 10.0.19041.1 on net48, or a Windows 10.0.19041.0 target on modern .NET). The standard Wpf binary supports text and image attachments without these dependencies. Agents implementing `IAttachmentAgent` receive `ChatPrompt` including images. Legacy connections receive text only.
+
 ## Install
 
 Pick one of three ways.

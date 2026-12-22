@@ -5,6 +5,24 @@ namespace NetIntelligentChat.Core.Localization
     {
         internal static TranslationTable Build() => new TranslationTable
         {
+            { "Goal", "目標" },
+            { "Completed", "完了" },
+            { "Paused", "一時停止中" },
+            { "In progress", "実行中" },
+            { "Pause", "一時停止" },
+            { "Resume", "再開" },
+            { "Clear goal", "目標を削除" },
+            { "Paste file paths…", "ファイルパスを貼り付け…" },
+            { "Full paths, one per line or in double quotes", "フルパスを行ごとに入力するか、二重引用符で囲んでください" },
+            { "Attach files", "ファイルを添付" },
+            { "Loading files…", "読み込み中…" },
+            { "Remove attachment", "添付を削除" },
+            { "Image only", "画像のみ" },
+            { "Screen control", "画面操作" },
+            { "PDF pages (1–{0}), e.g. 1-3", "PDF ページ (1–{0}) 例 1-3" },
+            { "Unsupported file format.", "未対応のファイル形式です。" },
+            { "Images unavailable. Only text will be sent.", "画像非対応のためテキストのみ送信します。" },
+            { "Limit per message: {0} files or pages, {1} characters, {2} MB.", "1 件あたり最大 {0} ファイルまたはページ、{1} 文字、{2} MB。" },
             // Branding: default welcome texts, suggestions and names
             { "Ask the agent…", "エージェントに質問…" },
             { "How can I help?", "何をお手伝いしましょうか？" },

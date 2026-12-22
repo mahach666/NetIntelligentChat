@@ -335,6 +335,8 @@ namespace NetIntelligentChat.Core.Extensions
 
         private static bool NeedsConfirmation(Entry entry)
         {
+            if (entry.Server.IsDeskDive)
+                return true;
             switch (entry.Server.Confirm)
             {
                 case McpConfirm.Never: return false;

@@ -50,6 +50,28 @@ namespace NetIntelligentChat.Core.Tests
 
         public void Dispose() => _session?.Dispose();
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Images_require_the_ACP_capability(bool vision)
+        {
+            var session = Create(engineArgs: vision ? new[] { "--vision" } : null);
+            await session.SendPromptAsync(new ChatPrompt("parts inspect", new[]
+            {
+                new ChatAttachment("scan.png", "page text", new ToolImage("image/png", new byte[] {1, 2, 3})),
+            }));
+            Assert.Empty(_sink.Errors);
+            var parts = JArray.Parse(_sink.AllText);
+            Assert.Equal(vision ? 2 : 1, parts.Count);
+            Assert.Contains("page text", (string)parts[0]["text"]);
+            if (vision)
+            {
+                Assert.Equal("image", (string)parts[1]["type"]);
+                Assert.Equal("image/png", (string)parts[1]["mimeType"]);
+                Assert.Equal("AQID", (string)parts[1]["data"]);
+            }
+        }
+
         [Fact]
         public async Task Message_roundtrip_streams_text_thoughts_and_tool_activity()
         {

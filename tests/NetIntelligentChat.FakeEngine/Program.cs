@@ -100,6 +100,7 @@ internal static class Program
                 {
                     ["protocolVersion"] = 1,
                     ["agentInfo"] = new JObject { ["name"] = "fake-engine", ["version"] = "0.0.1" },
+                    ["agentCapabilities"] = new JObject { ["promptCapabilities"] = new JObject { ["image"] = Array.IndexOf(_args, "--vision") >= 0 } },
                     ["authMethods"] = AuthMethods(),
                 });
                 break;
@@ -207,6 +208,10 @@ internal static class Program
 
         switch (word)
         {
+            case "parts":
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = p["prompt"].ToString() } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
             case "echo":
                 Update(sessionId, new JObject { ["sessionUpdate"] = "agent_thought_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = "thinking" } });
                 Update(sessionId, new JObject { ["sessionUpdate"] = "tool_call", ["toolCallId"] = "t1", ["title"] = "pilot: whoami", ["kind"] = "other", ["status"] = "pending" });
@@ -270,7 +275,7 @@ internal static class Program
                 Reply(id, new JObject { ["stopReason"] = "end_turn" });
                 break;
             case "die":
-                Console.Error.WriteLine("fatal: provider key missing");
+                Console.Error.Write("fatal: provider key missing"); // The final line is delivered only at EOF.
                 Environment.Exit(3);
                 break;
             case "slow":

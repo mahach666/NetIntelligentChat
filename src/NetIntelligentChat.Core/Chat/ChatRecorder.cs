@@ -77,6 +77,12 @@ namespace NetIntelligentChat.Core.Chat
 
         public void TurnFinished(string stopReason)
         {
+            lock (_gate)
+            {
+                var last = Record.Items.LastOrDefault();
+                if (Record.Goal?.Running == true && last?.Kind == TranscriptKind.Assistant)
+                    last.Text = ChatGoal.VisibleAnswer(last.Text);
+            }
             var notice = ChatTexts.StopNotice(stopReason);
             if (notice != null)
                 lock (_gate)

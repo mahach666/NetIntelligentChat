@@ -45,6 +45,7 @@ namespace NetIntelligentChat.UiPreview
                 failures += Run(theme + "-settings-model", () => Scenarios.Settings(work, theme, output, "model"));
             }
             failures += Run("theme-auto-follows-host", ThemeAutoFollowsHost);
+            failures += Run("attachments", () => Scenarios.Attachments(work, output));
             failures += Run("palette-contrast", PaletteContrast);
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
                 failures += Run(theme + "-answer", () => Scenarios.Answer(work, theme, output));
@@ -233,6 +234,85 @@ namespace NetIntelligentChat.UiPreview
                 var result = session.CallAsync("execute", args, CancellationToken.None).GetAwaiter().GetResult();
                 if (result.IsError || result.Text != "[\"Example\",\"9007199254740993\",\"set_view\"]")
                     throw new InvalidOperationException("Code Mode did not include both providers: " + result.Text);
+            }
+        }
+
+        public static void Attachments(string work, string output)
+        {
+            using var host = CreateHost(work, ThemeModes.Light, configured: true);
+            var view = new ChatView(host);
+            var reply = new AssistantMessage { GoalReply = true };
+            reply.AppendText("Checked\n[GOAL_");
+            reply.AppendText("DONE]");
+            reply.Complete();
+            if (reply.Text != "Checked")
+                throw new InvalidOperationException("Goal controls leaked into the answer.");
+            Capture(view, 680, 630, Path.Combine(output, "attachments.png"), before: () =>
+            {
+                var paths = new[] { "двери 1.csv", "wide 2.csv", "last 3.csv" }
+                    .Select(name => Path.Combine(work, new string('a', 72) + name)).ToArray();
+                var quoted = string.Join(" ", paths.Select(item => "\"" + item + "\""));
+                if (quoted.Length <= 259 || !AttachmentReader.ParsePaths(quoted).SequenceEqual(paths) ||
+                    !AttachmentReader.ParsePaths(string.Join("\r\n", paths)).SequenceEqual(paths))
+                    throw new InvalidOperationException("A long file list was truncated.");
+                foreach (var bad in new[] { quoted.TrimEnd('"'), quoted + " garbage", "C:relative.txt", @"\relative.csv",
+                    @"\\?\C:\test.csv", @"C:\test.csv:stream", @"\\.\C:\test.csv", @"\\server\pipe\test.csv", string.Join("\n", Enumerable.Repeat(paths[0], 7)) })
+                {
+                    try
+                    {
+                        AttachmentReader.ParsePaths(bad);
+                        throw new InvalidOperationException("Invalid path list accepted.");
+                    }
+                    catch (InvalidDataException error) when (error.Message.Length > 0) { continue; }
+                }
+                var longFile = Environment.GetEnvironmentVariable("NIC_LONG_CSV_FIXTURE");
+                if (!string.IsNullOrEmpty(longFile) && (longFile.Length <= 260 ||
+                    !System.Text.Encoding.UTF8.GetString(AttachmentReader.ReadFile(longFile)).Contains("6039")))
+                    throw new InvalidOperationException("Long path fixture was not read.");
+                var path = Path.Combine(work, "doors.csv");
+                File.WriteAllText(path, "id,width\n42,900");
+                if (view.PasteFiles(new DataObject(DataFormats.UnicodeText, "normal paste")))
+                    throw new InvalidOperationException("Plain text paste intercepted.");
+                if (!view.PasteFiles(new DataObject(DataFormats.FileDrop, new[] { path })))
+                    throw new InvalidOperationException("File drop not handled.");
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var send = Find<Button>(view, b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == UiIds.Send);
+                while (!send.IsEnabled && watch.Elapsed < TimeSpan.FromSeconds(10))
+                    Pump();
+                if (!send.IsEnabled || !view.PreviewInput.Equals(""))
+                    throw new InvalidOperationException("An attachment without a question should be sendable.");
+                var bitmap = BitmapSource.Create(32, 32, 96, 96, PixelFormats.Bgra32, null, new byte[4096], 128);
+                if (!view.PasteFiles(new DataObject(DataFormats.Bitmap, bitmap)))
+                    throw new InvalidOperationException("Image paste not handled.");
+                watch.Restart();
+                while (!send.IsEnabled && watch.Elapsed < TimeSpan.FromSeconds(15))
+                    Pump();
+                if (Find<TextBlock>(view, t => t.Text.StartsWith("Clipboard.png")) == null)
+                    throw new InvalidOperationException("No pasted image.");
+                view.PreviewSetInput("/goal Check the door widths");
+            });
+            var fixture = Environment.GetEnvironmentVariable("NIC_PDF_FIXTURES");
+            if (string.IsNullOrEmpty(fixture))
+                return;
+            foreach (var file in new[] { "cyrillic-3p.pdf", "scan-2p.pdf" })
+            {
+                var path = Path.Combine(fixture, file);
+                var bytes = File.ReadAllBytes(path);
+                var grant = new FolderGrant { Path = fixture };
+                var tools = new FileTools(() => new FolderPolicy(new[] { grant }), new WriteModeSwitch(),
+                    host, 4096, null, new ImageFilePreview());
+                var data = new JObject { ["path"] = path, ["offset"] = 2 };
+                var result = tools.CallAsync("fs_read", data, CancellationToken.None).GetAwaiter().GetResult();
+                if (result.IsError || result.Images.Count != 1 || (int)JObject.Parse(result.Text)["page"] != 2)
+                    throw new InvalidOperationException("fs_read PDF failed: " + result.Text);
+                data["offset"] = 100;
+                if (!tools.CallAsync("fs_read", data, CancellationToken.None).GetAwaiter().GetResult().IsError)
+                    throw new InvalidOperationException("An invalid page was accepted.");
+                var pages = WindowsDocument.PagesAsync(file, bytes, 1, 2).GetAwaiter().GetResult();
+                if (pages.Count != 2 || pages.Any(p => p.Image.Data.Length < 100) ||
+                    (file.StartsWith("cyrillic") && !pages.Any(p => p.Text.Any(ch => ch >= 'А' && ch <= 'я'))))
+                    throw new InvalidOperationException("PDF extraction failed.");
+                Console.WriteLine(file + " text lengths " + string.Join(",", pages.Select(p => p.Text?.Length ?? 0)));
             }
         }
 

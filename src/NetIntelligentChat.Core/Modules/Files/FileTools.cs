@@ -14,6 +14,14 @@ using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Tools
 {
+    /// <summary>Decodes a bounded file snapshot after folder authorization. Never opens a path.</summary>
+    public interface IFilePreview
+    {
+        string Description { get; }
+        bool Supports(string extension);
+        Task<McpToolResult> ReadAsync(string name, byte[] data, int page, CancellationToken cancellation);
+    }
+
     /// <summary>
     /// The agent's file tools: list, read, search, write and edit text files in the allowed folders.
     /// Writing happens only in the "Ask first" mode, in folders with write permission and after a card that describes the change.
@@ -28,6 +36,7 @@ namespace NetIntelligentChat.Core.Tools
         private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromMinutes(2);
         private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
+        private readonly IFilePreview _preview;
         private readonly Func<FolderPolicy> _policy;
         private readonly WriteModeSwitch _mode;
         private readonly IConfirmationService _confirmations;
@@ -45,7 +54,14 @@ namespace NetIntelligentChat.Core.Tools
         /// null means that file access was switched off in the meantime.
         /// </param>
         public FileTools(Func<FolderPolicy> policy, WriteModeSwitch mode, IConfirmationService confirmations, int maxReadKb = 256, Action<string, object> log = null)
+            : this(policy, mode, confirmations, maxReadKb, log, null)
         {
+        }
+
+        public FileTools(Func<FolderPolicy> policy, WriteModeSwitch mode, IConfirmationService confirmations, int maxReadKb,
+            Action<string, object> log, IFilePreview preview)
+        {
+            _preview = preview;
             _policy = policy ?? throw new ArgumentNullException(nameof(policy));
             _mode = mode ?? throw new ArgumentNullException(nameof(mode));
             _confirmations = confirmations ?? throw new ArgumentNullException(nameof(confirmations));
@@ -115,7 +131,7 @@ namespace NetIntelligentChat.Core.Tools
                         return McpToolResult.Ok(List(policy, args));
                     case "fs_read":
                         await policy.AuthorizeAsync(Required(args, "path"), false, cancellation).ConfigureAwait(false);
-                        return McpToolResult.Ok(Read(policy, args));
+                        return await ReadAsync(policy, args, cancellation).ConfigureAwait(false);
                     case "fs_search":
                         await policy.AuthorizeAsync(Optional(args, "path") ?? ".", false, cancellation, pathIsFolder: true).ConfigureAwait(false);
                         return McpToolResult.Ok(await Task.Run(() => Search(policy, args, cancellation), cancellation).ConfigureAwait(false));
@@ -166,7 +182,7 @@ namespace NetIntelligentChat.Core.Tools
             return new { path, total, shown = entries.Count, entries };
         }
 
-        private object Read(FolderPolicy policy, JObject args)
+        private async Task<McpToolResult> ReadAsync(FolderPolicy policy, JObject args, CancellationToken cancellation)
         {
             var path = policy.Authorize(Required(args, "path"), write: false);
             if (Directory.Exists(path))
@@ -190,6 +206,15 @@ namespace NetIntelligentChat.Core.Tools
                         break;
                     read += n;
                 }
+                if (_preview?.Supports(Path.GetExtension(path)) == true)
+                {
+                    if (stream.Length > _maxReadBytes)
+                        throw new ToolFailure("File exceeds the configured read limit. Ask the user to attach the file or selected pages in chat.");
+                    if (read == 0 || read != stream.Length || read != buffer.Length)
+                        throw new ToolFailure("File is empty or changed during reading.");
+                    cancellation.ThrowIfCancellationRequested();
+                    return await _preview.ReadAsync(Path.GetFileName(path), buffer, offset, cancellation).ConfigureAwait(false);
+                }
                 if (IsBinary(buffer, read))
                     throw new ToolFailure("The file is binary and cannot be read as text: " + path + " (" + info.Length + " bytes).");
                 text = Decode(buffer, read);
@@ -200,7 +225,7 @@ namespace NetIntelligentChat.Core.Tools
             var slice = lines.Skip(from - 1).Take(limit).ToList();
             var truncatedByBytes = info.Length > _maxReadBytes;
             var numbered = string.Join("\n", slice.Select((l, i) => (from + i) + "\t" + l));
-            return new
+            return McpToolResult.Ok(new
             {
                 path,
                 sizeBytes = info.Length,
@@ -210,7 +235,7 @@ namespace NetIntelligentChat.Core.Tools
                 truncated = truncatedByBytes || from - 1 + slice.Count < lines.Length,
                 note = truncatedByBytes ? "The file is larger than the read limit (" + _maxReadBytes / 1024 + " KB): the beginning was read." : null,
                 text = numbered,
-            };
+            });
         }
 
         private object Search(FolderPolicy policy, JObject args, CancellationToken cancellation)
@@ -509,11 +534,11 @@ namespace NetIntelligentChat.Core.Tools
 
         // ---- descriptions ----
 
-        private static IReadOnlyList<McpToolDefinition> BuildDefinitions() => new[]
+        private IReadOnlyList<McpToolDefinition> BuildDefinitions() => new[]
         {
             new McpToolDefinition("fs_list", "The contents of a folder on the user's computer (allowed folders only): name, type, size.",
                 Schema(new JObject { ["path"] = Str("A folder; a relative path is counted from the first allowed folder"), ["max"] = Num("How many entries to show, up to 300") }), true),
-            new McpToolDefinition("fs_read", "Reads a text file with line numbers. For large files use offset and limit.",
+            new McpToolDefinition("fs_read", "Reads a text file with line numbers. For large files use offset and limit." + _preview?.Description,
                 Schema(new JObject { ["path"] = Str("Path to the file"), ["offset"] = Num("Which line to start from, 1-based"), ["limit"] = Num("How many lines, up to 10000") }, "path"), true),
             new McpToolDefinition("fs_search", "Searches for text in the files of a folder (recursively) and shows the file, the line number and the line. Binary files and service folders (.git, bin, obj) are skipped.",
                 Schema(new JObject

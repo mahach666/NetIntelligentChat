@@ -75,9 +75,11 @@ namespace NetIntelligentChat.Core.Chat
         public string AgentName => _agent.DisplayName;
 
         /// <summary>Sends a message to the agent and waits for the end of the turn. Errors are shown in the chat window and are not thrown outward.</summary>
-        public async Task SendAsync(string text)
+        public Task SendAsync(string text) => SendPromptAsync(new ChatPrompt(text));
+
+        public async Task SendPromptAsync(ChatPrompt prompt)
         {
-            if (string.IsNullOrWhiteSpace(text))
+            if (string.IsNullOrWhiteSpace(prompt.Text))
                 return;
             try
             {
@@ -102,7 +104,11 @@ namespace NetIntelligentChat.Core.Chat
                         _turnCancellation = turn;
                     try
                     {
-                        var stop = await _agent.PromptAsync(text, turn.Token).ConfigureAwait(false);
+                        if (prompt.Images.Count != 0 && !(_agent is IAttachmentAgent))
+                            _sink.Notice(Loc.T("Images unavailable. Only text will be sent."));
+                        var stop = _agent is IAttachmentAgent rich
+                            ? await rich.SendPromptAsync(prompt, turn.Token).ConfigureAwait(false)
+                            : await _agent.PromptAsync(prompt.TextOnly, turn.Token).ConfigureAwait(false);
                         _sink.TurnFinished(stop);
                         SetState(ChatState.Ready, null);
                     }
