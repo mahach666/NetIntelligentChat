@@ -1189,7 +1189,8 @@ namespace NetIntelligentChat.Wpf
         {
             var show = new Button { Content = Loc.T("Show settings"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0) }.Styled("PrimaryButton");
             AutomationProperties.SetAutomationId(show, UiIds.ShowSettings);
-            show.Click += (s, e) => window.Activate();
+            // Revit takes the activation back when it finishes handling a click in its pane, so the window is activated after that.
+            show.Click += (s, e) => window.Dispatcher.BeginInvoke(new Action(() => window.Activate()), DispatcherPriority.Background);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24), MaxWidth = 360 };
             text.Children.Add(new TextBlock { Text = Loc.T("The settings are open in a separate window. Close it to continue the chat."), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = Ui.Message }
                 .Themed(TextBlock.ForegroundProperty, "Text"));
