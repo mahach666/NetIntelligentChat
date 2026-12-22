@@ -10,6 +10,17 @@
   <!-- ===== Keyboard focus ring ===== -->
   <!-- WPF draws it only for keyboard control (Tab, arrows): after a mouse click there is no ring, like :focus-visible on the web.
        The colour is set directly: the adorner layer that draws the ring does not see the chat dictionary, and this blue keeps a contrast of at least 3:1 on both themes. -->
+  <!-- For rows of a list: the list cuts off everything drawn outside the row. -->
+  <Style x:Key="FocusRingInside">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Rectangle Margin="1" RadiusX="7" RadiusY="7" StrokeThickness="2" Stroke="#CC3B82F6" SnapsToDevicePixels="True" IsHitTestVisible="False"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="FocusRing">
     <Setter Property="Control.Template">
       <Setter.Value>
@@ -699,7 +710,7 @@
     <Setter Property="Padding" Value="0"/>
     <Setter Property="Margin" Value="0,1"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingInside}"/>
     <Setter Property="SnapsToDevicePixels" Value="True"/>
     <Setter Property="Template">
       <Setter.Value>
@@ -780,7 +791,11 @@
         <ControlTemplate TargetType="TabItem">
           <Border x:Name="Tab" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2"
                   Padding="14,10" Margin="0,0,2,-1">
-            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Grid>
+              <!-- Takes the width of the bold header in advance: the tabs next to it do not move when this one is selected. -->
+              <ContentPresenter Content="{TemplateBinding Header}" TextElement.FontWeight="SemiBold" Visibility="Hidden"/>
+              <ContentPresenter x:Name="Caption" ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -788,7 +803,8 @@
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-              <Setter Property="FontWeight" Value="SemiBold"/>
+              <!-- On the caption, not on the tab: the page of the tab inherits the weight of the tab. -->
+              <Setter TargetName="Caption" Property="TextElement.FontWeight" Value="SemiBold"/>
               <Setter TargetName="Tab" Property="BorderBrush" Value="{DynamicResource Accent}"/>
             </Trigger>
           </ControlTemplate.Triggers>

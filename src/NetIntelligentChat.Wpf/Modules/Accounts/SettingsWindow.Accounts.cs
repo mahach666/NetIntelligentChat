@@ -17,8 +17,8 @@ namespace NetIntelligentChat.Wpf
     /// </summary>
     public sealed partial class SettingsWindow
     {
-        private readonly StackPanel _signInPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
-        private readonly Button _signInButton = new Button { Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left };
+        private readonly StackPanel _signInPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 12, 0, 0) };
+        private readonly Button _signInButton = new Button { HorizontalAlignment = HorizontalAlignment.Left };
         private readonly TextBlock _signInStatus = Note();
         private readonly TextBox _signInLink = new TextBox { IsReadOnly = true, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 0), FontFamily = UiKit.Mono };
         private CancellationTokenSource _signIn;

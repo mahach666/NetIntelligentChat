@@ -44,15 +44,19 @@ namespace NetIntelligentChat.Wpf
         private readonly Dispatcher _ui;
         private readonly ColumnDefinition _sidebarColumn = new ColumnDefinition { Width = new GridLength(SidebarWidth) };
         private FrameworkElement _sidebar;
-        private Button _sidebarClose;
+        private Button _sidebarToggle;
+        private Border _sidebarScrim;
+        private Grid _header;
+        private StackPanel _footer;
+        private FrameworkElement _accessIcon;
         private SettingsWindow _settingsWindow;
         private FrameworkElement _settingsCover;
         // The shell root is inside an AdornerDecorator: the adorner layer (the focus ring) is needed even when the host shows the tab without one.
         private Grid _shell;
         /// <summary>Below this window width the chat list takes no space but opens over the conversation.</summary>
         private const double SidebarOverlayBelow = 720;
-        private bool _sidebarWanted = true;
-        private bool _sidebarUserSet;
+        /// <summary>The user's choice for a wide window; the list opened over the conversation in a narrow one does not change it.</summary>
+        private bool _sidebarDocked = true;
         private bool _sidebarOverlay;
         private ListBox _chatList;
         private TextBox _chatSearch;
@@ -163,6 +167,42 @@ namespace NetIntelligentChat.Wpf
             _shell.ColumnDefinitions.Add(_sidebarColumn);
             _shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
+            // One button shows and hides the chat list. It belongs to the shell, not to the header or the list, so it stays under the cursor in every state.
+            _sidebarToggle = new Button
+            {
+                Content = Icons.Create("sidebar", 17, "Muted"),
+                ToolTip = UiKit.Tip(Loc.T("Show or hide the chat list")),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(10, 9, 0, 0),
+            }.Styled("IconButton");
+            AutomationProperties.SetAutomationId(_sidebarToggle, UiIds.Sidebar);
+            AutomationProperties.SetName(_sidebarToggle, Loc.T("Chat list"));
+            _sidebarToggle.Click += (s, e) => ToggleSidebar();
+            SetColumnSpan(_sidebarToggle, 2);
+            Panel.SetZIndex(_sidebarToggle, 20);
+            _shell.Children.Add(_sidebarToggle);
+
+            // Under the list opened over the conversation: shows that the conversation is behind it and closes the list with a click.
+            _sidebarScrim = new Border { Background = Brushes.Black, Opacity = 0.3, Visibility = Visibility.Collapsed };
+            _sidebarScrim.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                CloseSidebarOverlay();
+                _input.Focus();
+            };
+            SetColumnSpan(_sidebarScrim, 2);
+            Panel.SetZIndex(_sidebarScrim, 5);
+            _shell.Children.Add(_sidebarScrim);
+            _shell.KeyDown += (s, e) =>
+            {
+                if (e.Key != Key.Escape || !_sidebarOverlay)
+                    return;
+                e.Handled = true;
+                CloseSidebarOverlay();
+                _sidebarToggle.Focus();
+            };
+
             _sidebar = BuildSidebar();
             SetColumn(_sidebar, 0);
             Panel.SetZIndex(_sidebar, 10);
@@ -175,21 +215,14 @@ namespace NetIntelligentChat.Wpf
             SetColumn(main, 1);
             _shell.Children.Add(main);
 
-            // ---- top row: the chat list, the conversation title, the database and the theme ----
-            var top = new Grid { Height = 48, Margin = new Thickness(10, 0, 14, 0) };
-            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            // ---- top row: the conversation title, the database and the theme (the chat list button lies over its left edge, see ApplySidebar) ----
+            var top = _header = new Grid { Height = 48 };
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var toggle = new Button { Content = Icons.Create("sidebar", 17, "Muted"), ToolTip = UiKit.Tip(Loc.T("Show or hide the chat list")) }.Styled("IconButton");
-            AutomationProperties.SetAutomationId(toggle, UiIds.Sidebar);
-            AutomationProperties.SetName(toggle, Loc.T("Chat list"));
-            toggle.Click += (s, e) => ToggleSidebar();
 
             _title = new TextBlock { FontSize = Ui.Message, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 12, 0) }
                 .Themed(TextBlock.ForegroundProperty, "Text");
             AutomationProperties.SetAutomationId(_title, UiIds.ChatTitle);
-            SetColumn(_title, 1);
 
             var topRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var dbChip = BuildDatabaseChip(out _dbText, out _dbDot);
@@ -200,8 +233,7 @@ namespace NetIntelligentChat.Wpf
             _themeToggle.Visibility = _host.Profile.ShowThemeToggle ? Visibility.Visible : Visibility.Collapsed;
             topRight.Children.Add(dbChip);
             topRight.Children.Add(_themeToggle);
-            SetColumn(topRight, 2);
-            top.Children.Add(toggle);
+            SetColumn(topRight, 1);
             top.Children.Add(_title);
             top.Children.Add(topRight);
             SetRow(top, 0);
@@ -260,6 +292,7 @@ namespace NetIntelligentChat.Wpf
             var accessIcon = Icons.Create("plug", 14, "Muted");
             accessIcon.Margin = new Thickness(0, 0, 7, 0);
             accessIcon.VerticalAlignment = VerticalAlignment.Center;
+            _accessIcon = accessIcon;
             accessRow.Children.Add(accessIcon);
             accessRow.Children.Add(_accessText);
             _accessChip = new Button { Content = accessRow }.Styled("ChipButton");
@@ -323,7 +356,7 @@ namespace NetIntelligentChat.Wpf
                 .Themed(TextBlock.ForegroundProperty, "Faint");
             AutomationProperties.SetAutomationId(_status, UiIds.Status);
 
-            var footer = new StackPanel { Margin = new Thickness(28, 6, 28, 12), MaxWidth = ColumnWidth, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var footer = _footer = new StackPanel { Margin = new Thickness(28, 6, 28, 12), MaxWidth = ColumnWidth, HorizontalAlignment = HorizontalAlignment.Stretch };
             footer.Children.Add(card);
             footer.Children.Add(_status);
             SetRow(footer, 2);
@@ -365,31 +398,19 @@ namespace NetIntelligentChat.Wpf
         {
             var panel = new DockPanel();
 
-            var top = new StackPanel { Margin = new Thickness(12, 14, 12, 8) };
+            var top = new StackPanel { Margin = new Thickness(12, 6, 12, 8) };
             var newChat = new Button
             {
                 Content = UiKit.IconWithText("plus", Loc.T("New chat"), 15, Ui.Body, "Text"),
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(36, 0, 0, 0), // to the right of the chat list button
             };
             AutomationProperties.SetAutomationId(newChat, UiIds.NewChat);
             AutomationProperties.SetName(newChat, Loc.T("New chat"));
             newChat.Click += (s, e) => RunGuarded(StartNewChat);
 
-            // The list opened over the conversation covers the button that opened it, so it needs its own way out.
-            _sidebarClose = new Button { Content = Icons.Create("collapse", 16, "Muted"), Margin = new Thickness(6, 0, 0, 0), ToolTip = UiKit.Tip(Loc.T("Hide the chat list")) }.Styled("IconButton");
-            AutomationProperties.SetAutomationId(_sidebarClose, UiIds.SidebarClose);
-            AutomationProperties.SetName(_sidebarClose, Loc.T("Hide the chat list"));
-            _sidebarClose.Click += (s, e) => RunGuarded(() =>
-            {
-                CloseSidebarOverlay();
-                _input.Focus();
-            });
-            var header = new DockPanel();
-            DockPanel.SetDock(_sidebarClose, Dock.Right);
-            header.Children.Add(_sidebarClose);
-            header.Children.Add(newChat);
-            top.Children.Add(header);
+            top.Children.Add(newChat);
 
             var searchIcon = Icons.Create("search", 14, "Faint");
             searchIcon.HorizontalAlignment = HorizontalAlignment.Left;
@@ -404,7 +425,7 @@ namespace NetIntelligentChat.Wpf
                 searchHint.Visibility = _chatSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 RefreshList();
             };
-            var searchHost = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+            var searchHost = new Grid { Margin = new Thickness(0, 12, 0, 0) };
             searchHost.Children.Add(_chatSearch);
             searchHost.Children.Add(searchIcon);
             searchHost.Children.Add(searchHint);
@@ -448,6 +469,7 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetAutomationId(_chatList, UiIds.ChatList);
             _chatList.Margin = new Thickness(8, 4, 8, 0);
             _chatList.SelectionChanged += OnChatSelected;
+            _chatList.PreviewKeyDown += OnChatListKeyDown;
             panel.Children.Add(_chatList);
 
             return new Border { BorderThickness = new Thickness(0, 0, 1, 0), Child = panel }
@@ -469,30 +491,41 @@ namespace NetIntelligentChat.Wpf
 
         private void ToggleSidebar()
         {
-            _sidebarUserSet = true;
-            _sidebarWanted = _sidebar.Visibility != Visibility.Visible;
+            if (_sidebarOverlay)
+            {
+                CloseSidebarOverlay();
+                return;
+            }
+            if (SidebarNarrow)
+                _sidebarOverlay = true;
+            else
+                _sidebarDocked = !_sidebarDocked;
             ApplySidebar();
-            // A tooltip opened over the list does not close itself when hidden (the cursor did not move): close it explicitly.
-            if (!_sidebarWanted)
-                CloseListToolTips();
+            if (_sidebarOverlay)
+                _chatSearch.Focus();
+            else if (!_sidebarDocked)
+                CloseListToolTips(); // a tooltip opened over the list does not close itself when hidden (the cursor did not move)
         }
+
+        private bool SidebarNarrow => ActualWidth > 0 && ActualWidth < SidebarOverlayBelow;
 
         /// <summary>
         /// Places the chat list according to the window width and the user's choice. In a wide window it stands on the left and takes a column. In a narrow one (below
-        /// <see cref="SidebarOverlayBelow"/>) it is hidden by default, and the button opens it over the conversation with a shadow; it closes after a chat is chosen:
-        /// otherwise 200 px is left for the conversation and the answer goes one word per line.
+        /// <see cref="SidebarOverlayBelow"/>) it is hidden by default, and the button opens it over the conversation; it closes after a chat is chosen:
+        /// otherwise 200 px is left for the conversation and the answer goes one word per line. The button itself never moves.
         /// </summary>
         private void ApplySidebar()
         {
             if (_sidebar == null)
                 return;
-            var narrow = ActualWidth > 0 && ActualWidth < SidebarOverlayBelow;
-            if (!_sidebarUserSet)
-                _sidebarWanted = !narrow;
-            _sidebarOverlay = _sidebarWanted && narrow;
-            _sidebarColumn.Width = _sidebarWanted && !narrow ? new GridLength(SidebarWidth) : new GridLength(0);
-            _sidebar.Visibility = _sidebarWanted ? Visibility.Visible : Visibility.Collapsed;
-            _sidebarClose.Visibility = _sidebarOverlay ? Visibility.Visible : Visibility.Collapsed;
+            var narrow = SidebarNarrow;
+            if (!narrow)
+                _sidebarOverlay = false;
+            var docked = _sidebarDocked && !narrow;
+            _sidebarColumn.Width = new GridLength(docked ? SidebarWidth : 0);
+            _sidebar.Visibility = docked || _sidebarOverlay ? Visibility.Visible : Visibility.Collapsed;
+            _sidebarScrim.Visibility = _sidebarOverlay ? Visibility.Visible : Visibility.Collapsed;
+            _header.Margin = new Thickness(docked ? 14 : 40, 0, 14, 0); // without the docked list the button lies over the left edge of the header
             SetColumnSpan(_sidebar, narrow ? 2 : 1);
             _sidebar.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
             _sidebar.Width = narrow ? SidebarWidth : double.NaN;
@@ -500,12 +533,12 @@ namespace NetIntelligentChat.Wpf
             ApplyCompact();
         }
 
-        /// <summary>The list is open over the conversation: after a chat or a new chat is chosen it closes and goes back to the choice by window width.</summary>
+        /// <summary>The list is open over the conversation: it closes after a chat or a new chat is chosen, with Esc and with a click beside it.</summary>
         private void CloseSidebarOverlay()
         {
             if (!_sidebarOverlay)
                 return;
-            _sidebarUserSet = false;
+            _sidebarOverlay = false;
             ApplySidebar();
             CloseListToolTips();
         }
@@ -614,6 +647,17 @@ namespace NetIntelligentChat.Wpf
             item.MouseLeave += (s, e) => more.Opacity = item.IsSelected ? 1 : 0;
             item.Selected += (s, e) => more.Opacity = 1;
             item.Unselected += (s, e) => more.Opacity = item.IsMouseOver ? 1 : 0;
+            // A click on the row that is selected already (the open chat, or a row reached with the arrows) changes no selection.
+            // Only a whole click counts: the release after a click that closed a menu comes without a press.
+            var pressed = false;
+            item.PreviewMouseLeftButtonDown += (s, e) => pressed = true;
+            item.MouseLeave += (s, e) => pressed = false;
+            item.MouseLeftButtonUp += (s, e) =>
+            {
+                if (pressed)
+                    RunGuarded(OpenSelectedChat);
+                pressed = false;
+            };
             return item;
         }
 
@@ -625,20 +669,38 @@ namespace NetIntelligentChat.Wpf
 
         private void OnChatSelected(object sender, SelectionChangedEventArgs e)
         {
-            if (_updatingList || !(_chatList.SelectedItem is ListBoxItem item) || !(item.Tag is string id))
+            // The arrows walk along the list; opening every chat on the way would load it and take the focus out of the list. Enter opens the chosen one.
+            if (_updatingList || (_chatList.IsKeyboardFocusWithin && ListNavigationKeys.Any(Keyboard.IsKeyDown)))
                 return;
-            if (_record != null && _record.Id == id)
+            OpenSelectedChat();
+        }
+
+        private static readonly Key[] ListNavigationKeys = { Key.Up, Key.Down, Key.Home, Key.End, Key.PageUp, Key.PageDown };
+
+        private void OnChatListKeyDown(object sender, KeyEventArgs e)
+        {
+            if ((e.Key != Key.Enter && e.Key != Key.Space) || !(e.OriginalSource is ListBoxItem))
+                return;
+            e.Handled = true;
+            RunGuarded(() =>
             {
-                CloseSidebarOverlay();
+                OpenSelectedChat();
+                _input.Focus();
+            });
+        }
+
+        private void OpenSelectedChat()
+        {
+            if (!(_chatList.SelectedItem is ListBoxItem item) || !(item.Tag is string id))
                 return;
-            }
-            OpenChat(id);
+            if (_record == null || _record.Id != id)
+                OpenChat(id);
             CloseSidebarOverlay();
         }
 
         private void RenameChat(ChatSummary summary)
         {
-            var title = TextPrompt.Ask(OwnerWindow(), Loc.T("Rename chat"), Loc.T("Chat name:"), summary.Title);
+            var title = TextPrompt.Ask(OwnerWindow(), Loc.T("Rename chat"), Loc.T("Chat name:"), summary.Title, _host.SettingsOwnerHandle);
             if (title == null)
                 return;
             _host.History.Rename(summary.Id, title);
@@ -649,7 +711,7 @@ namespace NetIntelligentChat.Wpf
 
         private void DeleteChat(ChatSummary summary)
         {
-            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, Loc.F("Delete the chat “{0}”?", summary.Title), Loc.T("Delete"), Loc.T("Cancel"), danger: true))
+            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, Loc.F("Delete the chat “{0}”?", summary.Title), Loc.T("Delete"), Loc.T("Cancel"), danger: true, ownerHandle: _host.SettingsOwnerHandle))
                 return;
             _host.History.Delete(summary.Id);
             if (_record != null && _record.Id == summary.Id)
@@ -662,7 +724,7 @@ namespace NetIntelligentChat.Wpf
         {
             if (_host.History.List().Count == 0)
                 return;
-            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, Loc.T("Delete all saved chats? This cannot be undone."), Loc.T("Delete all"), Loc.T("Cancel"), danger: true))
+            if (!ConfirmDialog.Ask(OwnerWindow(), _host.Title, Loc.T("Delete all saved chats? This cannot be undone."), Loc.T("Delete all"), Loc.T("Cancel"), danger: true, ownerHandle: _host.SettingsOwnerHandle))
                 return;
             _host.History.Clear();
             StartNewChat();
@@ -1196,7 +1258,7 @@ namespace NetIntelligentChat.Wpf
                 .Themed(TextBlock.ForegroundProperty, "Text"));
             text.Children.Add(show);
             var cover = new Grid();
-            cover.Children.Add(new Border { Opacity = 0.9 }.Themed(Border.BackgroundProperty, "Bg"));
+            cover.Children.Add(new Border().Themed(Border.BackgroundProperty, "Bg"));
             cover.Children.Add(text);
             return cover;
         }
@@ -1323,15 +1385,14 @@ namespace NetIntelligentChat.Wpf
 
             if (NeedsSetup(settings))
             {
-                var setupText = new TextBlock { Text = Loc.T("Before the first question, set the provider and model: API address, key and model name."), TextWrapping = TextWrapping.Wrap, FontSize = Ui.Body, VerticalAlignment = VerticalAlignment.Center }
+                var setupText = new TextBlock { Text = Loc.T("Before the first question, set the provider and model: API address, key and model name."), TextWrapping = TextWrapping.Wrap, FontSize = Ui.Body }
                     .Themed(TextBlock.ForegroundProperty, "Text");
-                var setupButton = new Button { Content = Loc.T("Open settings"), Margin = new Thickness(14, 0, 0, 0) }.Styled("PrimaryButton");
+                var setupButton = new Button { Content = Loc.T("Open settings"), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left }.Styled("PrimaryButton");
                 setupButton.Click += (s, e) => RunGuarded(() => OpenSettings("model"));
-                var setupRow = new DockPanel();
-                DockPanel.SetDock(setupButton, Dock.Right);
-                setupRow.Children.Add(setupButton);
-                setupRow.Children.Add(setupText);
-                root.Children.Add(new Border { CornerRadius = new CornerRadius(Ui.RadiusPanel), Padding = new Thickness(16, 12, 14, 12), Margin = new Thickness(0, 0, 0, 20), Child = setupRow }
+                var setup = new StackPanel(); // the button below the text: in a narrow pane a button beside it leaves the text one word per line
+                setup.Children.Add(setupText);
+                setup.Children.Add(setupButton);
+                root.Children.Add(new Border { CornerRadius = new CornerRadius(Ui.RadiusPanel), Padding = new Thickness(16, 12, 14, 14), Margin = new Thickness(0, 0, 0, 20), Child = setup }
                     .Themed(Border.BackgroundProperty, "WarnSoft"));
             }
 
@@ -1677,6 +1738,12 @@ namespace NetIntelligentChat.Wpf
         {
             var compact = ActualWidth - (_sidebar.Visibility == Visibility.Visible && !_sidebarOverlay ? SidebarWidth : 0) < 640;
             _accessText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            _accessIcon.Margin = new Thickness(0, 0, compact ? 0 : 7, 0);
+            _dbText.MaxWidth = compact ? 110 : 220;
+            // A pane about 420 px wide: the wide side margins would break the row under the input box into two.
+            var side = ActualWidth > 0 && ActualWidth < 520 ? 14 : 28;
+            _transcript.Margin = new Thickness(side, 8, side, 20);
+            _footer.Margin = new Thickness(side, 6, side, 12);
             _picker.Compact(compact);
             _modeMenu.Compact(compact);
             _effortMenu.Compact(compact);
@@ -1785,16 +1852,14 @@ namespace NetIntelligentChat.Wpf
         internal void PreviewAdd(UIElement element) => Add(element);
 
         /// <summary>For snapshots and checks: "docked" the list on the left, "overlay" over the conversation, "hidden" hidden.</summary>
-        internal string PreviewSidebarMode() => !_sidebarWanted ? "hidden" : _sidebarOverlay ? "overlay" : "docked";
-
-        internal void PreviewToggleSidebar() => ToggleSidebar();
+        internal string PreviewSidebarMode() => _sidebar.Visibility != Visibility.Visible ? "hidden" : _sidebarOverlay ? "overlay" : "docked";
 
         internal void PreviewOpenSettings(string tab) => OpenSettings(tab);
 
         internal SettingsWindow PreviewSettingsWindow => _settingsWindow;
 
         /// <summary>Whether the empty screen fits into the visible width of the conversation (it used to have a fixed width and got clipped).</summary>
-        internal bool PreviewWelcomeFits() => _welcome == null || _welcome.ActualWidth <= _scroll.ViewportWidth - 56 + 0.5;
+        internal bool PreviewWelcomeFits() => _welcome == null || _welcome.ActualWidth <= _scroll.ViewportWidth - _transcript.Margin.Left - _transcript.Margin.Right + 0.5;
 
         /// <summary>Puts the keyboard focus on the mode button; returns whether it worked (the window must be active).</summary>
         internal bool PreviewFocusModeChip()

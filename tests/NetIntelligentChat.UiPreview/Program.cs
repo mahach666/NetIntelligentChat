@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -62,6 +63,8 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("dark-narrow", () => Scenarios.Narrow(work, ThemeModes.Dark, output));
             failures += Run("light-setup", () => Scenarios.Setup(work, ThemeModes.Light, output));
             failures += Run("dark-settings-access", () => Scenarios.Settings(work, ThemeModes.Dark, output, "access"));
+            failures += Run("settings-rules", () => Scenarios.SettingsRules(work));
+            failures += Run("de-light-settings-small", () => Scenarios.SettingsSmall(work, ThemeModes.Light, output, "de"));
             failures += Run("light-settings-general", () => Scenarios.Settings(work, ThemeModes.Light, output, "general"));
             // A knowledge base (EzRag): the Extensions tab and the short setup window, in English and in two other languages.
             failures += Run("light-settings-extensions", () => Scenarios.Extensions(work, ThemeModes.Light, output));
@@ -570,15 +573,37 @@ namespace NetIntelligentChat.UiPreview
             view.PreviewRefreshList();
             Capture(view, 520, 640, Path.Combine(output, theme + "-narrow-overlay.png"), before: () =>
             {
-                view.PreviewToggleSidebar();
-                if (view.PreviewSidebarMode() != "overlay")
-                    throw new InvalidOperationException("In a narrow window the chat list must open over the conversation, but it is: " + view.PreviewSidebarMode());
-                var close = Button(view, UiIds.SidebarClose);
-                Require(close?.IsVisible == true, "The chat list over the conversation has no button to hide it.");
-                Click(close);
-                Require(view.PreviewSidebarMode() == "hidden", "The button in the chat list did not hide it.");
-                view.PreviewToggleSidebar();
+                ClickSidebarInPlace(view, "overlay");
+                ClickSidebarInPlace(view, "hidden");
+                ClickSidebarInPlace(view, "overlay");
+                // Esc closes the list as well, and the focus returns to the button.
+                var search = Find<TextBox>(view, box => System.Windows.Automation.AutomationProperties.GetAutomationId(box) == UiIds.ChatSearch);
+                search.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(view), 0, Key.Escape) { RoutedEvent = Keyboard.KeyDownEvent });
+                Require(view.PreviewSidebarMode() == "hidden", "Esc did not hide the chat list.");
+                ClickSidebarInPlace(view, "overlay");
             });
+
+            // In a wide window the same button hides and shows the list at the side.
+            view = new ChatView(host);
+            Capture(view, 1000, 640, Path.Combine(output, theme + "-sidebar-hidden.png"), before: () =>
+            {
+                ClickSidebarInPlace(view, "hidden");
+                ClickSidebarInPlace(view, "docked");
+                ClickSidebarInPlace(view, "hidden");
+            });
+        }
+
+        /// <summary>The button of the chat list must stay under the cursor: a second click without moving the mouse undoes the first one.</summary>
+        private static void ClickSidebarInPlace(ChatView view, string expected)
+        {
+            var button = Button(view, UiIds.Sidebar);
+            var before = button.TranslatePoint(new Point(0, 0), view);
+            Click(button);
+            Pump();
+            Require(view.PreviewSidebarMode() == expected, "The chat list must be " + expected + " after the click, but it is: " + view.PreviewSidebarMode());
+            Require(button.TranslatePoint(new Point(0, 0), view) == before, "The button of the chat list moved.");
+            var hit = view.InputHitTest(new Point(before.X + button.ActualWidth / 2, before.Y + button.ActualHeight / 2)) as DependencyObject;
+            Require(hit != null && (ReferenceEquals(hit, button) || button.IsAncestorOf(hit)), "Something covers the button of the chat list: " + hit);
         }
 
         private static Button Button(DependencyObject root, string id) =>
@@ -699,6 +724,66 @@ namespace NetIntelligentChat.UiPreview
             var content = (FrameworkElement)window.Content;
             Capture(content, window.ActualWidth, window.ActualHeight, Path.Combine(output, theme + "-settings-" + tab + ".png"), existingWindow: window);
             window.Close();
+        }
+
+        /// <summary>The smallest window with a language of long words: nothing may be cut off or run out of the window.</summary>
+        public static void SettingsSmall(string work, string theme, string output, string language)
+        {
+            var host = CreateHost(work, theme, configured: true, language: language);
+            foreach (var tab in new[] { "model", "access", "extensions" })
+            {
+                var window = new SettingsWindow(host) { Width = 600, Height = 480, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+                window.ShowTab(tab);
+                window.Show();
+                Pump();
+                Capture((FrameworkElement)window.Content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-" + theme + "-settings-small-" + tab + ".png"), existingWindow: window);
+                window.Close();
+            }
+        }
+
+        /// <summary>What depends on a switch is disabled with it but keeps its value, the test of the connection is offered on the model tab only, and a mistake is shown in its place.</summary>
+        public static void SettingsRules(string work)
+        {
+            var window = new SettingsWindow(CreateHost(work, ThemeModes.Light, configured: true)) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+            window.ShowTab("access");
+            window.Show();
+            Pump();
+            var files = Find<CheckBox>(window, box => System.Windows.Automation.AutomationProperties.GetAutomationId(box) == UiIds.SettingsFilesEnabled);
+            var folders = Find<TextBox>(window, box => System.Windows.Automation.AutomationProperties.GetAutomationId(box) == UiIds.SettingsFolders);
+            Require(files.FontWeight == FontWeights.Normal, "The page of a tab is bold: it inherits the weight of the selected tab.");
+            files.IsChecked = true;
+            folders.Text = "relative";
+            Pump();
+            Require(folders.IsEnabled, "The folders cannot be edited while the access to files is on.");
+            files.IsChecked = false;
+            Pump();
+            Require(!folders.IsEnabled && folders.Text == "relative", "The folders must be disabled with the access to files and keep their text.");
+            files.IsChecked = true;
+
+            Require(!Button(window, UiIds.SettingsTest).IsVisible, "The test of the connection is offered on the access tab.");
+            window.ShowTab("model");
+            Pump();
+            Require(Button(window, UiIds.SettingsTest).IsVisible, "The model tab has no test of the connection.");
+
+            // Save with a mistake on another tab: the message is modal, so its button is pressed from the queue.
+            string shown = null;
+            window.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var message = PresentationSource.CurrentSources.Cast<PresentationSource>().Select(source => source.RootVisual).OfType<Window>().Single(w => w != window && w.IsVisible && w.Owner == window);
+                shown = Find<TextBlock>(message, text => text.Text.Contains("relative"))?.Text;
+                Click(Find<Button>(message, button => button.IsDefault));
+            }), DispatcherPriority.Background);
+            Click(Button(window, UiIds.SettingsSave));
+            Pump();
+            Require(shown != null, "The message does not name the wrong folder.");
+            Require(window.IsVisible, "The settings with a mistake were saved.");
+            AssertSelectedTab(window, Loc.T("Access"), "a wrong folder is shown on the tab with the folders");
+
+            // With the access to files off the same list cannot be corrected, so it must not stop Save.
+            files.IsChecked = false;
+            Click(Button(window, UiIds.SettingsSave));
+            Pump();
+            Require(!window.IsVisible, "A list that cannot be edited stopped the saving.");
         }
 
         /// <summary>The Extensions tab with a knowledge base connected (EzRag): the list, the form with the check button, and the button that opens the short setup.</summary>
