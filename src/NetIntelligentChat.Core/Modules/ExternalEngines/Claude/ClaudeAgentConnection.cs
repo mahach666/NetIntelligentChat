@@ -125,6 +125,7 @@ namespace NetIntelligentChat.Core.Claude
 
             _log?.Invoke("engine-start", new { _launch.DisplayName, _launch.FileName, _launch.Arguments });
             var engine = EngineProcess.Start(launch);
+            _log?.Invoke("engine-process", new { engine.Id });
             engine.StderrLine += line => _log?.Invoke("engine-stderr", line);
             engine.Exited += (s, e) => _log?.Invoke("engine-exit", null);
 

@@ -96,18 +96,35 @@ namespace NetIntelligentChat.Core.Tests
         public async Task A_stop_during_the_start_does_not_leave_the_program_running()
         {
             ClaudeAgentConnection connection = null;
-            var exited = new TaskCompletionSource<bool>();
+            var id = 0;
             connection = new ClaudeAgentConnection(Launch(), new AcpConnectionOptions { PipeName = "claude-test-pipe", ToolServerName = "pilot", Secrets = _secrets, WorkingDirectory = Path.GetTempPath() }, _sink, (kind, data) =>
             {
                 if (kind == "engine-start")
                     connection.Dispose(); // the window was closed at this very moment
-                else if (kind == "engine-exit")
-                    exited.TrySetResult(true);
+                else if (kind == "engine-process")
+                    id = (int)JObject.FromObject(data)["Id"];
             });
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connection.StartAsync(CancellationToken.None));
             Assert.False(connection.IsStarted);
-            Assert.Same(exited.Task, await Task.WhenAny(exited.Task, Task.Delay(10000)));
+            Assert.NotEqual(0, id);
+            // The process itself is looked at: its Exited event may not come any more once the object is disposed.
+            for (var i = 0; i < 100 && IsRunning(id); i++)
+                await Task.Delay(100);
+            Assert.False(IsRunning(id));
+        }
+
+        private static bool IsRunning(int id)
+        {
+            try
+            {
+                using (var process = System.Diagnostics.Process.GetProcessById(id))
+                    return !process.HasExited;
+            }
+            catch (ArgumentException)
+            {
+                return false; // there is no such process
+            }
         }
 
         [Fact]
