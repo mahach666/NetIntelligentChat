@@ -62,6 +62,7 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("light-narrow", () => Scenarios.Narrow(work, ThemeModes.Light, output));
             failures += Run("dark-narrow", () => Scenarios.Narrow(work, ThemeModes.Dark, output));
             failures += Run("light-setup", () => Scenarios.Setup(work, ThemeModes.Light, output));
+            failures += Run("installed-programs", () => Scenarios.InstalledPrograms(work, output));
             failures += Run("dark-settings-access", () => Scenarios.Settings(work, ThemeModes.Dark, output, "access"));
             failures += Run("settings-rules", () => Scenarios.SettingsRules(work));
             failures += Run("de-light-settings-small", () => Scenarios.SettingsSmall(work, ThemeModes.Light, output, "de"));
@@ -373,6 +374,70 @@ namespace NetIntelligentChat.UiPreview
             var host = CreateHost(work, theme, configured: false);
             var view = new ChatView(host);
             Capture(view, 1280, 820, Path.Combine(output, theme + "-setup.png"));
+        }
+
+        /// <summary>
+        /// Agent programs found on this computer: buttons on the first screen, marks in the Agent list, the page of the installed claude program. The programs are empty
+        /// files in a folder of PATH; a real computer may have more of them, so only what these files must give is checked.
+        /// </summary>
+        public static void InstalledPrograms(string work, string output)
+        {
+            var folder = Path.Combine(work, "programs");
+            Directory.CreateDirectory(folder);
+            foreach (var name in new[] { "claude.cmd", "codex.cmd", "gemini.cmd" })
+                File.WriteAllText(Path.Combine(folder, name), "");
+            var path = Environment.GetEnvironmentVariable("PATH");
+            Environment.SetEnvironmentVariable("PATH", folder + Path.PathSeparator + path);
+            try
+            {
+                foreach (var language in new[] { "en", "ru" })
+                {
+                    var host = CreateHost(work, ThemeModes.Light, configured: false, language: language);
+                    var view = new ChatView(host);
+                    var shell = new Window { Width = 1280, Height = 820, WindowStyle = WindowStyle.None, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, Content = view };
+                    shell.Show();
+                    Button Offer(string id) => Find<Button>(view, b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == UiIds.UseEngine(id));
+                    WaitUntil(() => Offer("claude-code") != null, "The first screen does not offer the installed claude program.");
+                    Require(Offer("gemini") != null && Offer("codex") == null, "The first screen must offer the programs that can answer right away, not the one that needs an adapter.");
+                    Capture(view, 1280, 820, Path.Combine(output, language + "-light-setup-programs.png"), existingWindow: shell);
+                    Click(Offer("claude-code"));
+                    Pump();
+                    Require(host.Settings.EngineId == "claude-code", "The button of an installed program does not choose it.");
+                    Require(Offer("claude-code") == null, "The card of the first start stays after a program was chosen.");
+                    shell.Content = null;
+                    shell.Close();
+
+                    var window = new SettingsWindow(host) { Width = 780, Height = 900, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+                    window.ShowTab("model");
+                    window.Show();
+                    var list = Find<ComboBox>(window, box => System.Windows.Automation.AutomationProperties.GetAutomationId(box) == UiIds.SettingsEngine);
+                    string NameOf(string id) => list.Items.Cast<KeyValuePair<string, string>>().Single(e => e.Key == id).Value;
+                    WaitUntil(() => NameOf("claude-code") == Loc.F("{0} (installed)", "Claude"), "The Agent list does not mark the installed program.");
+                    Require(NameOf("codex") == Loc.F("{0} (installed, needs an adapter)", "Codex (OpenAI)"), "The Agent list does not tell that Codex needs an adapter: " + NameOf("codex"));
+                    Require((string)list.SelectedValue == "claude-code", "The chosen engine was lost when the list was filled again.");
+                    Require(list.Items.Cast<KeyValuePair<string, string>>().Take(4).Any(e => e.Key == "claude-code"), "The installed programs are not at the top of the list.");
+                    Capture((FrameworkElement)window.Content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-light-settings-claude.png"), existingWindow: window);
+                    list.SelectedValue = "codex";
+                    Pump();
+                    Capture((FrameworkElement)window.Content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-light-settings-codex.png"), existingWindow: window);
+                    window.Close();
+                }
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("PATH", path);
+            }
+        }
+
+        private static void WaitUntil(Func<bool> done, string problem)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (!done())
+            {
+                Require(watch.Elapsed < TimeSpan.FromSeconds(20), problem);
+                System.Threading.Thread.Sleep(20);
+                Pump();
+            }
         }
 
         /// <summary>

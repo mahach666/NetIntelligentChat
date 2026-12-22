@@ -38,6 +38,9 @@ namespace NetIntelligentChat.Core.Mcp
             json["annotations"] = ReadOnly
                 ? new JObject { ["readOnlyHint"] = true }
                 : new JObject { ["readOnlyHint"] = false, ["destructiveHint"] = true };
+            // The claude program puts a result over 50 000 characters into a file and gives the model only its path, and here the model cannot open files.
+            // Tools limit their results themselves; 500 000 is the most the program accepts.
+            json["_meta"] = new JObject { ["anthropic/maxResultSizeChars"] = 500000 };
             return json;
         }
     }

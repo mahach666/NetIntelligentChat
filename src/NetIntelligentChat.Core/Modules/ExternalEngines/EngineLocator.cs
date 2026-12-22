@@ -128,6 +128,9 @@ namespace NetIntelligentChat.Core.Settings
                 yield return Path.Combine(localAppData, "Microsoft", "WinGet", "Links");
                 yield return Path.Combine(localAppData, "cursor-agent"); // where the Cursor CLI installer puts cursor-agent and agent
                 yield return Path.Combine(localAppData, "pnpm");
+                yield return Path.Combine(localAppData, "Yarn", "bin");
+                yield return Path.Combine(localAppData, "qwen-code", "bin");
+                yield return Path.Combine(localAppData, "Programs", "OpenAI", "Codex", "bin");
                 yield return Path.Combine(localAppData, productId, "engines", "bin");
                 // CLIs installed by the chat itself (EngineInstaller): npm puts the shims into the prefix folder on Windows and into bin elsewhere.
                 yield return Path.Combine(localAppData, productId, "engines", "npm");

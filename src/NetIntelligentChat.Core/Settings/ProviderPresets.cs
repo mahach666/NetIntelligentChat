@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NetIntelligentChat.Core.Localization;
 
 namespace NetIntelligentChat.Core.Settings
@@ -48,6 +49,13 @@ namespace NetIntelligentChat.Core.Settings
                     return preset.SessionHeader;
             }
             return null;
+        }
+
+        /// <summary>The preset an API address was filled in from, so that the form can show it as chosen; null: the address belongs to none of them.</summary>
+        public static ProviderPreset ForAddress(string baseUrl)
+        {
+            var address = (baseUrl ?? "").Trim().TrimEnd('/');
+            return address.Length == 0 ? null : All.FirstOrDefault(p => string.Equals(p.BaseUrl, address, StringComparison.OrdinalIgnoreCase));
         }
 
         public static IReadOnlyList<ProviderPreset> All { get; } = new[]

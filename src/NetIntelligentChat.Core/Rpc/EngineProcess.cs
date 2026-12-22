@@ -10,9 +10,21 @@ using System.Threading.Tasks;
 
 namespace NetIntelligentChat.Core.Rpc
 {
+    /// <summary>The language the chat and an engine speak over the standard streams.</summary>
+    public enum EngineProtocol
+    {
+        /// <summary>Agent Client Protocol (JSON-RPC).</summary>
+        Acp,
+
+        /// <summary>The message stream of the <c>claude</c> program (<c>--output-format stream-json</c>); it has no ACP mode of its own.</summary>
+        ClaudeStream,
+    }
+
     /// <summary>How to start an engine: the executable, the arguments, the environment.</summary>
     public sealed class EngineLaunch
     {
+        public EngineProtocol Protocol { get; set; }
+
         public string DisplayName { get; set; }
         public string FileName { get; set; }
         public string[] Arguments { get; set; } = new string[0];

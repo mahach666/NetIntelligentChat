@@ -23,6 +23,9 @@ namespace NetIntelligentChat.Core.Chat
 
         /// <summary>The name of the application's tool set for the engine (the host profile, ToolServerName).</summary>
         public string ToolServerName { get; set; } = "app";
+
+        /// <summary>Names of the application's tools that only read data. The engine that asks the chat about every call does not bother the user with them.</summary>
+        public string[] ReadTools { get; set; } = new string[0];
         public string ClientVersion { get; set; } = "0.1.0";
     }
 

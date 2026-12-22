@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NetIntelligentChat.Core.Acp;
 using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Claude;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Rpc;
 using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Wpf.Hosting;
 using NetIntelligentChat.Core.Localization;
@@ -17,7 +20,7 @@ namespace NetIntelligentChat.Wpf.Modules
     /// It starts external programs, so in builds for companies that forbid that the module is not plugged in (or is excluded at build time:
     /// <c>NicWithExternalEngines=false</c>), and then only the built-in agent remains in the chat.
     /// </summary>
-    public sealed class ExternalEnginesModule : IEngineModule, IDisposable
+    public sealed class ExternalEnginesModule : IEngineModule, IInstalledEngines, IDisposable
     {
         private readonly Func<string> _bridgePath;
         private readonly SessionSecrets _secrets = new SessionSecrets();
@@ -35,6 +38,15 @@ namespace NetIntelligentChat.Wpf.Modules
         public string Id => ModuleIds.ExternalEngines;
 
         public bool Handles(string engineId) => engineId != EngineIds.BuiltIn;
+
+        /// <summary>Programs of the catalog only: OpenCode and Goose get a configuration of their own from the chat and need a provider and a key first.</summary>
+        public IReadOnlyList<KeyValuePair<string, string>> FindInstalled(ChatSettings settings, ChatPaths paths, ChatProfile profile)
+        {
+            var catalog = CliCatalog.Current;
+            var found = EngineContexts.Look(settings, paths, profile);
+            return catalog.Where(e => found.TryGetValue(e.Id, out var presence) && presence == EnginePresence.Installed)
+                .Select(e => new KeyValuePair<string, string>(e.Id, e.Name)).ToArray();
+        }
 
         public IAgentConnection CreateConnection(EngineModuleContext context)
         {
@@ -62,7 +74,7 @@ namespace NetIntelligentChat.Wpf.Modules
             if (server != context.Profile.ToolServerName)
                 prompt += "\nFor this application's data and actions use only the MCP server " + server + " connected to this session.";
 
-            return new AcpAgentConnection(launch, new AcpConnectionOptions
+            var options = new AcpConnectionOptions
             {
                 BridgePath = bridge,
                 PipeName = pipe.PipeName,
@@ -73,7 +85,11 @@ namespace NetIntelligentChat.Wpf.Modules
                 WorkingDirectory = context.Paths.Workspace,
                 ClientVersion = context.Version,
                 ToolServerName = server,
-            }, context.Sink, context.Log);
+                ReadTools = all.Where(t => t.ReadOnly).Select(t => t.Name).ToArray(),
+            };
+            return launch.Protocol == EngineProtocol.ClaudeStream
+                ? (IAgentConnection)new ClaudeAgentConnection(launch, options, context.Sink, context.Log)
+                : new AcpAgentConnection(launch, options, context.Sink, context.Log);
         }
 
         public void Dispose()

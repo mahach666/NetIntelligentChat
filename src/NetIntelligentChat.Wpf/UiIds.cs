@@ -44,6 +44,9 @@ namespace NetIntelligentChat.Wpf
         public static string ChatSearch => Prefix + "Search";
         public static string ChatTitle => Prefix + "Title";
         public static string Suggestion => Prefix + "Suggestion";
+
+        /// <summary>The button of an installed agent program on the first screen: "…UseEngine" + the engine id.</summary>
+        public static string UseEngine(string id) => Prefix + "UseEngine" + id;
         public static string SettingsTheme => Prefix + "SettingsTheme";
         public static string SettingsLanguage => Prefix + "SettingsLanguage";
         public static string SettingsAllowUnattended => Prefix + "SettingsAllowUnattended";

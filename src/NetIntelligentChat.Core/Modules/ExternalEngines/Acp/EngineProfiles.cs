@@ -32,6 +32,12 @@ namespace NetIntelligentChat.Core.Acp
         public IDictionary<string, string> HostEnvironment { get; set; } = new Dictionary<string, string>();
 
         public string PathVariable { get; set; }
+
+        /// <summary>
+        /// PATH for a catalog program when the application's own one is out of date (a program or Node.js was installed after the application had started).
+        /// Null: the program inherits the application's PATH.
+        /// </summary>
+        public string RefreshedPath { get; set; }
         public IEnumerable<string> ExtraDirectories { get; set; } = new string[0];
 
         /// <summary>For tests: replaces the executable lookup.</summary>

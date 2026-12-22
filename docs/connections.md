@@ -8,7 +8,7 @@ The chat can reach a model in three ways. They are independent; the user picks o
 | **Account sign-in** | Built-in agent | Presses **Sign in with OpenRouter**, approves the access in the browser | The chat keeps the API key that OpenRouter creates for the user. It never sees the password |
 | **Command-line agent** | External engine (ACP) | Installs a program such as `gemini` or `codex-acp`, picks it in the **Agent** list, presses **Sign in** if needed | The program itself. The chat never sees the sign-in, the token or the subscription |
 
-The last way is how subscriptions are reached. The chat does not copy tokens out of any program and does not call a provider's private endpoints. It starts the provider's own program and talks to it over the [Agent Client Protocol](https://agentclientprotocol.com) (ACP, JSON-RPC on stdio). What the provider allows its own program to do with a subscription is therefore what the chat can do, and nothing more.
+The last way is how subscriptions are reached. The chat does not copy tokens out of any program and does not call a provider's private endpoints. It starts the provider's own program and talks to it over the [Agent Client Protocol](https://agentclientprotocol.com) (ACP, JSON-RPC on stdio); the `claude` program has no ACP mode, so the chat uses its own message stream instead. What the provider allows its own program to do with a subscription is therefore what the chat can do, and nothing more.
 
 Both new ways are optional modules. `accounts` (sign-in with OpenRouter) is part of `StandardModules()`; the command-line agents belong to the external engines module, which a host adds with `.Module(new ExternalEnginesModule())` and which can be removed at compile time with `NicWithExternalEngines=false`.
 
@@ -18,7 +18,8 @@ The catalog is `CliCatalog.BuiltIn`. Every entry can be replaced or extended by 
 
 | Entry | Program the chat starts | How the user signs in | Terms to keep in mind |
 |---|---|---|---|
-| Claude | `claude-agent-acp` (npm `@agentclientprotocol/claude-agent-acp`, Node.js 22+) | API key (`ANTHROPIC_API_KEY`) or Amazon Bedrock / Google Vertex credentials, as environment variables | Anthropic does not allow other applications to offer a Claude.ai login or to route requests through a subscription. Use an API key or a cloud credential here; use the subscription only inside Claude Code itself |
+| Claude | `claude` (the program itself; npm `@anthropic-ai/claude-code` or the installer from claude.com/claude-code) | **Sign in** runs `claude auth login`: the program opens its own login page. If you already use `claude` in a terminal, you are signed in. Or `ANTHROPIC_API_KEY` | It answers with your own account and counts against its limits; Anthropic's terms apply. They do not say directly whether another application may start the program with a subscription; if that matters to you, use an API key. See [below](#programs-that-need-a-note) |
+| Claude (Agent SDK adapter) | `claude-agent-acp` (npm `@agentclientprotocol/claude-agent-acp`, Node.js 22+) | API key (`ANTHROPIC_API_KEY`) or Amazon Bedrock / Google Vertex credentials, as environment variables | Anthropic does not allow products built on its Agent SDK to offer a Claude.ai login or to route requests through a subscription. Use an API key or a cloud credential here |
 | Codex (OpenAI) | `codex-acp` (npm `@agentclientprotocol/codex-acp`) | **Sign in** opens the Codex program's own ChatGPT login in the browser, or `OPENAI_API_KEY` | The sign-in belongs to the Codex program on this computer |
 | Gemini | `gemini --acp` | Run `gemini` once in a terminal (Google account or API key), or `GEMINI_API_KEY` | The unmodified Gemini CLI does the sign-in |
 | GitHub Copilot | `copilot --acp` | Run `copilot` once and `/login`; a Copilot subscription is required | The chat never handles a Copilot token; it starts GitHub's official CLI |
@@ -47,10 +48,17 @@ If the browser cannot be opened, the authorization link is shown in a read-only 
 
 ## Command-line agents
 
+### Programs that are already installed
+
+The chat looks for the programs of the catalog by itself: in the `PATH` (also the folders added to it after the application started) and in the usual install folders. It looks at files only; no program is started, and no configuration or sign-in of a program is read.
+
+- In the **Agent** list the programs of this computer come first and are marked “(installed)”. “(installed, needs an adapter)” means that the program is there but the chat needs a small adapter to talk to it (Codex): **Install** adds it.
+- While no model is set up, the first screen of the chat offers the installed programs as buttons. One click selects the program; nothing else has to be set up if you are signed in to it. OpenCode and Goose are not offered there: the chat gives them a configuration of its own, which needs a provider and a key first.
+
 ### One-time setup
 
 1. Install the program. The **Install** button does it for every built-in entry, for the current user only, with no administrator rights. It first shows what will happen and asks to continue:
-   - npm packages (Claude, Codex, Gemini, Copilot, Qwen, Kimi, Cline, Auggie, Kilo): the exact `npm install -g --prefix …` command, into `<data folder>\engines\npm`. It needs Node.js (npm); the button says so when it is missing. The program is checked afterwards.
+   - npm packages (Claude, its adapter, Codex, Gemini, Copilot, Qwen, Kimi, Cline, Auggie, Kilo): the exact `npm install -g --prefix …` command, into `<data folder>\engines\npm`. It needs Node.js (npm); the button says so when it is missing. The program is checked afterwards.
    - OpenCode 2 and Goose (their own panel on the **External engine** tab): the vendor's Windows release archive from GitHub, a fixed tested version (OpenCode 2.5.1, Goose 1.63.0). The chat compares the SHA-256 of the download with the value built into it and unpacks the one program file into `<data folder>\engines\bin`; a file that does not match is deleted and nothing is installed. Installing again replaces the program (close it first).
    - Cursor and Junie: the vendors' own PowerShell installation command (`irm '<their script>' | iex`), run with `-NoProfile -ExecutionPolicy Bypass`; the script puts the program into the user's profile (Cursor: `%LOCALAPPDATA%\cursor-agent`; Junie: `~\.local\bin`).
    - Mistral Vibe: `uv tool install --python 3.14 mistral-vibe`; when `uv` is missing, its installer (`irm 'https://astral.sh/uv/install.ps1' | iex`) runs first and the dialog lists both commands.
@@ -75,7 +83,7 @@ Programs list several methods and the first one is not always the usable one (Co
 3. **The catalog's console command** (`loginArguments`, for example `kimi login`, `auggie login`, `cline auth`, `kilo auth login`), when the program has no usable method. For a program that has no login command and signs the user in on its own screen (`loginInteractive`, Qwen Code) the chat starts the program without arguments in the console window, after the confirmation has told the user what to do there (`loginNote`).
 4. **A key.** The chat shows the variables to add to the engine's environment and the entry's sign-in instruction.
 
-An entry can restrict the methods the chat may run with `authMethods` (an empty list: none). The Claude adapter offers a login with a claude.ai subscription and one with an Anthropic Console account; only the Console one (`console-login`) is allowed, because Anthropic does not allow other applications to sign in with a subscription.
+An entry can restrict the methods the chat may run with `authMethods` (an empty list: none). The Claude adapter offers a login with a claude.ai subscription and one with an Anthropic Console account; only the Console one (`console-login`) is allowed, because Anthropic does not allow products built on its Agent SDK to sign in with a subscription.
 
 When a chat conversation starts and the program answers `auth_required`, a key-less `agent` method runs automatically (with a notice in the chat). A program that needs a console or a key gets a message that points to the settings page instead of opening a console by itself.
 
@@ -85,7 +93,8 @@ When a chat conversation starts and the program answers `auth_required`, a key-l
 - **Goose**: the chat gives it a profile of its own and does not read what `goose configure` saved. Type the model as `provider/model` and add the provider's key to the environment variables of the engine.
 - **Qwen Code**: over ACP it lists only the “OpenAI key” method, so the chat cannot open its browser sign-in (Qwen OAuth) itself. **Sign in** opens a console window with Qwen Code (the confirmation says what to do): choose the Qwen account sign-in in its menu (if the menu is not shown, type `/auth`), finish it in the browser, close the window and press **Check the program**. A key in `OPENAI_API_KEY` works without any of that.
 - **Kilo**: without a sign-in it opens a session and then stays silent (its default model is a paid one). **Check the program** reports that it may be waiting for a sign-in; **Sign in** runs `kilo auth login`.
-- **Claude adapter**: only the Anthropic Console login is offered, not the one with a claude.ai subscription.
+- **Claude**: the chat starts the installed `claude` program unmodified and exchanges messages with it (`-p --input-format stream-json --output-format stream-json`). The sign-in stays in the program: the chat neither reads nor stores its token, and it does not pass it on. **Check the program** shows whose account answers. When `ANTHROPIC_API_KEY` is set, for the computer or in the environment variables of the engine, the program uses the key instead of the account. The program needs to be recent (2.1.248 or newer); an older one gets the advice to run `claude update`.
+- **Claude (Agent SDK adapter)**: only the Anthropic Console login is offered, not the one with a claude.ai subscription.
 
 ### Models
 
@@ -105,7 +114,11 @@ For entries that have an npm package, **If the program is not installed, run it 
 
 ### What the chat does and does not restrict
 
-OpenCode and Goose are configured by the chat to be isolated (own configuration and data folder, no shell, no files). The catalog programs run with the user's own profile, because their sign-in and configuration live there. So:
+OpenCode and Goose are configured by the chat to be isolated (own configuration and data folder, no shell, no files).
+
+**Claude** is confined by its command line. It keeps the user's sign-in, but for the chat it starts without its own tools (files, commands, network), without the user's and the project's settings, instructions, hooks, commands and MCP servers, and it does not save the conversation in its own history. It gets the chat's prompt and the application's tools through `nic-bridge`. Every tool call comes to the chat first: a call of anything that is not a tool of the application is refused, and changes are confirmed with the application's own card. **Double confirmation** adds a question before every changing call.
+
+The other catalog programs run with the user's own profile, because their sign-in and configuration live there. So:
 
 - every permission request of the program (files, commands, network) is shown to the user as a confirmation card in the chat window; nothing is allowed automatically;
 - the application's tools reach the program over MCP through `nic-bridge`, as for the other engines, and the chat's instructions are added to the first request;
@@ -159,5 +172,5 @@ An entry with a problem is skipped and the reason is shown on the settings page;
 - `ChatHostBuilder.StandardModules()` includes the `accounts` module. If sign-in in a browser is not allowed in your product, register the modules you want one by one with `.Module(...)` instead of calling `StandardModules()`; without `accounts` the button does not appear and nothing listens on a local port.
 - Compile out the command-line agents entirely with `NicWithExternalEngines=false`; the settings window then shows only the built-in agent and no engine code is in the assembly.
 - All texts are English keys translated through `Loc`; the catalog hints are translated at display time. Entries from `engines.json` are shown as written.
-- Tests that cover this: `tests/NetIntelligentChat.Core.Tests/ConnectionsTests.cs` (catalog, launcher, profile, per-engine settings, ACP sign-in against the fake engine in `tests/NetIntelligentChat.FakeEngine`, the OpenRouter flow against a real loopback receiver), `LiveFindingsTests.cs` (what the real programs were found to do: their actual sign-in method lists, sessions that open without a sign-in, models as a session option, Windows launch details) and `EngineInstallerTests.cs`.
+- Tests that cover this: `tests/NetIntelligentChat.Core.Tests/ConnectionsTests.cs` (catalog, launcher, profile, per-engine settings, ACP sign-in against the fake engine in `tests/NetIntelligentChat.FakeEngine`, the OpenRouter flow against a real loopback receiver), `LiveFindingsTests.cs` (what the real programs were found to do: their actual sign-in method lists, sessions that open without a sign-in, models as a session option, Windows launch details) and `EngineInstallerTests.cs`; `ClaudeTests.cs` (the `claude` message stream against a fake program) and `EngineInventoryTests.cs` (the search for installed programs).
 - Live checks on a real computer: `tools/CliLive` (a console program built on the chat's own launcher, probe, sign-in and ACP connection: `list`, `probe`, `chat`, `mcp`) and the scripts in `tools/cli-live`. See [testing](testing.md).
