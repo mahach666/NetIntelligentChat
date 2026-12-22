@@ -16,7 +16,7 @@ The window is built in code (no XAML for the windows). The styles live in `src/N
 
 ## Narrow window and focus
 
-- **Width below 720 px** (a Pilot tab in an ordinary, not maximised window): the chat list is hidden by default, the button at the top left opens it over the conversation (with a shadow), and picking a chat or **New chat** closes it. Before, it took 260 px and about 200 were left for the conversation. The empty screen is not a fixed width: it is up to 560 px and centred, and wraps in a narrow window.
+- **Width below 720 px** (a Pilot tab in an ordinary, not maximised window): the chat list is hidden by default, the button at the top left opens it over the conversation (with a shadow), and picking a chat, **New chat** or the « button in the list closes it. Before, it took 260 px and about 200 were left for the conversation. The empty screen is not a fixed width: it is up to 560 px and centred, and wraps in a narrow window.
 - **Focus.** The chat shell stands inside an `AdornerDecorator`: the focus ring is drawn in the adorner layer, and the host does not have to provide one (in the live Pilot client the buttons had no ring). After a choice in the **Mode**, **Effort** or model list, focus returns to the button so that Tab does not continue "into nowhere". The **Send** button has a fill for keyboard focus.
 - Snapshots: `*-narrow-welcome` (520 px, the list hidden), `*-narrow-overlay` (the list on top) and `*-focus-ring`; the scenarios fail if the list is not hidden in a narrow window or the empty screen is wider than the conversation.
 

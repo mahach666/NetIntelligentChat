@@ -51,7 +51,10 @@ namespace NetIntelligentChat.Wpf.Hosting
         internal IChatSurface SurfaceValue { get; private set; }
         internal IntPtr SettingsOwnerHandle { get; private set; }
 
-        /// <summary>Set the native parent for the settings dialog of a docked view without a WPF window.</summary>
+        /// <summary>
+        /// Set the native parent for the settings window of a docked view without a WPF window. The window then does not block the host application,
+        /// only the chat. Do not recreate the chat host while <see cref="ChatHost.SettingsOpen"/> is true: that closes the window without saving.
+        /// </summary>
         public ChatHostBuilder SettingsOwner(IntPtr handle)
         {
             SettingsOwnerHandle = handle;

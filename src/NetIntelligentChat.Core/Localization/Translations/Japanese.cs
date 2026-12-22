@@ -316,6 +316,9 @@ namespace NetIntelligentChat.Core.Localization
 
             // Windows, menus and controls
             { "Show or hide the chat list", "チャット一覧の表示/非表示" },
+            { "Hide the chat list", "チャット一覧を隠す" },
+            { "Show settings", "設定を表示" },
+            { "The settings are open in a separate window. Close it to continue the chat.", "設定は別のウィンドウで開いています。チャットを続けるには、そのウィンドウを閉じてください。" },
             { "Chat list", "チャット一覧" },
             { "Appearance theme", "外観テーマ" },
             { "Message to the agent", "エージェントへのメッセージ" },

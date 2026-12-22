@@ -55,6 +55,8 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("busy-decision", () => Scenarios.ConfirmationLayout(work, output, true));
             failures += Run("light-narrow-welcome", () => Scenarios.NarrowWelcome(work, ThemeModes.Light, output));
             failures += Run("dark-narrow-overlay", () => Scenarios.NarrowOverlay(work, ThemeModes.Dark, output));
+            failures += Run("settings-beside-host", () => Scenarios.SettingsBesideHost(work, output));
+            failures += Run("settings-cancel", () => Scenarios.SettingsCancel(work));
             failures += Run("light-focus-ring", () => Scenarios.FocusRing(work, ThemeModes.Light, output));
             failures += Run("light-narrow", () => Scenarios.Narrow(work, ThemeModes.Light, output));
             failures += Run("dark-narrow", () => Scenarios.Narrow(work, ThemeModes.Dark, output));
@@ -571,7 +573,86 @@ namespace NetIntelligentChat.UiPreview
                 view.PreviewToggleSidebar();
                 if (view.PreviewSidebarMode() != "overlay")
                     throw new InvalidOperationException("In a narrow window the chat list must open over the conversation, but it is: " + view.PreviewSidebarMode());
+                var close = Button(view, UiIds.SidebarClose);
+                Require(close?.IsVisible == true, "The chat list over the conversation has no button to hide it.");
+                Click(close);
+                Require(view.PreviewSidebarMode() == "hidden", "The button in the chat list did not hide it.");
+                view.PreviewToggleSidebar();
             });
+        }
+
+        private static Button Button(DependencyObject root, string id) =>
+            Find<Button>(root, b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == id);
+
+        private static void Click(Button button) =>
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+        /// <summary>A chat docked in a native application: the settings window blocks the chat, but not the application.</summary>
+        public static void SettingsBesideHost(string work, string output)
+        {
+            var parent = new Window { ShowInTaskbar = false };
+            var handle = new System.Windows.Interop.WindowInteropHelper(parent).EnsureHandle();
+            using var host = new ChatHostBuilder(new ChatProfile(), Dispatcher.CurrentDispatcher)
+                .SettingsOwner(handle)
+                .Surface(new PreviewSurface())
+                .DataRoot(Path.Combine(work, Guid.NewGuid().ToString("N")))
+                .Protector(new PlainSecretProtector())
+                .Tools(s => new ToolSet(s.Mode, s.Confirmations))
+                .Build();
+            host.OpenChat();
+            var view = PreviewSurface.View;
+            Capture(view, 420, 700, Path.Combine(output, "settings-beside-host.png"), before: () =>
+            {
+                view.PreviewOpenSettings("general"); // must return at once
+                var window = view.PreviewSettingsWindow;
+                Require(window?.IsVisible == true && host.SettingsOpen, "The settings window did not open.");
+                Require(IsWindowEnabled(handle), "The settings window blocked the host application.");
+                Require((GetWindowLong(new System.Windows.Interop.WindowInteropHelper(window).Handle, -16) & 0x20000) == 0, "The settings window can be minimised.");
+                Require(!view.Children[0].IsEnabled && Button(view, UiIds.ShowSettings) != null, "The chat is not covered while the settings are open.");
+                view.PreviewOpenSettings("model");
+                Require(ReferenceEquals(window, view.PreviewSettingsWindow), "A second settings window opened.");
+                // Another language rebuilds the chat; Save does it before the window closes.
+                var german = host.Settings.Clone();
+                german.Language = "de";
+                host.ApplySettings(german);
+                Pump();
+                Require(!view.Children[0].IsEnabled && Button(view, UiIds.ShowSettings) != null, "A language change uncovered the chat.");
+
+                Click(Button(window, UiIds.SettingsCancel));
+                Require(!host.SettingsOpen && view.Children[0].IsEnabled && Button(view, UiIds.ShowSettings) == null, "Cancel did not return to the chat.");
+                view.PreviewOpenSettings("general");
+                Click(Button(view.PreviewSettingsWindow, UiIds.SettingsSave));
+                Require(!host.SettingsOpen && view.Children[0].IsEnabled, "Save did not return to the chat.");
+                view.PreviewOpenSettings("general");
+                Pump();
+            });
+            var last = view.PreviewSettingsWindow;
+            host.Dispose();
+            Require(last != null && !last.IsVisible, "The settings window outlived the chat.");
+            parent.Close();
+        }
+
+        /// <summary>The same Cancel button in a modal window (hosts without a native owner).</summary>
+        public static void SettingsCancel(string work)
+        {
+            var window = new SettingsWindow(CreateHost(work, ThemeModes.Light, configured: true)) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+            window.Loaded += (s, e) => window.Dispatcher.BeginInvoke(new Action(() => Click(Button(window, UiIds.SettingsCancel))), DispatcherPriority.Background);
+            window.ShowDialog();
+            Require(!window.IsVisible, "Cancel did not close the modal settings window.");
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool IsWindowEnabled(IntPtr hwnd);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+        private sealed class PreviewSurface : IChatSurface
+        {
+            public static ChatView View { get; private set; }
+            public bool IsOpen(string title) => false;
+            public void Activate(string title) { }
+            public void Open(string title, FrameworkElement view) => View = (ChatView)view;
         }
 
         /// <summary>The mode button with keyboard focus (a fill). WPF draws the ring around it only for keyboard input, so it may be missing in the snapshot: the real Tab check runs in the client.</summary>

@@ -316,6 +316,9 @@ namespace NetIntelligentChat.Core.Localization
 
             // Windows, menus and controls
             { "Show or hide the chat list", "Mostra o nascondi l’elenco delle chat" },
+            { "Hide the chat list", "Nascondi l’elenco delle chat" },
+            { "Show settings", "Mostra impostazioni" },
+            { "The settings are open in a separate window. Close it to continue the chat.", "Le impostazioni sono aperte in una finestra separata. Chiudila per continuare la chat." },
             { "Chat list", "Elenco delle chat" },
             { "Appearance theme", "Tema di aspetto" },
             { "Message to the agent", "Messaggio all’agente" },
