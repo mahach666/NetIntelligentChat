@@ -121,9 +121,10 @@ namespace NetIntelligentChat.Core.Rpc
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 StandardOutputEncoding = Utf8,
-                StandardErrorEncoding = Utf8,
+                StandardErrorEncoding = CommandProcessor.RawBytes, // see OnStderr
             };
             ApplyEnvironment(info, launch.Environment);
+            CommandProcessor.FitPath(info);
 
             var process = new Process { StartInfo = info, EnableRaisingEvents = true };
             var engine = new EngineProcess(process);
@@ -171,6 +172,7 @@ namespace NetIntelligentChat.Core.Rpc
                 _stderrClosed.TrySetResult(true);
                 return;
             }
+            line = CommandProcessor.DecodeLine(line);
             lock (_gate)
             {
                 _stderr.Enqueue(line);

@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- Programs installed by npm (Codex, Gemini and others) did not start when the `PATH` of the computer was longer than 8191 characters: `cmd.exe` ignores such a `PATH`, so their batch files did not find `node`. The chat now leaves missing and repeated folders out of a `PATH` close to that limit when it starts, signs in to or installs a program, and when it starts an MCP server.
+- The messages of `cmd.exe` in the error of an engine are readable on a Windows whose language is not English.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added
