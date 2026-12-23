@@ -229,11 +229,12 @@ namespace NetIntelligentChat.Core.Settings
         public string ExecutablePath { get; set; }
         public string ExtraArguments { get; set; }
         public string ModelId { get; set; }
+        public string EffortId { get; set; }
         public List<EnvVarSetting> Environment { get; set; } = new List<EnvVarSetting>();
 
         public bool IsEmpty =>
             string.IsNullOrWhiteSpace(ExecutablePath) && string.IsNullOrWhiteSpace(ExtraArguments) && string.IsNullOrWhiteSpace(ModelId)
-            && (Environment == null || Environment.Count == 0);
+            && string.IsNullOrWhiteSpace(EffortId) && (Environment == null || Environment.Count == 0);
     }
 
     /// <summary>The chat settings of a Windows user. Stored outside the host's database, in %LocalAppData%\&lt;productId&gt;.</summary>
@@ -337,6 +338,12 @@ namespace NetIntelligentChat.Core.Settings
         /// <summary>The model, if the engine supports choosing it over ACP. Empty: the default model from the engine's settings.</summary>
         public string ModelId { get; set; }
 
+        /// <summary>
+        /// The reasoning effort of the external engine in its own words. Empty: as the engine decides. The built-in agent keeps its effort per model
+        /// (<see cref="ModelEfforts"/>).
+        /// </summary>
+        public string EffortId { get; set; }
+
         /// <summary>The write mode when a chat is opened. Read only by default.</summary>
         public WriteMode DefaultWriteMode { get; set; } = WriteMode.ReadOnly;
 
@@ -358,7 +365,7 @@ namespace NetIntelligentChat.Core.Settings
         public List<EnvVarSetting> Environment { get; set; } = new List<EnvVarSetting>();
 
         /// <summary>
-        /// Per-engine copies of <see cref="ExecutablePath"/>, <see cref="ExtraArguments"/>, <see cref="ModelId"/> and <see cref="Environment"/>
+        /// Per-engine copies of <see cref="ExecutablePath"/>, <see cref="ExtraArguments"/>, <see cref="ModelId"/>, <see cref="EffortId"/> and <see cref="Environment"/>
         /// (key: engine id). The flat fields above always hold the values of the engine that is selected now; this map remembers the others.
         /// </summary>
         public Dictionary<string, EngineUserSettings> EngineSettings { get; set; } = new Dictionary<string, EngineUserSettings>();
@@ -380,6 +387,7 @@ namespace NetIntelligentChat.Core.Settings
                 ExecutablePath = ExecutablePath,
                 ExtraArguments = ExtraArguments,
                 ModelId = ModelId,
+                EffortId = EffortId,
                 Environment = (Environment ?? new List<EnvVarSetting>()).Select(e => new EnvVarSetting { Name = e.Name, Value = e.Value, Secret = e.Secret }).ToList(),
             };
         }
@@ -399,6 +407,7 @@ namespace NetIntelligentChat.Core.Settings
             ExecutablePath = values.ExecutablePath;
             ExtraArguments = values.ExtraArguments;
             ModelId = values.ModelId;
+            EffortId = values.EffortId;
             Environment = (values.Environment ?? new List<EnvVarSetting>()).Select(e => new EnvVarSetting { Name = e.Name, Value = e.Value, Secret = e.Secret }).ToList();
         }
 
@@ -600,6 +609,7 @@ namespace NetIntelligentChat.Core.Settings
                     ExecutablePath = settings.ExecutablePath,
                     ExtraArguments = settings.ExtraArguments,
                     ModelId = settings.ModelId,
+                    EffortId = settings.EffortId,
                     Environment = settings.Environment ?? new List<EnvVarSetting>(),
                 };
                 if (!legacy.IsEmpty && !string.IsNullOrEmpty(settings.EngineId))

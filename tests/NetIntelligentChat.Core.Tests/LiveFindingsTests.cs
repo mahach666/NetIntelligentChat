@@ -230,7 +230,7 @@ namespace NetIntelligentChat.Core.Tests
         public void Models_are_read_from_the_model_option_flat_or_in_groups()
         {
             var info = new AcpSessionInfo();
-            AcpClient.ReadModelOption(JArray.Parse(@"[
+            AcpClient.ReadOptions(JArray.Parse(@"[
                 { ""id"": ""mode"", ""category"": ""mode"", ""type"": ""select"", ""currentValue"": ""a"", ""options"": [ { ""value"": ""a"", ""name"": ""A"" } ] },
                 { ""id"": ""model"", ""category"": ""model"", ""type"": ""select"", ""currentValue"": ""sonnet"", ""options"": [
                     { ""value"": ""opus"", ""name"": ""Opus"" },

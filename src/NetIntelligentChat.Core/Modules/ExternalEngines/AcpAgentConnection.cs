@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,6 +19,16 @@ namespace NetIntelligentChat.Core.Chat
         public SessionSecrets Secrets { get; set; }
         public string SystemPrompt { get; set; }
         public string ModelId { get; set; }
+
+        /// <summary>The reasoning effort in the engine's words; empty: as the engine decides.</summary>
+        public string EffortId { get; set; }
+
+        /// <summary>What is known about the engine before its start.</summary>
+        public EngineState Known { get; set; }
+
+        /// <summary>Keeps the models the engine offers for the time it does not run.</summary>
+        public Action<AcpModelChoice[]> RememberModels { get; set; }
+
         public bool AskAgentPermissions { get; set; }
         public string WorkingDirectory { get; set; }
         public string ClientName { get; set; } = "NetIntelligentChat";
@@ -41,21 +52,32 @@ namespace NetIntelligentChat.Core.Chat
     /// An external engine over the Agent Client Protocol (OpenCode, Goose, your own). Starts the process, runs one ACP session
     /// and gives the engine a bridge to the application's tools. Requires that running external programs is allowed on the computer.
     /// </summary>
-    public sealed class AcpAgentConnection : IAttachmentAgent, IAcpHandler
+    public sealed class AcpAgentConnection : IAttachmentAgent, IAcpHandler, IEngineControls
     {
         public const string AllowOnce = "allow_once";
+        private static readonly TimeSpan LimitsTimeout = TimeSpan.FromSeconds(20);
+        private static readonly TimeSpan LimitsPause = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan LimitsAge = TimeSpan.FromMinutes(5);
 
         private readonly EngineLaunch _launch;
         private readonly AcpConnectionOptions _options;
         private readonly IChatSink _sink;
         private readonly Action<string, object> _log;
         private readonly object _gate = new object();
+        private readonly EngineStateHolder _state;
+        private readonly Dictionary<string, string> _ownEfforts = new Dictionary<string, string>(); // model -> the effort the engine itself had for it
 
+        private string _model; // what is in force; before the start: what the next start applies. Empty: the engine's own
+        private string _effort;
+        private string _startModel; // the model the session had by itself, before ours was applied
+        private volatile AcpSessionInfo _session; // replaced as a whole, never changed
+        private DateTime _limitsAsked;
         private EngineProcess _engine;
         private JsonRpcPeer _peer;
         private AcpClient _acp;
         private string _sessionId;
         private string _secret;
+        private bool _ready;
         private bool _firstPromptSent;
         private bool _hadEngineBefore;
 
@@ -65,9 +87,17 @@ namespace NetIntelligentChat.Core.Chat
             _options = options ?? throw new ArgumentNullException(nameof(options));
             _sink = sink ?? throw new ArgumentNullException(nameof(sink));
             _log = log;
+            _model = Clean(options.ModelId);
+            _effort = Clean(options.EffortId);
+            _state = new EngineStateHolder(options.Known, () => StateChanged?.Invoke());
+            _state.Update(ShowChoice);
         }
 
         public string DisplayName => _launch.DisplayName;
+
+        public EngineState State => _state.Current;
+
+        public event Action StateChanged;
 
         public bool IsStarted
         {
@@ -78,13 +108,18 @@ namespace NetIntelligentChat.Core.Chat
             }
         }
 
-        public async Task StartAsync(CancellationToken cancellation)
+        public Task StartAsync(CancellationToken cancellation) => StartAsync(true, cancellation);
+
+        public Task PrepareAsync(CancellationToken cancellation) => StartAsync(false, cancellation);
+
+        /// <param name="signIn">The engine may open its login page in the browser.</param>
+        private async Task StartAsync(bool signIn, CancellationToken cancellation)
         {
             var restarted = _hadEngineBefore;
             Stop();
             try
             {
-                await StartEngineAsync(cancellation).ConfigureAwait(false);
+                await StartEngineAsync(signIn, cancellation).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -133,6 +168,7 @@ namespace NetIntelligentChat.Core.Chat
                 var text = BuildPrompt(acp.SupportsImages ? prompt.Text : prompt.TextOnly);
                 var stop = await acp.PromptAsync(sessionId, text, prompt.Images, cancellation).ConfigureAwait(false);
                 _firstPromptSent = true;
+                RefreshLimitsWhenOld();
                 return stop;
             }
             catch (PeerClosedException ex)
@@ -143,6 +179,7 @@ namespace NetIntelligentChat.Core.Chat
             catch (JsonRpcException ex)
             {
                 _log?.Invoke("prompt-error", new { ex.Code, ex.Message });
+                RefreshLimitsWhenOld(); // a refused answer may be a limit that was just reached
                 var described = AcpClient.Describe(ex);
                 throw new AgentException(EngineHints.Add(Loc.F("The engine returned an error: {0}", described), described), false, ex);
             }
@@ -189,6 +226,8 @@ namespace NetIntelligentChat.Core.Chat
                 _peer = null;
                 _acp = null;
                 _sessionId = null;
+                _session = null;
+                _ready = false;
                 _secret = null;
             }
             acp?.Shutdown();
@@ -213,7 +252,7 @@ namespace NetIntelligentChat.Core.Chat
             return "[Instructions for the assistant]\n" + _options.SystemPrompt + "\n\n[User request]\n" + text;
         }
 
-        private async Task StartEngineAsync(CancellationToken cancellation)
+        private async Task StartEngineAsync(bool signIn, CancellationToken cancellation)
         {
             _log?.Invoke("engine-start", new { _launch.DisplayName, _launch.FileName, _launch.Arguments });
             var engine = EngineProcess.Start(_launch);
@@ -223,6 +262,7 @@ namespace NetIntelligentChat.Core.Chat
             var peer = new JsonRpcPeer(engine.Output, engine.Input);
             peer.OnNoise = line => _log?.Invoke("engine-noise", line);
             var acp = new AcpClient(peer, this);
+            acp.OnQuota = limits => OnQuota(acp, limits);
             lock (_gate)
             {
                 _engine = engine;
@@ -253,33 +293,321 @@ namespace NetIntelligentChat.Core.Chat
             }
             catch (JsonRpcException ex) when (AcpClient.IsAuthRequired(ex))
             {
-                await SignInAsync(acp, initialized, ex, cancellation).ConfigureAwait(false);
+                await SignInAsync(acp, initialized, ex, signIn, cancellation).ConfigureAwait(false);
                 info = await acp.NewSessionAsync(_options.WorkingDirectory, new[] { bridge }, cancellation).ConfigureAwait(false);
             }
             lock (_gate)
-                _sessionId = info.SessionId;
-
-            var wanted = (_options.ModelId ?? "").Trim();
-            if (wanted.Length > 0 && !_launch.ModelAppliedByConfig && wanted != info.CurrentModelId)
             {
-                try
+                _sessionId = info.SessionId;
+                _session = info;
+            }
+
+            await ApplyChoiceAsync(acp, initialized, info, cancellation).ConfigureAwait(false);
+            lock (_gate)
+            {
+                _ready = ReferenceEquals(_acp, acp);
+                _limitsAsked = default(DateTime);
+            }
+            _ = RefreshLimitsAsync(CancellationToken.None);
+        }
+
+        // ---- model, effort and limits ----
+
+        private static string Clean(string id) => string.IsNullOrWhiteSpace(id) ? "" : id.Trim();
+
+        private void ShowChoice(EngineState state)
+        {
+            state.ChosenModelId = _model;
+            state.ModelId = _model.Length > 0 ? _model : _launch.SessionModelIdsDiffer ? null : _session?.CurrentModelId;
+            state.EffortId = _effort.Length == 0 ? null : _effort;
+        }
+
+        /// <summary>What the session offers now. The models are left out when their names would not work as the model setting (Goose).</summary>
+        private void ShowOffer(EngineState state)
+        {
+            var session = _session;
+            if (session == null)
+                return;
+            if (!_launch.SessionModelIdsDiffer && session.Models.Length > 0)
+                state.Models = session.Models.Select(m => m.ToEngineModel()).ToArray();
+            state.Efforts = session.Efforts;
+        }
+
+        /// <summary>
+        /// Takes a change of the session options. The list that comes with it is the full one: the efforts of another model replace the earlier ones.
+        /// </summary>
+        private void Accept(Action<AcpSessionInfo> change, JToken options)
+        {
+            lock (_gate)
+            {
+                if (_session == null)
+                    return;
+                var next = _session.Copy();
+                change?.Invoke(next);
+                AcpClient.ReadOptions(options, next);
+                _session = next;
+            }
+            _state.Update(state =>
+            {
+                ShowOffer(state);
+                ShowChoice(state);
+            });
+        }
+
+        /// <summary>The session starts on the engine's own model and effort; ours are applied on top.</summary>
+        private async Task ApplyChoiceAsync(AcpClient acp, AcpInitializeResult initialized, AcpSessionInfo info, CancellationToken cancellation)
+        {
+            var model = _model;
+            var effort = _effort;
+            try
+            {
+                await ApplyChoiceAsync(acp, initialized, info, model, effort, cancellation).ConfigureAwait(false);
+            }
+            catch
+            {
+                _model = model; // the start itself failed: the next one has to apply the choice again
+                _effort = effort;
+                throw;
+            }
+            finally
+            {
+                _state.Update(ShowChoice);
+            }
+        }
+
+        /// <summary>Each part on its own, so a refusal of one does not stop the other.</summary>
+        private async Task ApplyChoiceAsync(AcpClient acp, AcpInitializeResult initialized, AcpSessionInfo info, string model, string effort, CancellationToken cancellation)
+        {
+            _model = _launch.ModelAppliedByConfig ? model : "";
+            _effort = "";
+            _startModel = info.CurrentModelId;
+            _ownEfforts.Clear();
+            NoteOwnEffort(info);
+            _state.Update(state =>
+            {
+                state.Version = initialized.AgentVersion ?? state.Version;
+                state.HasLimits = acp.SupportsQuota;
+                ShowOffer(state);
+                ShowChoice(state);
+            });
+            if (!_launch.SessionModelIdsDiffer && info.Models.Length > 0)
+                _options.RememberModels?.Invoke(info.Models);
+
+            try
+            {
+                await ApplyModelAsync(acp, model, cancellation).ConfigureAwait(false);
+            }
+            catch (JsonRpcException ex)
+            {
+                // Choosing a model over ACP is unstable and not every engine has it: stay on the engine's model and say so.
+                _log?.Invoke("set-model-failed", new { wanted = model, ex.Message });
+                _sink.Notice(Loc.F("The engine did not accept the model choice “{0}”, the default model is used.", model));
+            }
+
+            try
+            {
+                if (effort.Length > 0 && !Offers(_session, effort))
                 {
-                    await acp.SelectModelAsync(info, wanted, cancellation).ConfigureAwait(false);
+                    _log?.Invoke("set-effort-not-offered", new { wanted = effort });
+                    _sink.Notice(Loc.F("The engine did not accept the reasoning effort “{0}”, the default one is used.", effort));
                 }
-                catch (JsonRpcException ex)
+                else
                 {
-                    // Choosing a model over ACP is unstable and not every engine has it: stay on the engine's model and say so.
-                    _log?.Invoke("set-model-failed", new { wanted, ex.Message });
-                    _sink.Notice(Loc.F("The engine did not accept the model choice “{0}”, the default model is used.", wanted));
+                    await ApplyEffortAsync(acp, effort, cancellation).ConfigureAwait(false);
                 }
             }
+            catch (JsonRpcException ex)
+            {
+                _log?.Invoke("set-effort-failed", new { wanted = effort, ex.Message });
+                _sink.Notice(Loc.F("The engine did not accept the reasoning effort “{0}”, the default one is used.", effort));
+            }
+        }
+
+        private static bool Offers(AcpSessionInfo session, string effort) => session != null && session.Efforts.Any(e => e.Id == effort);
+
+        /// <summary>What the session has now for its model is the engine's own effort, as long as none of ours is in force.</summary>
+        private void NoteOwnEffort(AcpSessionInfo session)
+        {
+            if (session?.CurrentEffortId != null)
+                _ownEfforts[session.CurrentModelId ?? ""] = session.CurrentEffortId;
+        }
+
+        /// <summary>
+        /// Puts the model in force. "" is the model the session started with. false: it cannot be done in the running engine (the launch has
+        /// the model, or there is nothing to go back to). A refusal is a <see cref="JsonRpcException"/>; the model in force stays as it was.
+        /// </summary>
+        private async Task<bool> ApplyModelAsync(AcpClient acp, string model, CancellationToken cancellation)
+        {
+            if (model == _model)
+                return true;
+            var target = model.Length > 0 ? model : _startModel;
+            var session = _session;
+            if (_launch.ModelAppliedByConfig || target == null || session == null)
+                return false;
+
+            if (session.CurrentModelId != target)
+            {
+                if (session.ModelOptionId != null)
+                {
+                    var options = await acp.SetOptionAsync(session.SessionId, session.ModelOptionId, target, cancellation).ConfigureAwait(false);
+                    Accept(s => s.CurrentModelId = target, options);
+                    ReleaseEffortTheEngineDropped();
+                }
+                else
+                {
+                    await acp.SetModelAsync(session.SessionId, target, cancellation).ConfigureAwait(false);
+                    Accept(s => s.CurrentModelId = target, null);
+                }
+            }
+            _model = model;
+            return true;
+        }
+
+        /// <summary>
+        /// The answer to a model change lists the efforts of the new model and the one in force. When it is not the one we set, it is the engine's own
+        /// for this model. The engine that answers only with the older <c>set_model</c> tells nothing here.
+        /// </summary>
+        private void ReleaseEffortTheEngineDropped()
+        {
+            var session = _session;
+            if (_effort.Length == 0 || session.CurrentEffortId != _effort)
+            {
+                NoteOwnEffort(session);
+                _effort = "";
+            }
+        }
+
+        /// <summary>
+        /// Puts the effort in force; one the current list does not have counts as "". "" is the value the engine had for this model by itself.
+        /// false: that value is not known (an effort of ours came over from another model). A refusal is a <see cref="JsonRpcException"/>.
+        /// </summary>
+        private async Task<bool> ApplyEffortAsync(AcpClient acp, string effort, CancellationToken cancellation)
+        {
+            var session = _session;
+            if (session == null)
+                return false;
+            if (session.EffortOptionId == null)
+            {
+                _effort = ""; // nothing to set on this engine
+                return true;
+            }
+            if (effort.Length > 0 && !Offers(session, effort))
+                effort = "";
+
+            var target = effort;
+            if (effort.Length == 0)
+            {
+                if (_effort.Length == 0)
+                    return true;
+                if (!_ownEfforts.TryGetValue(session.CurrentModelId ?? "", out target))
+                    return false;
+            }
+            if (target != session.CurrentEffortId)
+                Accept(null, await acp.SetOptionAsync(session.SessionId, session.EffortOptionId, target, cancellation).ConfigureAwait(false));
+            _effort = effort;
+            return true;
+        }
+
+        public async Task<bool> ChooseAsync(string modelId, string effortId, CancellationToken cancellation)
+        {
+            var model = Clean(modelId);
+            var effort = Clean(effortId);
+            AcpClient acp;
+            lock (_gate)
+                acp = _ready && _engine != null && !_engine.HasExited ? _acp : null;
+
+            if (acp == null)
+            {
+                if (model != _model && _launch.ModelAppliedByConfig)
+                    return false; // only a new start takes it
+                _model = model;
+                _effort = effort;
+                _log?.Invoke("engine-choice", new { model, effort });
+                _state.Update(ShowChoice);
+                return true;
+            }
+
+            try
+            {
+                return await ApplyModelAsync(acp, model, cancellation).ConfigureAwait(false)
+                    && await ApplyEffortAsync(acp, effort, cancellation).ConfigureAwait(false);
+            }
+            catch (JsonRpcException ex) when (ex.Code == RpcCodes.MethodNotFound)
+            {
+                _log?.Invoke("engine-choice-unknown", new { model, effort, ex.Message });
+                return false; // this engine cannot change it while it runs
+            }
+            catch (JsonRpcException ex)
+            {
+                _log?.Invoke("engine-choice-failed", new { model, effort, ex.Message });
+                throw new AgentException(Loc.F("The engine did not accept the model choice: {0}", AcpClient.Describe(ex)), false, ex);
+            }
+            catch (PeerClosedException ex)
+            {
+                _log?.Invoke("engine-choice-late", ex.Message); // the engine is gone; the next message starts it with this choice
+                _model = model;
+                _effort = effort;
+                return true;
+            }
+            finally
+            {
+                _state.Update(ShowChoice);
+            }
+        }
+
+        public async Task RefreshLimitsAsync(CancellationToken cancellation)
+        {
+            AcpClient acp;
+            lock (_gate)
+            {
+                acp = _ready ? _acp : null;
+                if (acp == null || !acp.SupportsQuota || DateTime.UtcNow - _limitsAsked < LimitsPause)
+                    return;
+                _limitsAsked = DateTime.UtcNow;
+            }
+            try
+            {
+                using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
+                {
+                    limit.CancelAfter(LimitsTimeout);
+                    var limits = await acp.QuotaStatusAsync(limit.Token).ConfigureAwait(false);
+                    if (limits != null)
+                        OnQuota(acp, limits);
+                }
+            }
+            catch (Exception ex) when (ex is JsonRpcException || ex is IOException || ex is OperationCanceledException)
+            {
+                _log?.Invoke("engine-limits-failed", ex.Message); // the earlier limits stay
+            }
+        }
+
+        private void RefreshLimitsWhenOld()
+        {
+            var at = State.LimitsAt;
+            if (at == null || DateTime.UtcNow - at > LimitsAge)
+                _ = RefreshLimitsAsync(CancellationToken.None);
+        }
+
+        private void OnQuota(AcpClient acp, IReadOnlyList<EngineLimit> limits)
+        {
+            lock (_gate)
+            {
+                if (!ReferenceEquals(_acp, acp))
+                    return; // news of an engine that was stopped
+            }
+            _state.Update(state =>
+            {
+                state.HasLimits = true;
+                state.Limits = limits;
+                state.LimitsAt = DateTime.UtcNow;
+            });
         }
 
         /// <summary>
         /// The engine asked for a sign-in: run the engine's own flow (ACP <c>authenticate</c>, usually a login page in the browser) and let the
         /// caller retry. Methods that need a console are not run from a chat start: the settings window does that (<see cref="EngineSignIn"/>).
         /// </summary>
-        private async Task SignInAsync(AcpClient acp, AcpInitializeResult initialized, JsonRpcException cause, CancellationToken cancellation)
+        private async Task SignInAsync(AcpClient acp, AcpInitializeResult initialized, JsonRpcException cause, bool allowed, CancellationToken cancellation)
         {
             var name = _launch.DisplayName;
             var choice = EngineSignIn.Choose(_launch, initialized.AuthMethodDetails);
@@ -295,6 +623,9 @@ namespace NetIntelligentChat.Core.Chat
                 }
                 throw new AgentException(Loc.F("{0} needs you to sign in first. Open the chat settings, choose this engine and press Sign in.", name), true, cause);
             }
+
+            if (!allowed)
+                throw new AgentException(Loc.F("{0} needs you to sign in first. Open the chat settings, choose this engine and press Sign in.", name), true, cause);
 
             _log?.Invoke("engine-auth", new { method.Id, method.Name });
             _sink.Notice(Loc.F("Signing in to {0}: finish the sign-in in the browser tab or window that the engine opened.", name));
@@ -343,6 +674,13 @@ namespace NetIntelligentChat.Core.Chat
                 case AcpUpdateKind.ToolCallUpdate:
                     if (!string.IsNullOrEmpty(update.ToolCallId))
                         _sink.ToolActivity(update.ToolCallId, update.Title, update.Status);
+                    break;
+                case AcpUpdateKind.ConfigOptions:
+                    string current;
+                    lock (_gate)
+                        current = _sessionId;
+                    if (current != null && current == sessionId)
+                        Accept(null, update.ConfigOptions);
                     break;
             }
         }

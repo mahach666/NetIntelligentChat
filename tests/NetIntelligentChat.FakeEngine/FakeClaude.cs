@@ -17,8 +17,10 @@ using Newtonsoft.Json.Linq;
 //   whole    - an answer without pieces (what the program writes itself);
 //   slow     - works until it is interrupted; stubborn - does not stop even then;
 //   noauth   - the sign-in was not accepted; overload - the service failed;
-//   garbage  - lines the client does not know, then the answer; die - exits with code 3.
-// Command-line parameters: --signed-out, --api-key, --no-tools (the bridge did not start), --too-old (does not know an option), --tool-server NAME.
+//   garbage  - lines the client does not know, then the answer; die - exits with code 3;
+//   choice   - answers with the model and the effort in use; limits - news about the 5 hour limit in the middle of the answer.
+// Command-line parameters: --signed-out, --api-key, --no-tools (the bridge did not start), --too-old (does not know an option), --tool-server NAME,
+//   --no-controls (does not know the requests for model, effort and limits), --die-on-choice (exits when the model is chosen), --refuse-effort.
 internal static class FakeClaude
 {
     private static readonly object Gate = new object();
@@ -26,6 +28,9 @@ internal static class FakeClaude
     private static readonly TaskCompletionSource<bool> Interrupted = new TaskCompletionSource<bool>();
     private static string[] _args;
     private static int _next;
+    private static string _model;
+    private static string _effort;
+    private static int _usageAsked;
 
     private static bool Has(string flag) => Array.IndexOf(_args, flag) >= 0;
 
@@ -34,6 +39,8 @@ internal static class FakeClaude
     public static async Task RunAsync(string[] args)
     {
         _args = args;
+        _model = ValueOf("--model") ?? "default";
+        _effort = ValueOf("--effort");
         if (Has("--too-old"))
         {
             Console.Error.WriteLine("error: unknown option '--restricted'");
@@ -64,11 +71,46 @@ internal static class FakeClaude
         }
     }
 
+    private static string ValueOf(string option)
+    {
+        var index = Array.IndexOf(_args, option);
+        return index < 0 ? null : _args[index + 1];
+    }
+
     private static void Control(JObject message)
     {
         var id = message["request_id"];
-        switch ((string)message["request"]["subtype"])
+        var subtype = (string)message["request"]["subtype"];
+        if (Has("--no-controls") && subtype != "initialize" && subtype != "interrupt")
+            subtype = "";
+        switch (subtype)
         {
+            case "set_model":
+                if (Has("--die-on-choice"))
+                    System.Environment.Exit(3);
+                var model = (string)message["request"]["model"];
+                if (model != "default" && model != "opus" && model != "haiku")
+                {
+                    Refuse(id, "Unknown model: " + model);
+                    break;
+                }
+                _model = model;
+                // The program repeats the command as a message of the user.
+                Send(new JObject { ["type"] = "user", ["message"] = new JObject { ["role"] = "user", ["content"] = "<local-command-stdout>Set model</local-command-stdout>" }, ["isReplay"] = true });
+                Control(id, new JObject { ["model"] = "full-name-of-" + model });
+                break;
+            case "apply_flag_settings" when Has("--refuse-effort"):
+                Refuse(id, "No effort today");
+                break;
+            case "apply_flag_settings":
+                var effort = (string)message["request"]["settings"]["effortLevel"];
+                _effort = Array.IndexOf(new[] { "low", "medium", "high", "xhigh", "max" }, effort) < 0 ? null : effort; // an unknown level is not an error for it
+                Control(id, new JObject());
+                break;
+            case "get_usage":
+                _usageAsked++;
+                Control(id, Has("--api-key") ? new JObject { ["rate_limits_available"] = false, ["rate_limits"] = null } : Usage((bool?)message["request"]["skip_behaviors"] == true));
+                break;
             case "initialize":
                 var account = Has("--signed-out") ? new JObject { ["tokenSource"] = "none", ["apiProvider"] = "firstParty" }
                     : Has("--api-key") ? new JObject { ["tokenSource"] = "none", ["apiKeySource"] = "ANTHROPIC_API_KEY", ["apiProvider"] = "firstParty" }
@@ -77,7 +119,11 @@ internal static class FakeClaude
                 {
                     ["models"] = new JArray(
                         new JObject { ["value"] = "default", ["displayName"] = "Default (recommended)" },
-                        new JObject { ["value"] = "opus", ["displayName"] = "Opus" }),
+                        new JObject
+                        {
+                            ["value"] = "opus", ["displayName"] = "Opus", ["description"] = "For complex work",
+                            ["supportsEffort"] = true, ["supportedEffortLevels"] = new JArray("low", "medium", "high", "max", "turbo"),
+                        }),
                     ["account"] = account,
                     ["claude_code_version"] = "9.9.9",
                 });
@@ -87,10 +133,33 @@ internal static class FakeClaude
                 Interrupted.TrySetResult(true);
                 break;
             default:
-                Send(new JObject { ["type"] = "control_response", ["response"] = new JObject { ["subtype"] = "error", ["request_id"] = id, ["error"] = "Unknown request" } });
+                Refuse(id, "Unsupported control request subtype: " + (string)message["request"]["subtype"]);
                 break;
         }
     }
+
+    private static void Refuse(JToken id, string error) =>
+        Send(new JObject { ["type"] = "control_response", ["response"] = new JObject { ["subtype"] = "error", ["request_id"] = id, ["error"] = error } });
+
+    private static JObject Usage(bool withoutBehaviors) => new JObject
+    {
+        ["subscription_type"] = "max",
+        ["rate_limits_available"] = withoutBehaviors,
+        ["rate_limits"] = new JObject
+        {
+            ["five_hour"] = new JObject { ["utilization"] = 10 + _usageAsked, ["resets_at"] = "2030-01-01T05:00:00+00:00" },
+            ["seven_day"] = new JObject { ["utilization"] = 93.5, ["resets_at"] = "2030-01-05T00:00:00+00:00" },
+            ["seven_day_opus"] = null,
+            ["limits"] = new JArray(
+                new JObject { ["kind"] = "weekly_all", ["percent"] = 94, ["resets_at"] = "2030-01-05T00:00:00+00:00", ["scope"] = null },
+                new JObject
+                {
+                    ["kind"] = "weekly_scoped", ["percent"] = 80, ["resets_at"] = "2030-01-05T00:00:00+00:00",
+                    ["scope"] = new JObject { ["model"] = new JObject { ["id"] = null, ["display_name"] = "Fable" } },
+                },
+                new JObject { ["kind"] = "something_new", ["percent"] = 50 }),
+        },
+    };
 
     private static void Control(JToken id, JObject answer) =>
         Send(new JObject { ["type"] = "control_response", ["response"] = new JObject { ["subtype"] = "success", ["request_id"] = id, ["response"] = answer } });
@@ -141,6 +210,23 @@ internal static class FakeClaude
                 break;
             case "env":
                 Say(words[1] + "=" + (Environment.GetEnvironmentVariable(words[1]) ?? "<none>"));
+                Finish();
+                break;
+            case "choice":
+                Say(_model + "/" + (_effort ?? "auto"));
+                Finish();
+                break;
+            case "limits":
+                Send(new JObject
+                {
+                    ["type"] = "rate_limit_event",
+                    ["rate_limit_info"] = new JObject
+                    {
+                        ["status"] = "allowed_warning", ["rateLimitType"] = "five_hour", ["utilization"] = 0.85, ["resetsAt"] = 1893474000,
+                        ["unifiedWindows"] = new JObject { ["five_hour"] = new JObject { ["utilization"] = 0.85, ["resetsAt"] = 1893474000 } },
+                    },
+                });
+                Say("OK");
                 Finish();
                 break;
             case "whole":

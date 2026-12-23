@@ -39,6 +39,8 @@ namespace NetIntelligentChat.Wpf
         public static string ModeWrite => Prefix + "ModeWrite";
         public static string ModeAuto => Prefix + "ModeAuto";
         public static string Effort => Prefix + "Effort";
+        public static string EngineModel => Prefix + "EngineModel";
+        public static string EngineLimits => Prefix + "EngineLimits";
         public static string Access => Prefix + "Access";
         public static string ThemeToggle => Prefix + "Theme";
         public static string ChatSearch => Prefix + "Search";

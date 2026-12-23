@@ -57,9 +57,11 @@ namespace NetIntelligentChat.Core.Acp
             }, cancellation).ConfigureAwait(false);
 
             SupportsImages = (bool?)result["agentCapabilities"]?["promptCapabilities"]?["image"] == true;
+            SupportsQuota = (result["agentCapabilities"] as JObject)?["quota"] is JObject;
             var methods = ParseAuthMethods(result["authMethods"]);
             return new AcpInitializeResult
             {
+                SupportsQuota = SupportsQuota,
                 ProtocolVersion = (int?)result["protocolVersion"] ?? ProtocolVersion,
                 AgentName = (string)result["agentInfo"]?["name"],
                 AgentVersion = (string)result["agentInfo"]?["version"],
@@ -188,49 +190,80 @@ namespace NetIntelligentChat.Core.Acp
             if (string.IsNullOrEmpty(sessionId))
                 throw new JsonRpcException(RpcCodes.InternalError, "The engine did not return a session identifier");
 
-            var models = result["models"];
+            var models = result["models"] as JObject;
             var info = new AcpSessionInfo
             {
                 SessionId = sessionId,
-                CurrentModelId = (string)models?["currentModelId"],
-                Models = (models?["availableModels"] as JArray)?
-                    .Select(m => new AcpModelChoice { Id = (string)(m["modelId"] ?? m["id"]), Name = (string)m["name"] })
+                CurrentModelId = AcpJson.Text(models?["currentModelId"]),
+                Models = (models?["availableModels"] as JArray)?.OfType<JObject>()
+                    .Select(m => new AcpModelChoice { Id = AcpJson.Text(m["modelId"]) ?? AcpJson.Text(m["id"]), Name = AcpJson.Text(m["name"]), Description = AcpJson.Text(m["description"]) })
                     .Where(m => m.Id != null).ToArray() ?? new AcpModelChoice[0],
             };
-            if (info.Models.Length == 0)
-                ReadModelOption(result["configOptions"], info);
+            ReadOptions(result["configOptions"], info);
             return info;
         }
 
-        /// <summary>The stable way an engine offers models: a <c>configOptions</c> entry of category "model" (a select, flat or in groups).</summary>
-        internal static void ReadModelOption(JToken configOptions, AcpSessionInfo info)
+        /// <summary>
+        /// The session options an engine offers (stable ACP, <c>configOptions</c>): the models (when the older <c>models</c> list gave none) and the reasoning effort,
+        /// which is the option of category "thought_level" and changes with the model. The list is always the full one, so what it no longer has is gone.
+        /// A value of an unexpected type counts as absent.
+        /// </summary>
+        internal static void ReadOptions(JToken configOptions, AcpSessionInfo info)
         {
-            foreach (var option in (configOptions as JArray) ?? new JArray())
-            {
-                var isModel = string.Equals((string)option["category"], "model", StringComparison.OrdinalIgnoreCase) || (string)option["id"] == "model";
-                if (!isModel || !string.Equals((string)option["type"] ?? "select", "select", StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                var choices = new List<AcpModelChoice>();
-                foreach (var item in (option["options"] as JArray) ?? new JArray())
-                {
-                    if (item["options"] is JArray group)
-                    {
-                        choices.AddRange(group.Select(g => new AcpModelChoice { Id = (string)g["value"], Name = (string)g["name"] }));
-                        continue;
-                    }
-                    choices.Add(new AcpModelChoice { Id = (string)item["value"], Name = (string)item["name"] });
-                }
-                choices = choices.Where(c => !string.IsNullOrEmpty(c.Id)).ToList();
-                if (choices.Count == 0)
-                    continue;
-
-                info.ModelOptionId = (string)option["id"];
-                info.Models = choices.ToArray();
-                info.CurrentModelId = (string)option["currentValue"] ?? info.CurrentModelId;
+            if (!(configOptions is JArray list))
                 return;
+
+            var readModels = info.Models.Length == 0 || info.ModelOptionId != null;
+            var modelFound = false;
+            info.EffortOptionId = null;
+            info.Efforts = new EngineChoice[0];
+            info.CurrentEffortId = null;
+            foreach (var option in list.OfType<JObject>())
+            {
+                if (!string.Equals(AcpJson.Text(option["type"]) ?? "select", "select", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (readModels && !modelFound && IsOption(option, "model"))
+                {
+                    var choices = ReadChoices(option["options"]);
+                    if (choices.Length == 0)
+                        continue;
+                    modelFound = true;
+                    info.ModelOptionId = AcpJson.Text(option["id"]);
+                    info.Models = choices;
+                    info.CurrentModelId = AcpJson.Text(option["currentValue"]) ?? info.CurrentModelId;
+                }
+                else if (info.EffortOptionId == null && IsOption(option, "thought_level"))
+                {
+                    var choices = ReadChoices(option["options"]);
+                    if (choices.Length == 0)
+                        continue;
+                    info.EffortOptionId = AcpJson.Text(option["id"]);
+                    info.Efforts = choices.Select(c => new EngineChoice { Id = c.Id, Name = c.Name, Description = c.Description }).ToArray();
+                    info.CurrentEffortId = AcpJson.Text(option["currentValue"]);
+                }
             }
         }
+
+        private static bool IsOption(JObject option, string kind) =>
+            string.Equals(AcpJson.Text(option["category"]), kind, StringComparison.OrdinalIgnoreCase) || AcpJson.Text(option["id"]) == kind;
+
+        /// <summary>The values of a select option, flat or in groups.</summary>
+        private static AcpModelChoice[] ReadChoices(JToken options)
+        {
+            var choices = new List<AcpModelChoice>();
+            foreach (var item in (options as JArray ?? new JArray()).OfType<JObject>())
+            {
+                if (item["options"] is JArray group)
+                    choices.AddRange(group.OfType<JObject>().Select(Choice));
+                else
+                    choices.Add(Choice(item));
+            }
+            return choices.Where(c => !string.IsNullOrEmpty(c.Id)).ToArray();
+        }
+
+        private static AcpModelChoice Choice(JObject item) =>
+            new AcpModelChoice { Id = AcpJson.Text(item["value"]), Name = AcpJson.Text(item["name"]), Description = AcpJson.Text(item["description"]) };
 
         /// <summary>Model selection (the unstable ACP method session/set_model). Not all engines know it.</summary>
         public Task SetModelAsync(string sessionId, string modelId, CancellationToken cancellation) =>
@@ -238,7 +271,27 @@ namespace NetIntelligentChat.Core.Acp
 
         /// <summary>Model selection the stable way: <c>session/set_config_option</c> for the session option that lists the models.</summary>
         public Task SetModelOptionAsync(string sessionId, string optionId, string modelId, CancellationToken cancellation) =>
-            _peer.SendRequestAsync("session/set_config_option", new JObject { ["sessionId"] = sessionId, ["configId"] = optionId, ["value"] = modelId }, cancellation);
+            SetOptionAsync(sessionId, optionId, modelId, cancellation);
+
+        /// <summary>
+        /// Sets a session option. The answer is the full list of options, which may differ from the earlier one (the efforts of another model);
+        /// null when the engine did not send it.
+        /// </summary>
+        public async Task<JToken> SetOptionAsync(string sessionId, string optionId, string value, CancellationToken cancellation)
+        {
+            var result = await _peer.SendRequestAsync("session/set_config_option", new JObject { ["sessionId"] = sessionId, ["configId"] = optionId, ["value"] = value }, cancellation).ConfigureAwait(false);
+            return (result as JObject)?["configOptions"];
+        }
+
+        /// <summary>The engine advertised the unstable <c>quota</c> capability in <c>initialize</c>. Without it <c>quota/status</c> is not to be called.</summary>
+        public bool SupportsQuota { get; private set; }
+
+        /// <summary>The limits of the account (unstable <c>quota/status</c>); an empty list: the engine has no data; null: the answer was not a snapshot.</summary>
+        public async Task<IReadOnlyList<EngineLimit>> QuotaStatusAsync(CancellationToken cancellation) =>
+            AcpQuota.Read(await _peer.SendRequestAsync("quota/status", new JObject(), cancellation).ConfigureAwait(false));
+
+        /// <summary>The engine sent a new snapshot of its limits (<c>quota/status_update</c>); called on the reading thread, must be fast.</summary>
+        public Action<IReadOnlyList<EngineLimit>> OnQuota { get; set; }
 
         /// <summary>Chooses the model in the way the session offered its models.</summary>
         public Task SelectModelAsync(AcpSessionInfo session, string modelId, CancellationToken cancellation) =>
@@ -281,6 +334,13 @@ namespace NetIntelligentChat.Core.Acp
 
         private void OnAgentNotification(string method, JToken parameters)
         {
+            if (method == "quota/status_update" && SupportsQuota)
+            {
+                var limits = AcpQuota.Read(parameters);
+                if (limits != null)
+                    OnQuota?.Invoke(limits);
+                return;
+            }
             if (method != "session/update")
                 return;
             _handler.OnUpdate((string)parameters?["sessionId"], AcpUpdateParser.Parse(parameters?["update"]));

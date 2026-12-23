@@ -39,6 +39,9 @@ namespace NetIntelligentChat.Core.Rpc
         /// <summary>true: the model is chosen by the configuration or the environment, session/set_model is not needed.</summary>
         public bool ModelAppliedByConfig { get; set; }
 
+        /// <summary>true: the models the session offers are named differently from the model setting (Goose: "gpt-4o" against "provider/gpt-4o"), so they are neither remembered nor offered.</summary>
+        public bool SessionModelIdsDiffer { get; set; }
+
         /// <summary>
         /// true: the launch was set up by us (shell tools and file edits are forbidden by the configuration), so the engine's permission requests
         /// can be answered automatically: the write confirmation is given by the card in the host. false for engines that are not ours.
@@ -199,7 +202,7 @@ namespace NetIntelligentChat.Core.Rpc
             }
         }
 
-        private static void KillTree(Process process)
+        internal static void KillTree(Process process)
         {
             if (System.Environment.OSVersion.Platform == PlatformID.Win32NT)
             {

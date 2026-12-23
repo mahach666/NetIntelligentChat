@@ -64,6 +64,29 @@ namespace NetIntelligentChat.Core.Host
         IReadOnlyList<KeyValuePair<string, string>> FindInstalled(ChatSettings settings, ChatPaths paths, ChatProfile profile);
     }
 
+    /// <summary>An optional part of an engine module: what is known about an engine while it does not run, and news about its program.</summary>
+    public interface IEngineCatalog
+    {
+        /// <summary>The models remembered from the last start or check. Reads a small file; never null.</summary>
+        EngineState Known(string engineId, ChatPaths paths);
+
+        /// <summary>
+        /// Compares the program of the selected engine with the newest published version. The answer has an install action when the chat can update it;
+        /// the caller has to end the running program before the action. Null: this engine has nothing to compare.
+        /// </summary>
+        System.Threading.Tasks.Task<ChatUpdate> CheckUpdateAsync(EngineUpdateContext context, System.Threading.CancellationToken cancellation);
+    }
+
+    /// <summary>Everything the check for a newer engine program needs from the host.</summary>
+    public sealed class EngineUpdateContext
+    {
+        public ChatSettings Settings { get; set; }
+        public ChatPaths Paths { get; set; }
+        public ChatProfile Profile { get; set; }
+        public Func<HttpClient> Http { get; set; }
+        public Action<string, object> Log { get; set; }
+    }
+
     /// <summary>Everything a tool module receives from the host.</summary>
     public sealed class ToolModuleContext
     {

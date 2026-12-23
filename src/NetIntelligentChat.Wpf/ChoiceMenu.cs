@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -34,6 +35,9 @@ namespace NetIntelligentChat.Wpf
         public string Title { get; }
         public string Description { get; }
         public string AutomationId { get; }
+
+        public bool SameAs(ChoiceOption other) =>
+            Id == other.Id && Icon == other.Icon && IconBrush == other.IconBrush && Title == other.Title && Description == other.Description && AutomationId == other.AutomationId;
     }
 
     /// <summary>
@@ -45,6 +49,7 @@ namespace NetIntelligentChat.Wpf
         private readonly Popup _popup;
         private readonly Border _panel;
         private readonly StackPanel _rows = new StackPanel { Margin = new Thickness(4, 0, 4, 4) };
+        private readonly TextBlock _note = new TextBlock { FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 10), Visibility = Visibility.Collapsed };
         private readonly TextBlock _chipText = new TextBlock { FontSize = Ui.Small, VerticalAlignment = VerticalAlignment.Center };
         private readonly FrameworkElement _chipIconHost;
         private readonly ContentControl _chipIcon = new ContentControl { VerticalAlignment = VerticalAlignment.Center };
@@ -94,23 +99,14 @@ namespace NetIntelligentChat.Wpf
 
             var stack = new StackPanel();
             stack.Children.Add(top);
-            stack.Children.Add(_rows);
+            stack.Children.Add(_note.Themed(TextBlock.ForegroundProperty, "Muted"));
+            stack.Children.Add(new ScrollViewer { Content = _rows, MaxHeight = 400, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+            stack.Children.Add(Footer);
 
-            _panel = new Border
-            {
-                Width = width,
-                CornerRadius = new CornerRadius(Ui.RadiusComposer),
-                BorderThickness = new Thickness(1),
-                Margin = new Thickness(14, 14, 14, 10), // margins are needed for the shadow: the list window is transparent, and without margins it would be clipped
-                Child = stack,
-                Effect = new DropShadowEffect { BlurRadius = 20, ShadowDepth = 4, Direction = 270, Opacity = 0.3, Color = Colors.Black },
-            }.Themed(Border.BackgroundProperty, "Raised").Themed(Border.BorderBrushProperty, "BorderStrong");
-            TextElement.SetFontFamily(_panel, UiKit.Font);
-            TextElement.SetFontSize(_panel, 13);
-            _panel.SetResourceReference(TextElement.ForegroundProperty, "Text");
+            _panel = CreatePanel(stack, width);
             KeyboardNavigation.SetDirectionalNavigation(_rows, KeyboardNavigationMode.Cycle);
-            KeyboardNavigation.SetTabNavigation(_rows, KeyboardNavigationMode.Cycle);
-            ChatTheme.Attach(_panel);
+            KeyboardNavigation.SetTabNavigation(_rows, KeyboardNavigationMode.Continue);
+            KeyboardNavigation.SetTabNavigation(stack, KeyboardNavigationMode.Cycle);
             _panel.PreviewKeyDown += (s, e) =>
             {
                 if (e.Key == Key.Escape)
@@ -121,17 +117,55 @@ namespace NetIntelligentChat.Wpf
                 }
             };
 
-            _popup = new Popup
+            _popup = CreatePopup(Chip, _panel);
+            _popup.Opened += (s, e) =>
             {
-                PlacementTarget = Chip,
-                Placement = PlacementMode.Top,
-                StaysOpen = false,
-                AllowsTransparency = true,
-                PopupAnimation = PopupAnimation.Fade,
-                VerticalOffset = 6,
-                Child = _panel,
+                FocusSelected();
+                Opened?.Invoke();
             };
-            _popup.Opened += (s, e) => FocusSelected();
+        }
+
+        /// <summary>The frame of a list window with its shadow, shared by the windows that open from the buttons under the input box.</summary>
+        internal static Border CreatePanel(UIElement content, double width)
+        {
+            var panel = new Border
+            {
+                Width = width,
+                CornerRadius = new CornerRadius(Ui.RadiusComposer),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(14, 14, 14, 10), // margins are needed for the shadow: the list window is transparent, and without margins it would be clipped
+                Child = content,
+                Effect = new DropShadowEffect { BlurRadius = 20, ShadowDepth = 4, Direction = 270, Opacity = 0.3, Color = Colors.Black },
+            }.Themed(Border.BackgroundProperty, "Raised").Themed(Border.BorderBrushProperty, "BorderStrong");
+            TextElement.SetFontFamily(panel, UiKit.Font);
+            TextElement.SetFontSize(panel, 13);
+            panel.SetResourceReference(TextElement.ForegroundProperty, "Text");
+            ChatTheme.Attach(panel);
+            return panel;
+        }
+
+        internal static Popup CreatePopup(Button chip, UIElement panel) => new Popup
+        {
+            PlacementTarget = chip,
+            Placement = PlacementMode.Top,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            PopupAnimation = PopupAnimation.Fade,
+            VerticalOffset = 6,
+            Child = panel,
+        };
+
+        /// <summary>The list was opened.</summary>
+        public event Action Opened;
+
+        /// <summary>Buttons under the list; empty by default.</summary>
+        public WrapPanel Footer { get; } = new WrapPanel { Margin = new Thickness(8, 0, 8, 6) };
+
+        /// <summary>A line above the options: what the list is waiting for or what went wrong. Empty: no line.</summary>
+        public void SetNote(string text)
+        {
+            _note.Text = text ?? "";
+            _note.Visibility = _note.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
         /// <summary>A button in the panel under the input box.</summary>
@@ -149,10 +183,18 @@ namespace NetIntelligentChat.Wpf
         /// <summary>Sets the options and the selected one. The button caption is taken from the selected one.</summary>
         public void SetOptions(IReadOnlyList<ChoiceOption> options, string selectedId)
         {
-            _options = options ?? new ChoiceOption[0];
+            options = options ?? new ChoiceOption[0];
+            if (_rows.Children.Count > 0 && selectedId == _selected && options.Count == _options.Count && options.Zip(_options, (a, b) => a.SameAs(b)).All(same => same))
+                return; // new buttons would lose a click that has just begun and the place of the keyboard focus
+
+            _options = options;
             _selected = selectedId;
+            var focused = _rows.IsKeyboardFocusWithin;
+            var place = (Keyboard.FocusedElement as Button)?.Tag;
             Rebuild();
             UpdateChip();
+            if (focused)
+                FocusRow(place); // an open list was filled anew
         }
 
         /// <summary>The button caption: the name of the selected option, and in a narrow window only the icon.</summary>
@@ -256,7 +298,7 @@ namespace NetIntelligentChat.Wpf
                 grid.Children.Add(check);
             }
 
-            var button = new Button { Content = grid, Padding = new Thickness(10, 9, 8, 9), Margin = new Thickness(0, 1, 0, 1), Tag = option.Id }.Styled("RowButton");
+            var button = new Button { Content = grid, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 9, 8, 9), Margin = new Thickness(0, 1, 0, 1), Tag = option.Id }.Styled("RowButton");
             if (selected)
                 button.SetResourceReference(Control.BackgroundProperty, "Hover");
             if (!string.IsNullOrEmpty(option.AutomationId))
@@ -272,18 +314,13 @@ namespace NetIntelligentChat.Wpf
             return button;
         }
 
-        private void FocusSelected()
+        private void FocusSelected() => FocusRow(_selected);
+
+        /// <summary>Moves the focus to the row of this option; if there is none, to the selected one, else to the first.</summary>
+        private void FocusRow(object id)
         {
-            foreach (var child in _rows.Children)
-            {
-                if (child is Button button && Equals(button.Tag, _selected))
-                {
-                    button.Focus();
-                    return;
-                }
-            }
-            if (_rows.Children.Count > 0 && _rows.Children[0] is Button first)
-                first.Focus();
+            var rows = _rows.Children.OfType<Button>().ToArray();
+            (rows.FirstOrDefault(r => Equals(r.Tag, id)) ?? rows.FirstOrDefault(r => Equals(r.Tag, _selected)) ?? rows.FirstOrDefault())?.Focus();
         }
 
         private static Border KeyCap(string text) =>

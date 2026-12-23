@@ -218,7 +218,7 @@ namespace NetIntelligentChat.Wpf
             }
             AddExternalTab();
             _tabs.Items.Add(_generalTab);
-            if (_host.Updates != null) AddUpdatesTab();
+            if (_host.Updates != null || _host.EngineUpdates != null) AddUpdatesTab();
             // A tab that is hidden for the chosen engine must never stay selected: the control selects its first tab (the model tab) by itself when the
             // window opens, and with an external program that left the built-in provider's page on screen with no tab marked.
             _tabs.SelectionChanged += (s, e) =>
@@ -1186,7 +1186,7 @@ namespace NetIntelligentChat.Wpf
             result.AlwaysShowEffort = _alwaysEffort.IsChecked == true;
             result.AllowedDatabases = _allowedDatabases.Text.Trim();
             result.ExtraInstructions = _instructions.Text.Trim();
-            if (_host.Updates != null) result.CheckHostUpdates = _autoUpdates.IsChecked == true;
+            if (_updatesTab != null) result.CheckHostUpdates = _autoUpdates.IsChecked == true;
             result.SaveHistory = _saveHistory.IsChecked == true;
             result.HistoryMaxChats = ParseInt(_maxChats.Text, _settings.HistoryMaxChats, 10, 5000);
             return result;

@@ -81,6 +81,11 @@ namespace NetIntelligentChat.UiPreview
                 failures += Run(theme + "-modes", () => Scenarios.Modes(work, theme, output, "en"));
                 failures += Run(theme + "-effort", () => Scenarios.Effort(work, theme, output, "en"));
             }
+            foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
+                failures += Run(theme + "-engine-controls", () => Scenarios.EngineControls(work, theme, output, "en"));
+            failures += Run("ru-light-engine-controls", () => Scenarios.EngineControls(work, ThemeModes.Light, output, "ru"));
+            failures += Run("engine-choice", () => Scenarios.EngineChoiceIsSaved(work));
+            failures += Run("engine-lists", () => Scenarios.EngineListsStayQuiet(work));
             // Russian interface: snapshots and a check that no phrase stayed in English (except the sample data).
             failures += Run("ru-light-welcome", () => Scenarios.LocalizedWelcome(work, ThemeModes.Light, output, "ru"));
             failures += Run("ru-dark-modes", () => Scenarios.Modes(work, ThemeModes.Dark, output, "ru"));
@@ -1139,6 +1144,127 @@ namespace NetIntelligentChat.UiPreview
             var view = new ChatView(host);
             return Holder(view.PreviewEffortMenu(), 480);
         }
+
+        /// <summary>An external engine: the model, the effort and the limits under the input box, wide and narrow, and the two lists.</summary>
+        public static void EngineControls(string work, string theme, string output, string language)
+        {
+            var name = Prefix(language) + theme + "-engine";
+            Capture(EngineView(work, theme, language), 1280, 820, Path.Combine(output, name + ".png"));
+            Capture(EngineView(work, theme, language), 420, 700, Path.Combine(output, name + "-narrow.png"));
+            Capture(Holder(EngineView(work, theme, language).PreviewEngineModels(), 520), 520, 620, Path.Combine(output, name + "-models.png"));
+            Capture(Holder(EngineView(work, theme, language).PreviewEffortMenu(), 480), 480, 560, Path.Combine(output, name + "-effort.png"));
+            Capture(Holder(EngineView(work, theme, language).PreviewEngineLimits(), 460), 460, 380, Path.Combine(output, name + "-limits.png"));
+        }
+
+        private static ChatView EngineView(string work, string theme, string language)
+        {
+            var host = CreateHost(work, theme, configured: true, language: language, engine: "claude-code");
+            host.SetEngineChoice("claude-code", "opus", "xhigh");
+            var view = new ChatView(host);
+            view.PreviewEngineState(SampleEngine());
+            return view;
+        }
+
+        private static EngineState SampleEngine()
+        {
+            var levels = new[] { "low", "medium", "high", "xhigh", "max" }.Select(e => new EngineChoice { Id = e }).ToArray();
+            return new EngineState
+            {
+                DefaultModelId = "default",
+                HasLimits = true,
+                LimitsAt = DateTime.UtcNow,
+                Models = new[]
+                {
+                    new EngineModel { Id = "default", Name = "Default (recommended)", Description = "Opus 5.5 with 1M context", Efforts = levels },
+                    new EngineModel { Id = "opus", Name = "Opus", Description = "Opus 5.5: most capable for complex work", Efforts = levels },
+                    new EngineModel { Id = "sonnet", Name = "Sonnet", Description = "Sonnet 5.5: best for everyday tasks", Efforts = levels },
+                    new EngineModel { Id = "haiku", Name = "Haiku", Description = "Haiku 4.5: fastest for quick answers", Efforts = new EngineChoice[0] },
+                }.Concat(Enumerable.Range(1, 8).Select(i => new EngineModel { Id = "older-" + i, Name = "Older model " + i, Efforts = levels })).ToArray(),
+                Limits = new[]
+                {
+                    new EngineLimit { Id = "five_hour", Name = Loc.T("5 hours"), UsedPercent = 32, ResetsAt = DateTime.UtcNow.AddMinutes(192) },
+                    new EngineLimit { Id = "seven_day", Name = Loc.T("Week"), UsedPercent = 94, ResetsAt = DateTime.UtcNow.AddHours(85), Level = EngineLimitLevel.Critical },
+                    new EngineLimit { Id = "seven_day_opus", Name = Loc.F("Week, {0}", "Opus"), UsedPercent = 81, ResetsAt = DateTime.UtcNow.AddHours(85), Level = EngineLimitLevel.Warning },
+                },
+            };
+        }
+
+        /// <summary>A pick is saved at once, without the restart that a change in the settings means; an effort the new model does not have is dropped.</summary>
+        public static void EngineChoiceIsSaved(string work)
+        {
+            var host = CreateHost(work, ThemeModes.Light, configured: true, engine: "claude-code");
+            var restarted = false;
+            host.SettingsChanged += (s, e) => restarted = true;
+            var view = new ChatView(host);
+            view.PreviewEngineState(SampleEngine());
+            view.PreviewChooseForEngine("opus", null);
+            view.PreviewChooseForEngine(null, "max");
+            if (host.Settings.ModelId != "opus" || host.Settings.EffortId != "max" || host.Settings.EngineValues("claude-code").EffortId != "max")
+                throw new InvalidOperationException("the choice was not saved");
+            if (new ChatSettingsStore(host.Paths.SettingsFile, new PlainSecretProtector()).Load().EffortId != "max")
+                throw new InvalidOperationException("the choice is not in the file");
+            view.PreviewChooseForEngine("haiku", null);
+            if (host.Settings.ModelId != "haiku" || host.Settings.EffortId != "")
+                throw new InvalidOperationException("an effort the model does not have was kept");
+            view.PreviewChooseForEngine("", null);
+            if (host.Settings.ModelId != "" || restarted)
+                throw new InvalidOperationException("back to the default model, without a restart");
+        }
+
+        /// <summary>News of the engine leave the rows of an open list alone, and an engine that cannot be started says so in the list, not in the conversation.</summary>
+        public static void EngineListsStayQuiet(string work)
+        {
+            var view = new ChatView(CreateHost(work, ThemeModes.Light, configured: true, engine: "claude-code"));
+            view.PreviewEngineState(SampleEngine());
+            var panel = view.PreviewEngineModels();
+            var rows = Rows(panel);
+            view.PreviewEngineState(SampleEngine());
+            if (rows.Length < 12 || !rows.SequenceEqual(Rows(panel)))
+                throw new InvalidOperationException("the same models were drawn anew");
+
+            var conversation = Untranslated.Texts(view).ToArray();
+            var list = Untranslated.Texts(panel).ToArray();
+            view.PreviewAskEngine();
+            view.PreviewAskEngine();
+            var added = Untranslated.Texts(view).Except(conversation).Where(t => !t.ToString().Contains("[Popup]")).ToArray(); // the other lists show it too
+            if (added.Length != 0)
+                throw new InvalidOperationException("the problem is in the conversation: " + string.Join(" | ", added));
+            if (!Untranslated.Texts(panel).Except(list).Any())
+                throw new InvalidOperationException("the problem is not in the list");
+
+            // An error nobody expected must not reach the window of the host, and the engine is asked again the next time.
+            var broken = new BrokenEngine();
+            using var host = new ChatHostBuilder(new ChatProfile(), Dispatcher.CurrentDispatcher)
+                .DataRoot(Path.Combine(work, Guid.NewGuid().ToString("N")))
+                .Protector(new PlainSecretProtector())
+                .Defaults(() => new ChatSettings { EngineId = RecordingEngine.EngineId })
+                .Tools(s => new ToolSet(s.Mode, s.Confirmations))
+                .Module(broken)
+                .Build();
+            view = new ChatView(host);
+            panel = view.PreviewEngineModels();
+            view.PreviewAskEngine();
+            view.PreviewAskEngine();
+            if (broken.Asked != 2 || !Untranslated.Texts(panel).Any(t => t.ToString().Contains("the pipe is taken")))
+                throw new InvalidOperationException("the list does not tell the problem or waits forever, asked: " + broken.Asked);
+        }
+
+        private sealed class BrokenEngine : IEngineModule
+        {
+            public string Id => "broken-engine";
+            public int Asked { get; private set; }
+            public bool Handles(string engineId) => engineId == RecordingEngine.EngineId;
+
+            public IAgentConnection CreateConnection(EngineModuleContext context)
+            {
+                Asked++;
+                throw new IOException("the pipe is taken");
+            }
+        }
+
+        private static Button[] Rows(DependencyObject panel) =>
+            LogicalTreeHelper.GetChildren(panel).OfType<DependencyObject>()
+                .SelectMany(c => c is Button button ? new[] { button } : Rows(c)).ToArray();
 
         /// <summary>The whole chat shell with the row of buttons under the input box (model, reasoning, mode, access) in another language.</summary>
         public static void LocalizedWelcome(string work, string theme, string output, string language, bool check = true)

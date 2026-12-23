@@ -17,10 +17,13 @@ namespace NetIntelligentChat.Core.Claude
     /// A conversation with the <c>claude</c> program installed on the computer. The program is started as it is, with the sign-in the user made in it: the chat
     /// neither reads nor passes on an account token. Its own tools are off (see <see cref="ClaudeProfile"/>); it gets the application's tools through the bridge.
     /// </summary>
-    public sealed class ClaudeAgentConnection : IAttachmentAgent
+    public sealed class ClaudeAgentConnection : IAttachmentAgent, IEngineControls
     {
         private const string Allow = "allow";
         private const string Reject = "reject";
+        private static readonly TimeSpan LimitsTimeout = TimeSpan.FromSeconds(20);
+        private static readonly TimeSpan LimitsPause = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan LimitsAge = TimeSpan.FromMinutes(5);
 
         private readonly EngineLaunch _launch;
         private readonly AcpConnectionOptions _options;
@@ -29,7 +32,11 @@ namespace NetIntelligentChat.Core.Claude
         private readonly object _gate = new object();
         private readonly string _toolPrefix;
         private readonly HashSet<string> _readTools;
+        private readonly EngineStateHolder _state;
 
+        private string _model; // the user's choice, also for the next start
+        private string _effort;
+        private DateTime _limitsAsked;
         private EngineProcess _engine;
         private ClaudeStream _stream;
         private Turn _turn;
@@ -62,9 +69,17 @@ namespace NetIntelligentChat.Core.Claude
             _log = log;
             _toolPrefix = ClaudeProfile.ToolPrefix(options.ToolServerName);
             _readTools = new HashSet<string>(options.ReadTools ?? new string[0], StringComparer.Ordinal);
+            _model = Clean(options.ModelId);
+            _effort = Clean(options.EffortId);
+            _state = new EngineStateHolder(options.Known, () => StateChanged?.Invoke());
+            _state.Update(ShowChoice);
         }
 
         public string DisplayName => _launch.DisplayName;
+
+        public EngineState State => _state.Current;
+
+        public event Action StateChanged;
 
         public bool IsStarted
         {
@@ -74,6 +89,9 @@ namespace NetIntelligentChat.Core.Claude
                     return _ready && _engine != null && !_engine.HasExited;
             }
         }
+
+        /// <summary>The program never opens a sign-in by itself, so both starts are the same.</summary>
+        public Task PrepareAsync(CancellationToken cancellation) => StartAsync(cancellation);
 
         public async Task StartAsync(CancellationToken cancellation)
         {
@@ -158,8 +176,175 @@ namespace NetIntelligentChat.Core.Claude
             _log?.Invoke("engine-ready", new { info.Version, info.SignedIn, key = info.KeySource != null });
             if (!info.SignedIn)
                 throw new AgentException(NeedsSignIn(), true);
+            _state.Update(state =>
+            {
+                state.Version = info.Version;
+                if (info.Models.Length != 0)
+                {
+                    state.Models = info.Models.Select(m => m.ToEngineModel()).ToArray();
+                    state.DefaultModelId = ClaudeInfo.DefaultModel(info.Models.Select(m => m.Id));
+                }
+                ShowChoice(state);
+            });
+            _options.RememberModels?.Invoke(info.Models);
+            await ReapplyChoiceAsync(stream, cancellation).ConfigureAwait(false);
             lock (_gate)
+            {
                 _ready = ReferenceEquals(_stream, stream);
+                _limitsAsked = default(DateTime);
+            }
+            _ = RefreshLimitsAsync(CancellationToken.None);
+        }
+
+        // ---- model, effort and limits ----
+
+        private static string Clean(string id) => string.IsNullOrWhiteSpace(id) || id.Trim() == ClaudeInfo.Default ? "" : id.Trim();
+
+        private void ShowChoice(EngineState state)
+        {
+            state.ChosenModelId = _model;
+            state.ModelId = _model.Length == 0 ? state.DefaultModelId : _model;
+            state.EffortId = _effort.Length == 0 ? null : _effort;
+        }
+
+        /// <summary>The program is started with the choice the connection was created with; what was chosen since then has to be told again.</summary>
+        private async Task ReapplyChoiceAsync(ClaudeStream stream, CancellationToken cancellation)
+        {
+            var model = _model;
+            var effort = _effort;
+            _model = Clean(_options.ModelId);
+            _effort = Clean(_options.EffortId);
+            try
+            {
+                try
+                {
+                    await ApplyAsync(stream, model, _effort, cancellation).ConfigureAwait(false);
+                }
+                catch (ClaudeControlException ex)
+                {
+                    _log?.Invoke("engine-choice-failed", new { model, ex.Message });
+                    _sink.Notice(Loc.F("The engine did not accept the model choice: {0}", ex.Message));
+                }
+                try
+                {
+                    await ApplyAsync(stream, _model, effort, cancellation).ConfigureAwait(false); // also when the model was refused
+                }
+                catch (ClaudeControlException ex)
+                {
+                    _log?.Invoke("engine-choice-failed", new { effort, ex.Message });
+                    _sink.Notice(Loc.F("The engine did not accept the reasoning effort “{0}”, the default one is used.", effort));
+                }
+            }
+            catch
+            {
+                _model = model; // the start itself failed: the next one has to apply the choice again
+                _effort = effort;
+                throw;
+            }
+            finally
+            {
+                _state.Update(ShowChoice);
+            }
+        }
+
+        /// <summary>Each part is remembered as soon as the program has accepted it, so a refusal of the second one leaves the true state.</summary>
+        private async Task ApplyAsync(ClaudeStream stream, string model, string effort, CancellationToken cancellation)
+        {
+            if (model != _model)
+            {
+                await stream.SetModelAsync(model.Length == 0 ? ClaudeInfo.Default : model, cancellation).ConfigureAwait(false);
+                _model = model;
+            }
+            if (effort != _effort)
+            {
+                await stream.SetEffortAsync(effort.Length == 0 ? null : effort, cancellation).ConfigureAwait(false);
+                _effort = effort;
+            }
+        }
+
+        public async Task<bool> ChooseAsync(string modelId, string effortId, CancellationToken cancellation)
+        {
+            var model = Clean(modelId);
+            var effort = Clean(effortId);
+            if (effort.Length != 0 && State.FindModel(model)?.Efforts?.All(e => e.Id != effort) == true)
+                effort = ""; // the program would drop it without a word
+            ClaudeStream stream;
+            lock (_gate)
+                stream = _ready ? _stream : null;
+            if (stream != null)
+            {
+                try
+                {
+                    await ApplyAsync(stream, model, effort, cancellation).ConfigureAwait(false);
+                }
+                catch (ClaudeControlException ex)
+                {
+                    _log?.Invoke("engine-choice-failed", new { model, effort, ex.Message });
+                    _state.Update(ShowChoice);
+                    if (ex.Unknown)
+                        return false;
+                    throw new AgentException(Loc.F("The engine did not accept the model choice: {0}", ex.Message), false, ex);
+                }
+                catch (PeerClosedException ex)
+                {
+                    _log?.Invoke("engine-choice-late", ex.Message); // the program is gone; the next message starts it with this choice
+                }
+            }
+            _log?.Invoke("engine-choice", new { model, effort });
+            _model = model;
+            _effort = effort;
+            _state.Update(ShowChoice);
+            return true;
+        }
+
+        public async Task RefreshLimitsAsync(CancellationToken cancellation)
+        {
+            ClaudeStream stream;
+            lock (_gate)
+            {
+                stream = _ready ? _stream : null;
+                if (stream == null || !State.HasLimits || DateTime.UtcNow - _limitsAsked < LimitsPause)
+                    return;
+                _limitsAsked = DateTime.UtcNow;
+            }
+            try
+            {
+                using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
+                {
+                    limit.CancelAfter(LimitsTimeout);
+                    var limits = ClaudeLimits.Read(await stream.GetUsageAsync(limit.Token).ConfigureAwait(false));
+                    _state.Update(state =>
+                    {
+                        state.HasLimits = limits != null;
+                        state.Limits = limits;
+                        state.LimitsAt = DateTime.UtcNow;
+                    });
+                }
+            }
+            catch (ClaudeControlException ex)
+            {
+                _log?.Invoke("engine-limits-failed", ex.Message);
+                if (ex.Unknown)
+                    _state.Update(state => state.HasLimits = state.Limits != null);
+            }
+            catch (Exception ex) when (ex is IOException || ex is OperationCanceledException)
+            {
+                _log?.Invoke("engine-limits-failed", ex.Message);
+            }
+        }
+
+        private void OnLimitsNews(JObject info)
+        {
+            var known = State.Limits;
+            var merged = ClaudeLimits.Merge(known, info);
+            if (ReferenceEquals(merged, known))
+                return;
+            _state.Update(state =>
+            {
+                state.HasLimits = true;
+                state.Limits = merged;
+                state.LimitsAt = state.LimitsAt ?? DateTime.UtcNow;
+            });
         }
 
         private string NeedsSignIn() => Loc.F("{0} needs you to sign in first. Open the chat settings, choose this engine and press Sign in.", _launch.DisplayName);
@@ -187,6 +372,8 @@ namespace NetIntelligentChat.Core.Claude
                     if (!turn.Result.Task.IsCompleted)
                         throw new PeerClosedException("The connection was closed by the other side");
                     var end = ClaudeTurnResult.Parse(await turn.Result.Task.ConfigureAwait(false), turn.Interrupted);
+                    if (end.Error != null || State.LimitsAt == null || DateTime.UtcNow - State.LimitsAt > LimitsAge)
+                        _ = RefreshLimitsAsync(CancellationToken.None);
                     if (end.Error == null)
                         return end.StopReason;
 
@@ -298,6 +485,11 @@ namespace NetIntelligentChat.Core.Claude
             {
                 if (ClaudeJson.Text(message["subtype"]) == "init")
                     CheckTools(message["mcp_servers"] as JArray);
+                return;
+            }
+            if (type == "rate_limit_event")
+            {
+                OnLimitsNews(message["rate_limit_info"] as JObject);
                 return;
             }
             if (turn == null || ClaudeJson.Text(message["parent_tool_use_id"]) != null)

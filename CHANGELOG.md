@@ -4,6 +4,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- The **model** and the **reasoning effort** of an external engine are chosen under the input box. The choice applies to the next answer, the conversation goes on, and it is remembered per engine. The lists show what the engine itself offers; for Claude this includes the Extra high and Maximum efforts.
+- The **usage limits** of the account an external engine works with: the button under the input box shows the limit that ends first, its panel shows all of them and when they renew. Works with Claude under a subscription and with ACP engines that announce their quota.
+- The **Updates** tab also checks the program of the selected external engine and installs a newer version after a confirmation. The chat's own copy and `claude` are updated from the chat.
+- `IEngineControls` for agent connections, `IEngineCatalog` for engine modules, `ChatSettings.EffortId`.
+
+### Changed
+
+- The button with the engine's name shows only the name: the model has a button of its own.
+- The **Updates** tab is there with an external engine even when the host has no update check of its own. **Check for updates when the chat opens** (off by default) covers both.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

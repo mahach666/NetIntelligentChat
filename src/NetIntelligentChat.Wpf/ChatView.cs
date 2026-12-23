@@ -116,6 +116,7 @@ namespace NetIntelligentChat.Wpf
             SnapsToDevicePixels = true;
             host.Mode.Changed += OnModeChangedElsewhere;
             host.EffortChanged += OnEffortChangedElsewhere;
+            host.EngineReleasing += OnEngineReleasing;
             host.AccessChanged += OnAccessChangedElsewhere;
             InstallDropHandlers();
             BuildUi();
@@ -288,6 +289,7 @@ namespace NetIntelligentChat.Wpf
             _modeMenu.Chip.Visibility = _host.Profile.ShowWriteToggle ? Visibility.Visible : Visibility.Collapsed;
             _effortMenu = new ChoiceMenu(Loc.T("Model effort"), null, null, OnEffortPicked, 360);
             AutomationProperties.SetAutomationId(_effortMenu.Chip, UiIds.Effort);
+            BuildEngineControls();
 
             _accessText = new TextBlock { FontSize = Ui.Small, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Muted");
             var accessRow = new StackPanel { Orientation = Orientation.Horizontal };
@@ -317,7 +319,9 @@ namespace NetIntelligentChat.Wpf
             AddComposerActions(chips);
             chips.Children.Add(_picker.Chip);
             chips.Children.Add(_engineChip);
+            chips.Children.Add(_engineModels.Chip);
             chips.Children.Add(_effortMenu.Chip);
+            chips.Children.Add(_engineLimits.Chip);
             chips.Children.Add(_modeMenu.Chip);
             chips.Children.Add(_accessChip);
             var actions = new Grid { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 0) };
@@ -329,6 +333,8 @@ namespace NetIntelligentChat.Wpf
             toolbar.Children.Add(_picker.Popup);
             toolbar.Children.Add(_modeMenu.Popup);
             toolbar.Children.Add(_effortMenu.Popup);
+            toolbar.Children.Add(_engineModels.Popup);
+            toolbar.Children.Add(_engineLimits.Popup);
 
             var cardContent = new StackPanel();
             _goalPanel = new StackPanel();
@@ -378,6 +384,8 @@ namespace NetIntelligentChat.Wpf
             _picker.Close();
             _modeMenu.Close();
             _effortMenu.Close();
+            _engineModels.Close();
+            _engineLimits.Close();
             BuildUi();
             ApplySidebar();
             _input.Text = text;
@@ -443,21 +451,21 @@ namespace NetIntelligentChat.Wpf
                 .Styled("GhostButton");
             AutomationProperties.SetAutomationId(settings, UiIds.Settings);
             AutomationProperties.SetName(settings, Loc.T("Settings"));
-            if (_host.Updates != null)
-                settings.Loaded += async (s, e) =>
+            settings.Loaded += async (s, e) =>
+            {
+                foreach (var updates in new[] { _host.Updates, _host.EngineUpdates })
                 {
-                    var updates = _host.Updates;
-                    if (_host.Settings.CheckHostUpdates && updates.Current == null && !updates.Busy)
-                    {
-                        try { await updates.CheckAsync(false); }
-                        catch (OperationCanceledException) { return; }
-                        catch (Exception ex) { _host.Log.Write("update-check", new { error = ex.GetType().Name }); }
-                    }
-                    if (updates.Current?.InstallAsync != null)
-                        settings.Content = UiKit.IconWithText("sliders", Loc.T("Update available"), 15, Ui.Body, "Text");
-                };
-            settings.Click += (s, e) => RunGuarded(() => OpenSettings(_host.Updates?.Current?.InstallAsync != null ? "updates" : null, () =>
-                settings.Content = UiKit.IconWithText("sliders", (_host.Updates?.Current?.InstallAsync != null ? Loc.T("Update available") : Loc.T("Settings")), 15, Ui.Body, "Text")));
+                    if (updates == null || !_host.Settings.CheckHostUpdates || updates.Current != null || updates.Busy)
+                        continue;
+                    try { await updates.CheckAsync(false); }
+                    catch (OperationCanceledException) { return; }
+                    catch (Exception ex) { _host.Log.Write("update-check", new { error = ex.GetType().Name }); }
+                }
+                UpdateEngineControls();
+            };
+            settings.Click += (s, e) => RunGuarded(() => OpenSettings(UpdateOffered ? "updates" : null, UpdateEngineControls));
+            _settingsButton = settings;
+            _updateShown = false;
             var clear = new Button { Content = Icons.Create("trash", 15, "Muted"), Width = 34, Height = 34, ToolTip = UiKit.Tip(Loc.T("Clear history…")) }
                 .Styled("IconButton");
             AutomationProperties.SetName(clear, Loc.T("Clear history"));
@@ -928,13 +936,20 @@ namespace NetIntelligentChat.Wpf
 
         private bool EnsureSession()
         {
-            if (_session != null)
+            var problem = OpenSession();
+            if (problem == null)
                 return true;
+            Add(MessageFactory.Error(problem));
+            return false;
+        }
+
+        /// <summary>Returns why there can be no session; null: it is there.</summary>
+        private string OpenSession()
+        {
+            if (_session != null)
+                return null;
             if (!_host.ContextAllowed)
-            {
-                Add(MessageFactory.Error(string.Format(_host.Profile.Branding.ContextDisabledFormat, _host.Context.Name, _host.Settings.AllowedDatabases)));
-                return false;
-            }
+                return string.Format(_host.Profile.Branding.ContextDisabledFormat, _host.Context.Name, _host.Settings.AllowedDatabases);
             try
             {
                 var settings = _host.Settings;
@@ -953,15 +968,16 @@ namespace NetIntelligentChat.Wpf
                 _pendingRestore = null;
 
                 _connection = connection;
+                WatchEngine(connection, generation);
+                _engineProblem = null;
                 _sessionEngine = settings.EngineId;
                 _session = new ChatSession(connection, _recorder, _host.Log.Write);
-                return true;
+                return null;
             }
             catch (EngineConfigurationException ex)
             {
                 _recorder = null;
-                Add(MessageFactory.Error(ex.Message));
-                return false;
+                return ex.Message;
             }
         }
 
@@ -1058,6 +1074,11 @@ namespace NetIntelligentChat.Wpf
 
         private void OnEffortPicked(string effort)
         {
+            if (External)
+            {
+                ChooseForEngine(null, effort);
+                return;
+            }
             var settings = _host.Settings;
             _host.SetEffort(settings.BuiltIn.Id, settings.ModelId, effort);
             SetStatus(effort.Length == 0
@@ -1069,15 +1090,17 @@ namespace NetIntelligentChat.Wpf
 
         /// <summary>
         /// The reasoning button is only for the built-in agent and only where choosing makes sense: the model looks like a reasoning one, a choice was already made
-        /// or the user turned on the display for all models. For external engines the parameter is not passed.
+        /// or the user turned on the display for all models. External engines tell their efforts themselves (<see cref="UpdateEngineEffort"/>).
         /// </summary>
         private void UpdateEffortMenu()
         {
+            if (External)
+                return;
+            _effortMenu.SetNote("");
             var settings = _host.Settings;
-            var builtIn = settings.EngineId == EngineIds.BuiltIn;
             var model = (settings.ModelId ?? "").Trim();
             var chosen = settings.GetEffort(settings.BuiltIn.Id, model);
-            var show = builtIn && model.Length > 0 && (settings.AlwaysShowEffort || chosen.Length > 0 || ReasoningEffort.Likely(model));
+            var show = model.Length > 0 && (settings.AlwaysShowEffort || chosen.Length > 0 || ReasoningEffort.Likely(model));
             _effortMenu.Chip.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             var options = EffortOptions();
             _effortMenu.SetOptions(options, chosen);
@@ -1161,11 +1184,10 @@ namespace NetIntelligentChat.Wpf
             _picker.Refresh();
             UpdateModeMenu();
             UpdateEffortMenu();
+            UpdateEngineControls();
             if (!builtIn)
             {
                 var text = EngineIds.DisplayName(settings.EngineId);
-                if (!string.IsNullOrWhiteSpace(settings.ModelId))
-                    text += " · " + settings.ModelId;
                 _engineText.Text = text;
                 AutomationProperties.SetName(_engineChip, Loc.F("Engine: {0}", text));
                 _engineChip.ToolTip = UiKit.Tip(Loc.T("External engine. Click to open Settings."));
@@ -1345,7 +1367,7 @@ namespace NetIntelligentChat.Wpf
             _recorder = null;
             _sessionEngine = null;
             if (old != null)
-                Task.Run(() => old.Dispose());
+                _closing = Task.Run(() => old.Dispose());
             _assistant = null;
             _toolLines.Clear();
             // Forgetting the dots is not enough: the element stays in the transcript and blinks forever.
@@ -1818,6 +1840,8 @@ namespace NetIntelligentChat.Wpf
             _picker.Compact(compact);
             _modeMenu.Compact(compact);
             _effortMenu.Compact(compact);
+            _engineModels.Compact(compact);
+            _engineLimits.Compact(compact);
         }
 
         /// <summary>Blinking dots under the conversation while the agent works, there is no answer text yet and no question to the user.</summary>
@@ -1873,6 +1897,7 @@ namespace NetIntelligentChat.Wpf
             _picker.Chip.IsEnabled = !busy;
             if (!busy)
                 _picker.Close();
+            UpdateEngineControls();
             UpdateSendEnabled();
             UpdateThinking();
         }
@@ -1964,6 +1989,7 @@ namespace NetIntelligentChat.Wpf
             _host.SettingsChanged -= OnSettingsChanged;
             _host.Mode.Changed -= OnModeChangedElsewhere;
             _host.EffortChanged -= OnEffortChangedElsewhere;
+            _host.EngineReleasing -= OnEngineReleasing;
             _host.AccessChanged -= OnAccessChangedElsewhere;
             ChatTheme.Changed -= OnThemeChanged;
             _settingsWindow?.Close();

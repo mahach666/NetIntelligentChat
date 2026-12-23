@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using NetIntelligentChat.Core.Acp;
 using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.Claude;
@@ -21,7 +23,7 @@ namespace NetIntelligentChat.Wpf.Modules
     /// It starts external programs, so in builds for companies that forbid that the module is not plugged in (or is excluded at build time:
     /// <c>NicWithExternalEngines=false</c>), and then only the built-in agent remains in the chat.
     /// </summary>
-    public sealed class ExternalEnginesModule : IEngineModule, IInstalledEngines, IDisposable
+    public sealed class ExternalEnginesModule : IEngineModule, IInstalledEngines, IEngineCatalog, IDisposable
     {
         private readonly Func<string> _bridgePath;
         private readonly SessionSecrets _secrets = new SessionSecrets();
@@ -49,6 +51,18 @@ namespace NetIntelligentChat.Wpf.Modules
             return catalog.Where(e => found.TryGetValue(e.Id, out var presence) && presence == EnginePresence.Installed)
                 .Select(e => new KeyValuePair<string, string>(e.Id, e.Name)).ToArray();
         }
+
+        public EngineState Known(string engineId, ChatPaths paths) =>
+            EngineModelCache.Known(paths, engineId, CliCatalog.Find(CliCatalog.Current, engineId)?.Protocol == EngineProtocol.ClaudeStream);
+
+        /// <summary>Looks through folders and reads files, so it works outside the UI thread.</summary>
+        public Task<ChatUpdate> CheckUpdateAsync(EngineUpdateContext context, CancellationToken cancellation) => Task.Run(() =>
+        {
+            var engine = CliCatalog.Find(CliCatalog.Current, context.Settings.EngineId);
+            return engine == null
+                ? Task.FromResult<ChatUpdate>(null)
+                : EngineUpdateCheck.CheckAsync(engine, EngineContexts.Create(context.Settings, context.Paths, context.Profile, null), context.Http, context.Log, cancellation);
+        }, cancellation);
 
         public IAgentConnection CreateConnection(EngineModuleContext context)
         {
@@ -92,6 +106,9 @@ namespace NetIntelligentChat.Wpf.Modules
                 Secrets = _secrets,
                 SystemPrompt = prompt,
                 ModelId = settings.ModelId,
+                EffortId = settings.EffortId,
+                Known = Known(settings.EngineId, context.Paths),
+                RememberModels = models => EngineModelCache.Save(context.Paths, settings.EngineId, models),
                 AskAgentPermissions = settings.AskAgentPermissions,
                 WorkingDirectory = context.Paths.Workspace,
                 ClientVersion = context.Version,

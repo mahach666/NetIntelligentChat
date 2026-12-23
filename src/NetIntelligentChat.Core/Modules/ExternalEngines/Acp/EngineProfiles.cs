@@ -331,6 +331,7 @@ namespace NetIntelligentChat.Core.Acp
                 RestrictedByUs = true,
                 SystemPromptDelivered = true,
                 ModelAppliedByConfig = true,
+                SessionModelIdsDiffer = true,
             };
         }
 
