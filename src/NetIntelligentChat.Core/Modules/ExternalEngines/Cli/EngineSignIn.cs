@@ -257,6 +257,7 @@ namespace NetIntelligentChat.Core.Acp
                 else
                     info.EnvironmentVariables[pair.Key] = pair.Value;
             }
+            CommandProcessor.FitPath(info);
 
             using (var process = Process.Start(info))
             {

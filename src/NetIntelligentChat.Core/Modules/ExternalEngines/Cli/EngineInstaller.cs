@@ -345,6 +345,7 @@ namespace NetIntelligentChat.Core.Acp
             };
             info.EnvironmentVariables["npm_config_update_notifier"] = "false";
             info.EnvironmentVariables["npm_config_fund"] = "false";
+            CommandProcessor.FitPath(info);
 
             var lines = new Queue<string>();
             void Keep(string line)
