@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 ### Added
 
 - The **model** and the **reasoning effort** of an external engine are chosen under the input box. The choice applies to the next answer, the conversation goes on, and it is remembered per engine. The lists show what the engine itself offers; for Claude this includes the Extra high and Maximum efforts.
@@ -275,7 +277,9 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.20...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.20...v0.2.0
 [0.1.20]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.19...v0.1.20
 [0.1.19]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.18...v0.1.19
 [0.1.18]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.17...v0.1.18
