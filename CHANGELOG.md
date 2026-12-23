@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-23
+
 ### Added
 
 - `AcpConnectionOptions.DescribeTool` and `TakeDeclined`, `McpServer.TakeDeclined`: labels and refusals of the application's tools for the Claude agent.
@@ -234,7 +236,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.19...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.20...HEAD
+[0.1.20]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.19...v0.1.20
 [0.1.19]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.18...v0.1.19
 [0.1.18]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.17...v0.1.18
 [0.1.17]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.16...v0.1.17
