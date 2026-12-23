@@ -493,7 +493,8 @@ namespace NetIntelligentChat.UiPreview
             host.ApplySettings(saved);
 
             Ask("second question", 2);
-            Require(clash.Calls == 1 && clash.OnUiThread == false, "The module was asked on the UI thread or not once: " + clash.Calls);
+            Require(clash.Calls == 1, "The module was not asked once: " + clash.Calls);
+            Require(clash.WindowAlive == true, "The window did not respond while the module was asked for its tools.");
             var tools = engine.Contexts[1].HostTools;
             Require(ReferenceEquals(tools, engine.Contexts[0].HostTools), "The engine tools must be one object for all connections.");
             Require(tools.ListTools().Select(t => t.Name).SequenceEqual(new[] { "get_title", "clash_list", "clash_count" }), "Unexpected engine tools: " + string.Join(", ", tools.ListTools().Select(t => t.Name)));
@@ -527,13 +528,17 @@ namespace NetIntelligentChat.UiPreview
             public string Description { get; }
             public Exception Error { get; set; }
             public int Calls { get; private set; }
-            public bool? OnUiThread { get; private set; }
+
+            /// <summary>Whether the UI thread went on working while the module described its tools.</summary>
+            public bool? WindowAlive { get; private set; }
+
+            private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
 
             public void DescribeTools(IChatToolBuilder tools)
             {
                 Calls++;
-                OnUiThread = Dispatcher.FromThread(Thread.CurrentThread) != null;
                 Thread.Sleep(300);
+                WindowAlive = !_ui.CheckAccess() && _ui.InvokeAsync(() => { }).Task.Wait(TimeSpan.FromSeconds(5));
                 if (Error != null)
                     throw Error;
                 tools.Read("count", "How many", ToolArgs.Schema(new JObject()), (_, _) => System.Threading.Tasks.Task.FromResult<object>("7"))
