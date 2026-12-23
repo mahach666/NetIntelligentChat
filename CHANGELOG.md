@@ -20,6 +20,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 
 - Choosing another engine for a conversation opened from the chat list started that engine without the earlier messages while they stayed on the screen. It now starts a new chat, in the settings as well.
+
+## [0.3.1] - 2026-12-23
+
+### Fixed
+
 - Programs installed by npm (Codex, Gemini and others) did not start when the `PATH` of the computer was longer than 8191 characters: `cmd.exe` ignores such a `PATH`, so their batch files did not find `node`. The chat now leaves missing and repeated folders out of a `PATH` close to that limit when it starts, signs in to or installs a program, and when it starts an MCP server.
 - The messages of `cmd.exe` in the error of an engine are readable on a Windows whose language is not English.
 
@@ -296,7 +301,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.20...v0.2.0
 [0.1.20]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.19...v0.1.20
