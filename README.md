@@ -14,7 +14,7 @@ A ready-made AI chat with an agent for desktop applications on .NET: Pilot, Revi
 
 ## What it does
 
-- **A modern WPF window without XAML files.** Light and dark themes, a chat list, the provider and model picker under the input box, formatted answers with tables and code, confirmation cards for every write.
+- **A modern WPF window without XAML files.** Light and dark themes, a chat list, one window under the input box for the provider or agent program, the model and the effort, formatted answers with tables and code, confirmation cards for every write.
 - **A built-in agent inside your process.** It talks to any provider with an OpenAI-compatible API (OpenRouter, OpenCode Go and Zen, your own gateway, a local model; the settings have ready templates), streams the answer and runs chains of tool calls. No external program is started unless you add the optional engines module.
 - **Your tools.** You describe the tools of your application once (`ToolSet`, or your own `IMcpToolProvider`). Reads are always available, every write goes through a confirmation card, and a model can never write when the user chose read-only mode.
 - **Three access modes**, a list under the input box (Shift+Tab cycles): **Read only** (default), **Ask first** (every change is confirmed with a card) and **No confirmations** (no cards). The last one is off until the host offers it and the user allows it in the settings, and it is never remembered between sessions.

@@ -30,7 +30,10 @@ namespace NetIntelligentChat.Wpf
         public static string Sidebar => Prefix + "Sidebar";
         public static string ShowSettings => Prefix + "ShowSettings";
         public static string ChatList => Prefix + "List";
+        /// <summary>A provider or an agent program in the left column of the model window.</summary>
         public static string Provider => Prefix + "Provider";
+
+        /// <summary>The button of the model window: who answers, the model and the reasoning effort.</summary>
         public static string Model => Prefix + "Model";
         public static string ModelSearch => Prefix + "ModelSearch";
         public static string ModelItem => Prefix + "ModelItem";
@@ -38,8 +41,11 @@ namespace NetIntelligentChat.Wpf
         public static string ModeRead => Prefix + "ModeRead";
         public static string ModeWrite => Prefix + "ModeWrite";
         public static string ModeAuto => Prefix + "ModeAuto";
+        /// <summary>The reasoning effort in the model window: "…Effort" is "auto", a level adds its id ("…Efforthigh").</summary>
         public static string Effort => Prefix + "Effort";
-        public static string EngineModel => Prefix + "EngineModel";
+
+        /// <summary>An external engine has no model button of its own any more: the same as <see cref="Model"/>.</summary>
+        public static string EngineModel => Model;
         public static string EngineLimits => Prefix + "EngineLimits";
         public static string Access => Prefix + "Access";
         public static string ThemeToggle => Prefix + "Theme";

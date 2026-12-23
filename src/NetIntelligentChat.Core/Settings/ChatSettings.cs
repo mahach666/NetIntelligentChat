@@ -400,6 +400,8 @@ namespace NetIntelligentChat.Core.Settings
         public void ActivateEngine(string engineId)
         {
             RememberEngine();
+            if (EngineId == EngineIds.BuiltIn && engineId != EngineIds.BuiltIn && !string.IsNullOrWhiteSpace(ModelId))
+                BuiltIn.LastModel = ModelId; // the flat field is about to hold the engine's model
             EngineId = engineId;
             if (engineId == EngineIds.BuiltIn)
                 return;
@@ -409,6 +411,23 @@ namespace NetIntelligentChat.Core.Settings
             ModelId = values.ModelId;
             EffortId = values.EffortId;
             Environment = (values.Environment ?? new List<EnvVarSetting>()).Select(e => new EnvVarSetting { Name = e.Name, Value = e.Value, Secret = e.Secret }).ToList();
+        }
+
+        /// <summary>Selects a model together with its provider of the built-in agent or its external engine.</summary>
+        /// <param name="providerId">Only for the built-in agent.</param>
+        public void ChooseModel(string engineId, string providerId, string model)
+        {
+            if (engineId != EngineId)
+                ActivateEngine(engineId);
+            ModelId = model;
+            if (engineId != EngineIds.BuiltIn)
+            {
+                RememberEngine();
+                return;
+            }
+            var provider = Providers.FirstOrDefault(p => p.Id == providerId) ?? BuiltIn;
+            ActiveProviderId = provider.Id;
+            provider.LastModel = model;
         }
 
         /// <summary>

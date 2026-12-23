@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.History;
 using NetIntelligentChat.Core.Settings;
 using Xunit;
@@ -65,15 +66,97 @@ namespace NetIntelligentChat.Core.Tests
         }
 
         [Fact]
-        public void Catalog_puts_the_active_provider_first_and_marks_the_chosen_model()
+        public void Catalog_marks_the_chosen_model_and_keeps_the_order_of_the_providers_until_a_search()
         {
             var catalog = ModelCatalog.Build(TwoProviders(), "");
 
-            Assert.Equal(new[] { "b", "a" }, catalog.Select(p => p.ProviderId));
-            Assert.Equal("custom-model", catalog[0].Models.Single().Model);
-            Assert.True(catalog[0].Models.Single().Active);
-            Assert.DoesNotContain(catalog[1].Models, m => m.Active);
-            Assert.False(catalog[0].NoModels);
+            Assert.Equal(new[] { "a", "b" }, catalog.Select(p => p.ProviderId));
+            Assert.Equal("custom-model", catalog[1].Models.Single().Model);
+            Assert.True(catalog[1].Models.Single().Active);
+            Assert.DoesNotContain(catalog[0].Models, m => m.Active);
+            Assert.False(catalog[1].NoModels);
+            Assert.Equal(new[] { "b", "a" }, ModelCatalog.Build(TwoProviders(), "m").Select(p => p.ProviderId));
+        }
+
+        private static EngineOffer Claude() => new EngineOffer
+        {
+            Id = "claude-code",
+            Name = "Claude",
+            State = new EngineState
+            {
+                DefaultModelId = "default",
+                Models = new[]
+                {
+                    new EngineModel { Id = "default", Name = "Recommended", Efforts = new[] { new EngineChoice { Id = "high" } } },
+                    new EngineModel { Id = "sonnet", Name = "Sonnet", Description = "Everyday tasks", Efforts = new[] { new EngineChoice { Id = "high" } } },
+                    new EngineModel { Id = "haiku", Name = "Haiku", Efforts = new EngineChoice[0] },
+                },
+            },
+        };
+
+        [Fact]
+        public void Catalog_lists_the_programs_after_the_providers_with_what_is_known_about_their_models()
+        {
+            var catalog = ModelCatalog.Build(TwoProviders(), "", new[] { Claude(), new EngineOffer { Id = "gemini", Name = "Gemini CLI" } });
+
+            Assert.Equal(new[] { "First", "Second", "Claude", "Gemini CLI" }, catalog.Select(p => p.ProviderName));
+            Assert.Equal(new[] { "", "sonnet", "haiku" }, catalog[2].Models.Select(m => m.Model));
+            Assert.Equal("Recommended", catalog[2].Models[0].Title);
+            Assert.All(catalog.Skip(2), p => Assert.Null(p.ProviderId));
+            Assert.Equal("", catalog[3].Models.Single().Model); // never started: only the engine's own choice
+            Assert.NotEqual("", catalog[3].Models.Single().Title);
+            Assert.Equal("custom-model", catalog.SelectMany(p => p.Models).Single(m => m.Active).Model);
+
+            Assert.Equal("sonnet", ModelCatalog.Build(TwoProviders(), "SONN", new[] { Claude() }).Single().Models.Single().Model);
+        }
+
+        [Fact]
+        public void With_a_program_selected_no_provider_is_the_active_one()
+        {
+            var settings = TwoProviders();
+            settings.ChooseModel("claude-code", null, "sonnet");
+            var catalog = ModelCatalog.Build(settings, "", new[] { Claude() });
+
+            Assert.Equal("Claude", catalog.Single(p => p.ActiveProvider).ProviderName);
+            Assert.Equal("sonnet", catalog.SelectMany(p => p.Models).Single(m => m.Active).Model);
+            Assert.Equal("custom-model", catalog[1].Models.Single().Model); // the provider keeps its last model
+
+            settings.ModelId = "typed-in-the-settings";
+            Assert.Equal("typed-in-the-settings", ModelCatalog.Build(settings, "", new[] { Claude() }).SelectMany(p => p.Models).Single(m => m.Active).Title);
+        }
+
+        [Fact]
+        public void An_empty_provider_is_not_offered_unless_it_is_in_use()
+        {
+            var settings = TwoProviders();
+            settings.Providers.Add(new BuiltInAgentSettings { Id = "empty", Name = "New provider" });
+
+            Assert.DoesNotContain(ModelCatalog.Build(settings, ""), p => p.ProviderId == "empty");
+            settings.ActiveProviderId = "empty";
+            settings.ModelId = "";
+            Assert.Contains(ModelCatalog.Build(settings, ""), p => p.ProviderId == "empty");
+        }
+
+        [Fact]
+        public void Choosing_a_model_keeps_what_was_chosen_for_the_others()
+        {
+            var settings = TwoProviders();
+            settings.ChooseModel("claude-code", null, "sonnet");
+            settings.EffortId = "high";
+            settings.ChooseModel("gemini", null, "flash");
+            Assert.Equal("", settings.EffortId ?? "");
+
+            settings.ChooseModel(EngineIds.BuiltIn, "a", "m-2");
+            Assert.Equal("a", settings.BuiltIn.Id);
+            Assert.Equal("m-2", settings.ModelId);
+            Assert.Equal("m-2", settings.Providers[0].LastModel);
+            Assert.Equal("custom-model", settings.Providers[1].LastModel);
+            Assert.Equal("flash", settings.EngineValues("gemini").ModelId);
+
+            settings.ChooseModel("claude-code", null, "haiku");
+            Assert.Equal("high", settings.EffortId);
+            Assert.Equal("", Claude().State.EffortFor("haiku", settings.EffortId));
+            Assert.Equal("high", Claude().State.EffortFor("sonnet", settings.EffortId));
         }
 
         [Fact]
@@ -105,6 +188,7 @@ namespace NetIntelligentChat.Core.Tests
             Assert.False(ModelCatalog.IsCustomModel(catalog, "m-2"));
             Assert.True(ModelCatalog.IsCustomModel(catalog, "my-own-model"));
             Assert.False(ModelCatalog.IsCustomModel(catalog, "   "));
+            Assert.True(ModelCatalog.IsCustomModel(catalog, "m-2", "b")); // another provider's model
         }
 
         [Theory]
