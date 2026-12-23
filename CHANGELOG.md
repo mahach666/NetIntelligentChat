@@ -4,6 +4,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `AcpConnectionOptions.DescribeTool` and `TakeDeclined`, `McpServer.TakeDeclined`: labels and refusals of the application's tools for the Claude agent.
+
+### Changed
+
+- A Code Mode call is labelled with the tools its script calls (**Script: list_levels, create_level**) or with what it looks for (**Tool search: walls**). The Claude agent showed only `execute` and `search`.
+
+### Fixed
+
+- A change the user declined is shown as declined and not as an error when the agent is Claude.
+
 ## [0.1.19] - 2026-12-23
 
 ### Added

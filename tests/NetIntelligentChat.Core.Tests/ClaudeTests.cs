@@ -33,6 +33,9 @@ namespace NetIntelligentChat.Core.Tests
             WorkingDirectory = Path.GetTempPath(),
         };
 
+        private Func<string, JObject, string> _describe;
+        private Func<string, bool> _takeDeclined;
+
         private ChatSession Create(bool askAgent = false, params string[] flags)
         {
             var connection = new ClaudeAgentConnection(Launch(flags), new AcpConnectionOptions
@@ -42,6 +45,8 @@ namespace NetIntelligentChat.Core.Tests
                 Secrets = _secrets,
                 AskAgentPermissions = askAgent,
                 ReadTools = new[] { "whoami" },
+                DescribeTool = _describe,
+                TakeDeclined = _takeDeclined,
                 WorkingDirectory = Path.GetTempPath(),
             }, _sink);
             return _session = new ChatSession(connection, _sink);
@@ -165,6 +170,38 @@ namespace NetIntelligentChat.Core.Tests
             if (expected == "allow")
                 Assert.Equal("x", (string)decision["updatedInput"]["id"]); // the program runs the tool with what comes back
             Assert.Equal("tool:t2::" + (expected == "allow" ? "completed" : asked ? "declined" : "failed"), _sink.Events.Last());
+        }
+
+        [Fact]
+        public async Task The_application_names_its_calls()
+        {
+            _describe = (tool, input) => tool == "whoami" ? "Who is it " + input.Count : null;
+            var session = Create();
+            await session.SendAsync("echo hello");
+            Assert.Equal(new[] { "tool:t1:Who is it 0:pending", "tool:t1:Who is it 0:in_progress", "tool:t1::completed" }, _sink.Events.ToArray());
+
+            await session.SendAsync("ask"); // no label for this one
+            Assert.Contains("tool:t2:delete_walls:in_progress", _sink.Events);
+            await session.SendAsync("foreign"); // not a tool of the application
+            Assert.Contains("tool:t2:Bash:in_progress", _sink.Events);
+        }
+
+        [Fact]
+        public async Task A_mistake_in_a_label_does_not_end_the_answer()
+        {
+            _describe = (tool, input) => throw new InvalidOperationException("no label");
+            await Create().SendAsync("echo hello");
+            Assert.Empty(_sink.Errors);
+            Assert.Equal("echo: echo hello", _sink.AllText);
+            Assert.Contains("tool:t1:whoami:in_progress", _sink.Events);
+        }
+
+        [Fact]
+        public async Task A_change_declined_on_the_card_of_the_application_is_not_an_error()
+        {
+            _takeDeclined = id => id == "t2";
+            await Create().SendAsync("ask");
+            Assert.Equal("tool:t2::declined", _sink.Events.Last());
         }
 
         [Fact]

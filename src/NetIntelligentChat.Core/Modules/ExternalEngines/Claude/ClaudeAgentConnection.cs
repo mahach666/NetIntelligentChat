@@ -372,6 +372,7 @@ namespace NetIntelligentChat.Core.Claude
                 bool refused;
                 lock (turn.Refused)
                     refused = turn.Refused.Contains(id);
+                refused |= _options.TakeDeclined?.Invoke(id) == true;
                 _sink.ToolActivity(id, null, refused ? "declined" : ClaudeJson.Flag(block["is_error"]) ? "failed" : "completed");
             }
         }
@@ -380,7 +381,24 @@ namespace NetIntelligentChat.Core.Claude
         {
             var id = ClaudeJson.Text(block["id"]);
             if (id != null)
-                _sink.ToolActivity(id, TitleOf(ClaudeJson.Text(block["name"])), status);
+                _sink.ToolActivity(id, LabelOf(ClaudeJson.Text(block["name"]), block["input"] as JObject ?? new JObject()), status);
+        }
+
+        private string LabelOf(string tool, JObject input)
+        {
+            var name = TitleOf(tool);
+            if (_options.DescribeTool == null || name == tool)
+                return name; // not a tool of the application
+            try
+            {
+                return ChatTexts.ToolTitle(_options.DescribeTool(name, input)) ?? name;
+            }
+            catch (Exception ex)
+            {
+                // The label comes from the application's code; a mistake there must not end the answer.
+                _log?.Invoke("tool-describe-failed", new { name, ex.Message });
+                return name;
+            }
         }
 
         private string TitleOf(string tool) =>

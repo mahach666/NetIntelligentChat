@@ -141,6 +141,7 @@ Hosts exposing their own Code Mode gateway to external engines should set `ChatP
 `CodeModeToolProvider` implements `IPromptNoteSource` and `IToolDescriber`:
 
 - the prompt note tells the built-in agent that only `search`/`execute` are directly exposed and that tool names from the host prompt must be called as `tools.<name>(args)` inside `execute`;
+- the chat window labels a call with the tools the script calls or with what it searches for; names the script computes at run time are not shown;
 - `tools/list` on a directly wrapped provider shows only the two gateway tools. The builder setting affects only the built-in agent;
 - tool descriptions explain the JavaScript helpers, error semantics, access preservation and limits.
 

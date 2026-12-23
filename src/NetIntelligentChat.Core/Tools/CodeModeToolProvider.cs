@@ -10,7 +10,9 @@ using Jint;
 using Jint.Native;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Mcp;
+using Js = Acornima.Ast;
 
 namespace NetIntelligentChat.Core.Tools
 {
@@ -151,14 +153,70 @@ namespace NetIntelligentChat.Core.Tools
                 : await RunExecuteAsync((string)code, catalog, cancellation).ConfigureAwait(false);
         }
 
+        /// <summary>Names the call by what the script works with: the tools it calls, or what it looks for. Without a script yet (or with a broken one) only the kind of the call.</summary>
         public string Describe(string toolName, JObject arguments)
         {
-            if (string.Equals(toolName, _options.SearchToolName, StringComparison.Ordinal))
-                return "Code Mode: search tools";
-            if (string.Equals(toolName, _options.ExecuteToolName, StringComparison.Ordinal))
-                return "Code Mode: execute script";
-            return null;
+            var search = string.Equals(toolName, _options.SearchToolName, StringComparison.Ordinal);
+            if (!search && !string.Equals(toolName, _options.ExecuteToolName, StringComparison.Ordinal))
+                return null;
+            var code = arguments?["code"];
+            var calls = code?.Type == JTokenType.String ? Calls((string)code) : Enumerable.Empty<Js.CallExpression>();
+            var names = string.Join(", ", calls.SelectMany(search ? (Func<Js.CallExpression, IEnumerable<string>>)SearchedFor : CalledTool)
+                .Where(n => !string.IsNullOrWhiteSpace(n)).Distinct());
+            if (names.Length == 0)
+                return search ? Loc.T("Tool search") : Loc.T("Script");
+            return search ? Loc.F("Tool search: {0}", names) : Loc.F("Script: {0}", names);
         }
+
+        /// <summary>All function calls of the script in the order they are written.</summary>
+        private static IEnumerable<Js.CallExpression> Calls(string code)
+        {
+            FunctionSource(code, out var script);
+            var nodes = new Stack<Js.Node>();
+            if (script != null)
+                nodes.Push(script);
+            while (nodes.Count > 0)
+            {
+                var node = nodes.Pop();
+                if (node is Js.CallExpression call)
+                    yield return call;
+                var children = new List<Js.Node>();
+                foreach (var child in node.ChildNodes)
+                    children.Add(child);
+                for (var i = children.Count - 1; i >= 0; i--)
+                    nodes.Push(children[i]);
+            }
+        }
+
+        /// <summary>search('query') and describe('name') or describe(['name1', 'name2']).</summary>
+        private static IEnumerable<string> SearchedFor(Js.CallExpression call)
+        {
+            if (!(call.Callee is Js.Identifier function) || (function.Name != "search" && function.Name != "describe") || call.Arguments.Count == 0)
+                yield break;
+            if (call.Arguments[0] is Js.ArrayExpression list)
+            {
+                foreach (var element in list.Elements)
+                    yield return TextOf(element);
+            }
+            else
+            {
+                yield return TextOf(call.Arguments[0]);
+            }
+        }
+
+        /// <summary>tools.name(...), tools['name'](...) and tools.call('name', ...). The helpers search and describe only look at the catalog.</summary>
+        private static IEnumerable<string> CalledTool(Js.CallExpression call)
+        {
+            if (!(call.Callee is Js.MemberExpression member) || !(member.Object is Js.Identifier owner) || owner.Name != "tools")
+                yield break;
+            var name = member.Computed ? TextOf(member.Property) : (member.Property as Js.Identifier)?.Name;
+            if (name == "call")
+                name = call.Arguments.Count > 0 ? TextOf(call.Arguments[0]) : null;
+            if (name != "search" && name != "describe")
+                yield return name;
+        }
+
+        private static string TextOf(Js.Node node) => (node as Js.StringLiteral)?.Value;
 
         public string PromptNotes()
         {
@@ -510,20 +568,36 @@ namespace NetIntelligentChat.Core.Tools
   Object.defineProperty(globalThis, 'tools', { value: tools, enumerable: true, configurable: false, writable: false });
 })();";
 
-        private string WrapScript(string code)
+        /// <summary>The code of the model as an expression: a function body is put into a function. <paramref name="script"/> is null when the code has a syntax error.</summary>
+        private static string FunctionSource(string code, out Js.Script script)
         {
             var trimmed = (code ?? "").Trim();
-            // Decide before evaluation: a rejected promise or runtime error must never repeat a tool call.
             while (trimmed.EndsWith(";", StringComparison.Ordinal))
                 trimmed = trimmed.Substring(0, trimmed.Length - 1).TrimEnd();
+            script = Parse("async () => (\n" + trimmed + "\n)");
+            if (script != null)
+                return trimmed;
+            var function = "async () => {\n" + trimmed + "\n}";
+            script = Parse(function);
+            return function;
+        }
+
+        private static Js.Script Parse(string source)
+        {
             try
             {
-                new Acornima.Parser().ParseScript("async () => (\n" + trimmed + "\n)");
+                return new Acornima.Parser().ParseScript(source);
             }
             catch (Acornima.SyntaxErrorException)
             {
-                trimmed = "async () => {\n" + trimmed + "\n}";
+                return null;
             }
+        }
+
+        private string WrapScript(string code)
+        {
+            // Decide before evaluation: a rejected promise or runtime error must never repeat a tool call.
+            var trimmed = FunctionSource(code, out _);
             var limit = _options.MaxResultChars.ToString(CultureInfo.InvariantCulture);
             return "(async () => {\n  const __fn = (\n" + trimmed + "\n  );\n" +
                 "  const __value = typeof __fn === 'function' ? await __fn() : await __fn;\n  if (typeof __value === 'string') return __value;\n" +

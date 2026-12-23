@@ -9,6 +9,7 @@ using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Mcp;
 using NetIntelligentChat.Core.Rpc;
 using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Tools;
 using NetIntelligentChat.Wpf.Hosting;
 using NetIntelligentChat.Core.Localization;
 
@@ -26,6 +27,7 @@ namespace NetIntelligentChat.Wpf.Modules
         private readonly SessionSecrets _secrets = new SessionSecrets();
         private readonly object _gate = new object();
         private PipeHost _pipe;
+        private McpServer _server;
 
         /// <param name="bridgePath">Where the bridge is. Empty: the bridge subfolder next to the chat assembly.</param>
         public ExternalEnginesModule(Func<string> bridgePath = null)
@@ -59,8 +61,17 @@ namespace NetIntelligentChat.Wpf.Modules
             var all = catalog != null ? catalog.AllTools : context.HostTools.ListTools();
 
             PipeHost pipe;
+            McpServer tools;
             lock (_gate)
-                pipe = _pipe ?? (_pipe = new PipeHost(new McpServer(context.HostTools, context.Profile.ToolServerName + "-chat", context.Version, null), context.HostTools, _secrets, context.Log));
+            {
+                if (_pipe == null)
+                {
+                    _server = new McpServer(context.HostTools, context.Profile.ToolServerName + "-chat", context.Version, null);
+                    _pipe = new PipeHost(_server, context.HostTools, _secrets, context.Log);
+                }
+                pipe = _pipe;
+                tools = _server;
+            }
             pipe.EnsureStarted();
 
             CliCatalog.Reload(context.Paths);
@@ -86,6 +97,8 @@ namespace NetIntelligentChat.Wpf.Modules
                 ClientVersion = context.Version,
                 ToolServerName = server,
                 ReadTools = all.Where(t => t.ReadOnly).Select(t => t.Name).ToArray(),
+                DescribeTool = (name, arguments) => (context.HostTools as IToolDescriber)?.Describe(name, arguments),
+                TakeDeclined = tools.TakeDeclined,
             };
             return launch.Protocol == EngineProtocol.ClaudeStream
                 ? (IAgentConnection)new ClaudeAgentConnection(launch, options, context.Sink, context.Log)
