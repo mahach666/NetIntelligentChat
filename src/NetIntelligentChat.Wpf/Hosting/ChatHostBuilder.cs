@@ -112,6 +112,35 @@ namespace NetIntelligentChat.Wpf.Hosting
             return this;
         }
 
+        internal NetIntelligentChat.Core.Modules.IHostCallExecutor ModuleCallExecutor { get; private set; }
+        internal TimeSpan? ModuleCallTimeout { get; private set; }
+
+        /// <summary>
+        /// Let the application's modules work in its API context through <c>HostCalls</c>: the executor runs their code there. Without it the modules have to
+        /// get to the right thread themselves.
+        /// </summary>
+        /// <param name="timeout">How long one call of a module's tool may take, the wait for the application included; work the application has already begun is
+        /// waited for once more as long. 120 seconds by default.</param>
+        public ChatHostBuilder ModuleCalls(NetIntelligentChat.Core.Modules.IHostCallExecutor executor, TimeSpan? timeout = null)
+        {
+            ModuleCallExecutor = executor ?? throw new ArgumentNullException(nameof(executor));
+            ModuleCallTimeout = timeout;
+            return this;
+        }
+
+        internal Func<IMcpToolProvider, IMcpToolProvider, IMcpToolProvider> EngineToolsFactory { get; private set; }
+
+        /// <summary>
+        /// How external engines get their tools: the function receives the application's tools and the tools of the connected modules and returns one provider.
+        /// It is called once; both providers change their lists live. By default they are simply joined, the application's tools first. For hosts that show
+        /// the engines something else than the plain list, for example a code mode. Without the module <c>toolsources</c> there is nothing to join and it is not called.
+        /// </summary>
+        public ChatHostBuilder EngineTools(Func<IMcpToolProvider, IMcpToolProvider, IMcpToolProvider> combine)
+        {
+            EngineToolsFactory = combine ?? throw new ArgumentNullException(nameof(combine));
+            return this;
+        }
+
         public ChatHostBuilder Module(IChatModule module)
         {
             if (module == null)

@@ -214,7 +214,12 @@ namespace NetIntelligentChat.Core.Localization
             { "Always show the effort picker under the input box", "입력란 아래에 추론 강도 선택기를 항상 표시" },
             { "Then the Mode list under the input box gets a “No confirmations” item: the agent changes data right away, with no cards. Use it on test data. The mode itself is not kept between runs.", "그러면 입력란 아래의 “모드” 목록에 “확인 없음” 항목이 생깁니다. 에이전트가 카드 없이 즉시 데이터를 변경합니다. 테스트 데이터에서만 사용하세요. 이 모드 자체는 실행 간에 유지되지 않습니다." },
             { "Connected modules", "연결된 모듈" },
-            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the model of the selected provider. Only switch on modules you trust. Writing, if the module can do it, goes through a card.", "모듈은 애플리케이션과 같은 권한으로 애플리케이션 안에서 실행되며, 읽은 내용은 선택한 제공자의 모델로 전송됩니다. 신뢰하는 모듈만 켜세요. 모듈이 쓰기를 지원하는 경우 쓰기는 카드를 거칩니다." },
+            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the selected agent and to the provider of its model. Only switch on modules you trust. Writing, if the module can do it, goes through a card (except in “No confirmations” mode).", "모듈은 애플리케이션과 같은 권한으로 애플리케이션 안에서 실행되며, 읽은 내용은 선택한 에이전트와 해당 모델의 제공자에게 전송됩니다. 신뢰하는 모듈만 켜세요. 모듈이 쓰기를 지원하는 경우 쓰기는 카드를 거칩니다(“확인 없음” 모드 제외)." },
+            { "Add-in: {0}", "추가 기능: {0}" },
+            { "Module “{0}” offers its tools to the chat. If you trust it, switch it on in the settings (Access).", "모듈 “{0}”이(가) 채팅에 도구를 제공합니다. 신뢰한다면 설정(접근)에서 켜세요." },
+            { "Module “{0}” now comes from another add-in ({1}). It stays off until you switch it on again in the settings (Access).", "모듈 “{0}”이(가) 이제 다른 추가 기능({1})에서 제공됩니다. 설정(접근)에서 다시 켤 때까지 꺼져 있습니다." },
+            { "Some tools of the modules are hidden because the application has tools with the same names: {0}", "애플리케이션에 같은 이름의 도구가 있어 모듈의 일부 도구가 숨겨졌습니다: {0}" },
+            { "… and {0} more", "… 외 {0}개" },
 
             // Tool cards and confirmations
             { "Files: list {0}", "파일: {0} 목록 보기" },

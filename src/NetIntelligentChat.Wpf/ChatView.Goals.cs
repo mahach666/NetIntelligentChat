@@ -89,14 +89,15 @@ namespace NetIntelligentChat.Wpf
                     }
                     else
                         goal = new ChatGoal { Objective = value };
-                    if (!EnsureSession())
-                        return;
-                    _record.Goal = goal;
-                    _goalContext = _host.Context.Name;
-                    goal.Resume();
-                    if (fromInput)
-                        _input.Clear();
-                    SendTurn(command, goal.NextTurn(fromInput ? _attachments : null), fromInput);
+                    WithSession(() =>
+                    {
+                        _record.Goal = goal;
+                        _goalContext = _host.Context.Name;
+                        goal.Resume();
+                        if (fromInput)
+                            _input.Clear();
+                        SendTurn(command, goal.NextTurn(fromInput ? _attachments : null), fromInput);
+                    });
                     return;
             }
             if (fromInput)

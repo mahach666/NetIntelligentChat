@@ -13,6 +13,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Acp;
+using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Extensibility;
 using NetIntelligentChat.Core.Extensions;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.History;
@@ -105,6 +107,8 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("updates", () => Scenarios.Updates(work, output));
             failures += Run("code-mode", () => Scenarios.CodeMode(work));
             failures += Run("external-mcp", () => Scenarios.ExternalMcp(work));
+            foreach (var language in new[] { "en", "ru" })
+                failures += Run(language + "-connected-modules", () => Scenarios.ConnectedModules(work, output, language));
 
             app.Shutdown();
             Console.WriteLine(failures == 0 ? "UI-PREVIEW OK" : "UI-PREVIEW FAILED: " + failures);
@@ -426,6 +430,155 @@ namespace NetIntelligentChat.UiPreview
             finally
             {
                 Environment.SetEnvironmentVariable("PATH", path);
+            }
+        }
+
+        /// <summary>
+        /// Modules of the application: the chat tells about a new one, the user switches it on in the settings, and from then on an external engine gets its tools.
+        /// The module is slow, and nothing it does may run on the UI thread. The chat's own MCP server for other agents does not hand the module's tools out.
+        /// </summary>
+        public static void ConnectedModules(string work, string output, string language)
+        {
+            var registry = new ChatToolSourceRegistry();
+            var clash = new SlowSource("clash", "Clashes", "Results of the clash check: numbers, categories and levels of the elements.");
+            registry.Register(clash);
+            var broken = new SlowSource("broken", "Broken module", "Fails on purpose.") { Error = new InvalidOperationException("no database") };
+            registry.Register(broken);
+            var engine = new RecordingEngine();
+            using var host = new ChatHostBuilder(new ChatProfile { AppName = "Example" }, Dispatcher.CurrentDispatcher)
+                .Surface(new PreviewSurface())
+                .DataRoot(Path.Combine(work, Guid.NewGuid().ToString("N")))
+                .Protector(new PlainSecretProtector())
+                .Defaults(() => new ChatSettings { EngineId = RecordingEngine.EngineId, Language = language, Theme = ThemeModes.Light })
+                .Tools(s => new ToolSet(s.Mode, s.Confirmations)
+                    .Read("get_title", "Title", ToolArgs.Schema(new JObject()), (_, _) => System.Threading.Tasks.Task.FromResult<object>("Example"))
+                    .Read("clash_list", "The application's own", ToolArgs.Schema(new JObject()), (_, _) => System.Threading.Tasks.Task.FromResult<object>("own")))
+                .Module(engine)
+                .Module(new NetIntelligentChat.Core.Modules.ToolSourcesModule(registry))
+                .Build();
+            var view = new ChatView(host);
+            var shell = new Window { Width = 900, Height = 700, WindowStyle = WindowStyle.None, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0, Content = view };
+            shell.Show();
+            Pump();
+            bool Shows(string text) => Untranslated.Texts(view).Any(pair => pair.Value.Contains(text));
+            void Ask(string text, int connections)
+            {
+                view.PreviewSetInput(text);
+                Pump();
+                Click(Button(view, UiIds.Send));
+                WaitUntil(() => engine.Connections.Count == connections && engine.Connections[connections - 1].Prompts.Count == 1, "The message did not reach the engine: " + text);
+                Require(engine.Connections[connections - 1].Prompts[0].Contains(text), "The engine got another text.");
+                Require(view.PreviewInput == "", "The sent text stayed in the input box.");
+            }
+
+            Ask("first question", 1);
+            Require(clash.Calls == 0, "A module that is switched off was asked for its tools.");
+            Require(!engine.Contexts[0].HostTools.ListTools().Any(t => t.Name == "clash_count"), "A module that is switched off gave its tools to the engine.");
+            WaitUntil(() => Shows(Loc.F("Module “{0}” offers its tools to the chat. If you trust it, switch it on in the settings (Access).", "Clashes")), "The chat did not tell about the new module.");
+
+            var window = new SettingsWindow(host) { Width = 780, Height = 760, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
+            window.ShowTab("access");
+            window.Show();
+            CheckBox Box(string id) => Find<CheckBox>(window, b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == UiIds.SettingsToolSource(id));
+            WaitUntil(() => Box("clash") != null && Box("broken") != null, "The settings do not list the modules.");
+            Require(Box("clash").IsChecked == false, "A new module must be off.");
+            Box("clash").IsChecked = true;
+            Box("broken").IsChecked = true;
+            Capture((FrameworkElement)window.Content, window.ActualWidth, window.ActualHeight, Path.Combine(output, language + "-light-settings-modules.png"), existingWindow: window);
+            Click(Button(window, UiIds.SettingsSave));
+            window.Close();
+            Require(host.Settings.IsToolSourceEnabled("clash"), "The choice was not saved.");
+            var saved = host.Settings.Clone(); // the window offers only the engines of the real engines module
+            saved.EngineId = RecordingEngine.EngineId;
+            host.ApplySettings(saved);
+
+            Ask("second question", 2);
+            Require(clash.Calls == 1 && clash.OnUiThread == false, "The module was asked on the UI thread or not once: " + clash.Calls);
+            var tools = engine.Contexts[1].HostTools;
+            Require(ReferenceEquals(tools, engine.Contexts[0].HostTools), "The engine tools must be one object for all connections.");
+            Require(tools.ListTools().Select(t => t.Name).SequenceEqual(new[] { "get_title", "clash_list", "clash_count" }), "Unexpected engine tools: " + string.Join(", ", tools.ListTools().Select(t => t.Name)));
+            Require(tools.CallAsync("clash_list", new JObject(), CancellationToken.None).GetAwaiter().GetResult().Text == "own", "A module took the name of an application tool.");
+            Require(tools.CallAsync("clash_count", new JObject(), CancellationToken.None).GetAwaiter().GetResult().Text == "7", "The module's tool did not answer.");
+            Require(engine.Contexts[1].SystemPrompt.Contains("clash_"), "The system prompt does not name the module.");
+            Require(!host.Tools.ListTools().Any(t => t.Name == "clash_count"), "The application's own set, which other agents can get over MCP, holds a module's tool.");
+            WaitUntil(() => Shows(Loc.F("Module “{0}” is not connected: {1}", "Broken module", "no database")), "The chat did not tell that a module does not work.");
+            Require(Shows(Loc.F("Some tools of the modules are hidden because the application has tools with the same names: {0}", "clash_list")), "The chat did not tell about the hidden tool.");
+            Capture(view, 900, 700, Path.Combine(output, language + "-light-modules-chat.png"), existingWindow: shell);
+
+            // Switched off in the settings: the tools are gone at once, also for the connection that is still open.
+            var off = host.Settings.Clone();
+            off.SetToolSource("clash", false, null);
+            host.ApplySettings(off);
+            Require(!tools.ListTools().Any(t => t.Name == "clash_count"), "A module that was switched off kept its tools.");
+            shell.Close();
+        }
+
+        private sealed class SlowSource : IChatToolSource
+        {
+            public SlowSource(string id, string title, string description)
+            {
+                Id = id;
+                Title = title;
+                Description = description;
+            }
+
+            public string Id { get; }
+            public string Title { get; }
+            public string Description { get; }
+            public Exception Error { get; set; }
+            public int Calls { get; private set; }
+            public bool? OnUiThread { get; private set; }
+
+            public void DescribeTools(IChatToolBuilder tools)
+            {
+                Calls++;
+                OnUiThread = Dispatcher.FromThread(Thread.CurrentThread) != null;
+                Thread.Sleep(300);
+                if (Error != null)
+                    throw Error;
+                tools.Read("count", "How many", ToolArgs.Schema(new JObject()), (_, _) => System.Threading.Tasks.Task.FromResult<object>("7"))
+                    .Read("list", "The list", ToolArgs.Schema(new JObject()), (_, _) => System.Threading.Tasks.Task.FromResult<object>("module"));
+            }
+        }
+
+        /// <summary>An external engine that only remembers what it was given.</summary>
+        private sealed class RecordingEngine : IEngineModule
+        {
+            public const string EngineId = "goose";
+            public string Id => "recording-engine";
+            public List<EngineModuleContext> Contexts { get; } = new List<EngineModuleContext>();
+            public List<Connection> Connections { get; } = new List<Connection>();
+            public bool Handles(string engineId) => engineId == EngineId;
+
+            public IAgentConnection CreateConnection(EngineModuleContext context)
+            {
+                Contexts.Add(context);
+                Connections.Add(new Connection());
+                return Connections[Connections.Count - 1];
+            }
+
+            public sealed class Connection : IAgentConnection
+            {
+                public List<string> Prompts { get; } = new List<string>();
+                public string DisplayName => "Recording";
+                public bool IsStarted { get; private set; }
+
+                public System.Threading.Tasks.Task StartAsync(CancellationToken cancellation)
+                {
+                    IsStarted = true;
+                    return System.Threading.Tasks.Task.CompletedTask;
+                }
+
+                public System.Threading.Tasks.Task<string> PromptAsync(string text, CancellationToken cancellation)
+                {
+                    Prompts.Add(text);
+                    return System.Threading.Tasks.Task.FromResult("end_turn");
+                }
+
+                public void Cancel() { }
+                public void Stop() => IsStarted = false;
+                public string Diagnostics() => "";
+                public void Dispose() { }
             }
         }
 

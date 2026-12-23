@@ -19,6 +19,7 @@ namespace NetIntelligentChat.Core.Tests
     /// and the chat finds it in any load order. The domain state is shared by the whole process, so every test takes its own
     /// identifier and removes the publication in finally.
     /// </summary>
+    [Collection("ToolSources")]
     public class SharedToolSourceTests
     {
         private sealed class Module : IChatToolSource
@@ -391,6 +392,48 @@ namespace NetIntelligentChat.Core.Tests
                 Table().TryRemove(id, out _);
             }
         }
+
+        [Fact]
+        public void A_module_that_never_names_its_tools_costs_the_wait_once()
+        {
+            var id = NewId();
+            var asked = new SemaphoreSlim(0);
+            var never = new TaskCompletionSource<string>();
+            Table()[id] = (request, ct) =>
+            {
+                if (!request.Contains("\"tools\""))
+                    return Task.FromResult("{\"title\":\"Slow\"}");
+                asked.Release();
+                return never.Task;
+            };
+            var timeout = SharedToolSources.SetupTimeout;
+            var pause = SharedToolSources.RetryAfterFailure;
+            try
+            {
+                var source = Found(id);
+                Assert.NotNull(source);
+                SharedToolSources.SetupTimeout = TimeSpan.FromMilliseconds(200);
+
+                var first = Assert.Throws<TimeoutException>(() => Tools(source));
+                var second = Assert.Throws<TimeoutException>(() => Tools(Found(id)));
+                Assert.Equal(first.Message, second.Message);
+                Assert.True(asked.Wait(TimeSpan.FromSeconds(30)));
+                Assert.False(asked.Wait(TimeSpan.FromMilliseconds(500))); // the second time the module was not asked
+
+                SharedToolSources.RetryAfterFailure = TimeSpan.Zero;
+                Assert.Throws<TimeoutException>(() => Tools(source));
+                Assert.True(asked.Wait(TimeSpan.FromSeconds(30)));
+            }
+            finally
+            {
+                SharedToolSources.SetupTimeout = timeout;
+                SharedToolSources.RetryAfterFailure = pause;
+                never.TrySetResult("{}");
+                Table().TryRemove(id, out _);
+            }
+        }
+
+        private static SourceTools Tools(IChatToolSource source) => SourceTools.Create(source, new WriteModeSwitch(WriteMode.ReadOnly), new FakeConfirmations());
 
         [Fact]
         public void A_broken_neighbour_does_not_hide_a_good_module()

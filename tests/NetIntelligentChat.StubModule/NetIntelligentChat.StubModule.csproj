@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A module of an application the way a stranger builds it: the contract files are compiled into its own assembly, with the oldest language version
+       and the oldest Newtonsoft.Json they promise to support. The core tests talk to it through the application domain's data only. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>StubModule</RootNamespace>
+    <!-- The old version is what is being tested; at run time the tests bring their own newer one. -->
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="9.0.1" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\NetIntelligentChat.Core\Extensibility\ChatToolSource.cs" Link="Contracts\ChatToolSource.cs" />
+    <Compile Include="..\..\src\NetIntelligentChat.Core\Extensibility\ChatToolSources.cs" Link="Contracts\ChatToolSources.cs" />
+    <Compile Include="..\..\src\NetIntelligentChat.Core\Extensibility\SharedToolSources.cs" Link="Contracts\SharedToolSources.cs" />
+    <Compile Include="..\..\src\NetIntelligentChat.Core\Host\Confirmation.cs" Link="Contracts\Confirmation.cs" />
+    <Compile Include="..\..\src\NetIntelligentChat.Core\Tools\ToolArgs.cs" Link="Contracts\ToolArgs.cs" />
+  </ItemGroup>
+
+</Project>

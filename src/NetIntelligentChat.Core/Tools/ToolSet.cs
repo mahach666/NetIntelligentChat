@@ -29,7 +29,7 @@ namespace NetIntelligentChat.Core.Tools
         {
             public McpToolDefinition Definition;
             public Func<JObject, CancellationToken, Task<object>> Run;
-            public Func<JObject, ConfirmationRequest> Confirm;
+            public Func<JObject, CancellationToken, Task<ConfirmationRequest>> Confirm;
             public Func<JObject, string> Describe;
         }
 
@@ -65,6 +65,11 @@ namespace NetIntelligentChat.Core.Tools
         /// <paramref name="confirm"/> describes what exactly is proposed.
         /// </summary>
         public ToolSet Write(string name, string description, JObject schema, Func<JObject, ConfirmationRequest> confirm,
+            Func<JObject, CancellationToken, Task<object>> run, Func<JObject, string> describe = null) =>
+            WriteAsync(name, description, schema, (args, ct) => Task.FromResult(confirm(args)), run, describe);
+
+        /// <summary>A write tool whose card takes a while to prepare: the wait blocks no thread and can be cancelled.</summary>
+        internal ToolSet WriteAsync(string name, string description, JObject schema, Func<JObject, CancellationToken, Task<ConfirmationRequest>> confirm,
             Func<JObject, CancellationToken, Task<object>> run, Func<JObject, string> describe = null)
         {
             _entries.Add(new Entry { Definition = new McpToolDefinition(name, description, schema, false), Run = run, Confirm = confirm, Describe = describe });
@@ -94,7 +99,8 @@ namespace NetIntelligentChat.Core.Tools
                         _log?.Invoke("write-refused", new { tool = name, reason = "read-only" });
                         return McpToolResult.Error(WriteModeSwitch.ReadOnlyRefusal);
                     }
-                    var decision = await _mode.ConfirmWriteAsync(_confirmations, entry.Confirm(args), _confirmTimeout, cancellation, _log, name).ConfigureAwait(false);
+                    var request = await entry.Confirm(args, cancellation).ConfigureAwait(false);
+                    var decision = await _mode.ConfirmWriteAsync(_confirmations, request, _confirmTimeout, cancellation, _log, name).ConfigureAwait(false);
                     if (decision != ConfirmationDecision.Approved)
                     {
                         _log?.Invoke("write-declined", new { tool = name, decision = decision.ToString() });

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A module of an application that gives its tools to the chat: the contract files come from the NetIntelligentChat.Contracts package.
+       It is a program, so that CI can run it: with the oldest Newtonsoft.Json, and built against a newer copy than the one it finds at run time. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <JsonVersion Condition="'$(JsonVersion)' == ''">9.0.1</JsonVersion>
+    <!-- An old Newtonsoft.Json on purpose: it is what is being tested. -->
+    <NuGetAudit>false</NuGetAudit>
+    <RestoreAdditionalProjectSources>$(PackageFeed)</RestoreAdditionalProjectSources>
+    <RestorePackagesPath>$(MSBuildProjectDirectory)\obj\packages</RestorePackagesPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NetIntelligentChat.Contracts" Version="$(Version)" PrivateAssets="all" />
+    <PackageReference Include="Newtonsoft.Json" Version="$(JsonVersion)" />
+  </ItemGroup>
+
+</Project>

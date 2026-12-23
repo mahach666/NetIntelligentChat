@@ -10,6 +10,7 @@ using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Rpc;
 using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Core.Tools;
 
@@ -326,7 +327,7 @@ namespace NetIntelligentChat.Core.Agent
             JObject arguments;
             try
             {
-                arguments = string.IsNullOrWhiteSpace(call.Arguments) ? new JObject() : JObject.Parse(call.Arguments);
+                arguments = string.IsNullOrWhiteSpace(call.Arguments) ? new JObject() : JsonRpc.ParseObject(call.Arguments);
             }
             catch (JsonException)
             {

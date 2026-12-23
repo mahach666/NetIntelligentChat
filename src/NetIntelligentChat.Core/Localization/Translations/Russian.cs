@@ -214,7 +214,12 @@ namespace NetIntelligentChat.Core.Localization
             { "Always show the effort picker under the input box", "Всегда показывать выбор рассуждения (effort) под полем ввода" },
             { "Then the Mode list under the input box gets a “No confirmations” item: the agent changes data right away, with no cards. Use it on test data. The mode itself is not kept between runs.", "Тогда в списке «Режим» под полем ввода появится пункт «Без подтверждений»: агент меняет данные сразу, без карточек. Включайте на тестовых данных. Сам режим между запусками не сохраняется." },
             { "Connected modules", "Подключённые модули" },
-            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the model of the selected provider. Only switch on modules you trust. Writing, if the module can do it, goes through a card.", "Модуль работает внутри приложения с теми же правами, что и приложение; что он читает, уходит модели выбранного провайдера. Включайте только модули, которым доверяете. Запись, если модуль её умеет, идёт через карточку." },
+            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the selected agent and to the provider of its model. Only switch on modules you trust. Writing, if the module can do it, goes through a card (except in “No confirmations” mode).", "Модуль работает внутри приложения с теми же правами, что и приложение; что он читает, уходит выбранному агенту и провайдеру его модели. Включайте только модули, которым доверяете. Запись, если модуль её умеет, идёт через карточку (кроме режима «Без подтверждений»)." },
+            { "Add-in: {0}", "Надстройка: {0}" },
+            { "Module “{0}” offers its tools to the chat. If you trust it, switch it on in the settings (Access).", "Модуль «{0}» предлагает чату свои инструменты. Если вы ему доверяете, включите его в настройках (Доступ)." },
+            { "Module “{0}” now comes from another add-in ({1}). It stays off until you switch it on again in the settings (Access).", "Модуль «{0}» теперь приходит из другой надстройки ({1}). Он выключен, пока вы снова не включите его в настройках (Доступ)." },
+            { "Some tools of the modules are hidden because the application has tools with the same names: {0}", "Часть инструментов модулей скрыта: у приложения есть инструменты с такими же именами: {0}" },
+            { "… and {0} more", "… и ещё {0}" },
 
             // Tool cards and confirmations
             { "Files: list {0}", "Файлы: список {0}" },

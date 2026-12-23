@@ -32,6 +32,10 @@ namespace NetIntelligentChat.Wpf.Hosting
         private readonly object _gate = new object();
         private readonly Func<string> _hostLanguage;
         private readonly FileAccessBroker _fileAccess;
+        private readonly NetIntelligentChat.Core.Modules.ToolSourcesModule _toolSources;
+        private readonly NetIntelligentChat.Core.Modules.ConnectedTools _connected;
+        private readonly IMcpToolProvider _engineTools;
+        private volatile bool _toolSourcesFresh;
         private HttpClient _http;
         private HttpClient _httpNoRedirect;
         private IChatHistory _history;
@@ -83,6 +87,15 @@ namespace NetIntelligentChat.Wpf.Hosting
                 IsToolGroupEnabled = id => Settings.IsToolGroupEnabled(Profile, id),
                 FilePolicy = _fileAccess.CurrentPolicy,
             });
+
+            _engineTools = Tools;
+            _toolSources = _modules.OfType<NetIntelligentChat.Core.Modules.ToolSourcesModule>().FirstOrDefault();
+            if (_toolSources != null)
+            {
+                _connected = new NetIntelligentChat.Core.Modules.ConnectedTools(_toolSources.Registry, () => Settings, Mode, this, Log.Write,
+                    builder.ModuleCallExecutor, builder.ModuleCallTimeout);
+                _engineTools = builder.EngineToolsFactory?.Invoke(Tools, _connected) ?? new CompositeToolProvider(new[] { Tools, _connected });
+            }
 
             Ui.ShutdownStarted += (s, e) => Dispose();
             Log.Write("host-started", new
@@ -249,8 +262,78 @@ namespace NetIntelligentChat.Wpf.Hosting
 
         /// <summary>The application's plugged-in modules (tool sources) that have registered by now. Empty if the "toolsources" module is not plugged in.</summary>
         public IReadOnlyList<NetIntelligentChat.Core.Extensibility.IChatToolSource> ToolSources =>
-            _modules.OfType<NetIntelligentChat.Core.Modules.ToolSourcesModule>().FirstOrDefault()?.Registry.Sources
+            _toolSources?.Registry.Sources
             ?? (IReadOnlyList<NetIntelligentChat.Core.Extensibility.IChatToolSource>)new NetIntelligentChat.Core.Extensibility.IChatToolSource[0];
+
+        /// <summary>Whether any module of the application has registered. Asks no module.</summary>
+        internal bool HasToolSources => _toolSources?.Registry.Any == true;
+
+        /// <summary>The modules of the application for the settings window, also those that do not work. Asks them on a background thread.</summary>
+        internal Task<IReadOnlyList<NetIntelligentChat.Core.Extensibility.ChatToolSourceEntry>> FindToolSourcesAsync() => Task.Run(() =>
+            _toolSources?.Registry.Entries ?? new NetIntelligentChat.Core.Extensibility.ChatToolSourceEntry[0]);
+
+        /// <summary>
+        /// Asks the application's modules for their tools on a background thread. Call it before <see cref="CreateConnection"/>: without it the modules are asked
+        /// there, on the calling thread.
+        /// </summary>
+        public Task PrepareConversationAsync() => !HasToolSources ? Task.CompletedTask : Task.Run(() =>
+        {
+            try
+            {
+                _connected.Refresh();
+                _toolSourcesFresh = true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("tool-sources-failed", new { type = ex.GetType().Name, ex.Message });
+            }
+        });
+
+        /// <summary>
+        /// Tells the user once about every module that is new or now comes from another assembly, and ties a permission given before the assembly was remembered
+        /// to the assembly the module comes from now.
+        /// </summary>
+        private void NoticeNewToolSources(IChatSink sink)
+        {
+            var known = Settings;
+            var news = _connected.Entries.Where(e => e.Source != null && !known.KnownToolSources.Contains(ChatSettings.KnownToolSourceKey(e.Id, e.Publisher))).ToList();
+            var unpinned = _connected.Entries.Where(e => e.Publisher != null && known.IsToolSourceEnabled(e.Id) && !known.ToolSourcePublishers.ContainsKey(e.Id)).ToList();
+            if (news.Count == 0 && unpinned.Count == 0)
+                return;
+            foreach (var entry in news.Where(e => !known.IsToolSourceEnabled(e.Id, e.Publisher)))
+            {
+                sink?.Notice(known.IsToolSourceEnabled(entry.Id)
+                    ? Loc.F("Module “{0}” now comes from another add-in ({1}). It stays off until you switch it on again in the settings (Access).", entry.Title, entry.Publisher ?? "?")
+                    : Loc.F("Module “{0}” offers its tools to the chat. If you trust it, switch it on in the settings (Access).", entry.Title));
+            }
+            try
+            {
+                lock (_gate)
+                {
+                    var updated = Settings.Clone();
+                    updated.KnownToolSources.AddRange(news.Select(e => ChatSettings.KnownToolSourceKey(e.Id, e.Publisher)).Except(updated.KnownToolSources).ToList());
+                    foreach (var entry in unpinned)
+                        updated.ToolSourcePublishers[entry.Id] = entry.Publisher;
+                    Store.Save(updated);
+                    Settings = updated;
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Log.Write("tool-sources-not-remembered", new { ex.Message }); // the notice comes again next time
+            }
+        }
+
+        /// <summary>The application's tools win over a module's tool with the same name; the module would seem broken without a word about it.</summary>
+        private void NoticeHiddenModuleTools(IEnumerable<IMcpToolProvider> earlier, IChatSink sink)
+        {
+            var taken = new HashSet<string>(earlier.SelectMany(CompositeToolProvider.CatalogOf).Select(t => t.Name), StringComparer.Ordinal);
+            var hidden = _connected.AllTools.Select(t => t.Name).Where(taken.Contains).ToList();
+            if (hidden.Count == 0)
+                return;
+            Log.Write("tool-source-names-taken", new { hidden });
+            sink?.Notice(Loc.F("Some tools of the modules are hidden because the application has tools with the same names: {0}", string.Join(", ", hidden)));
+        }
 
         /// <summary>The chat is allowed in the application's current context (database, model) according to the list in the settings.</summary>
         public bool ContextAllowed => Settings.IsDatabaseAllowed(Context.Name);
@@ -353,6 +436,13 @@ namespace NetIntelligentChat.Wpf.Hosting
         /// <summary>Creates the connection to the agent from the current settings. Throws <see cref="EngineConfigurationException"/> with a text for the user.</summary>
         public IAgentConnection CreateConnection(IChatSink sink)
         {
+            if (_connected != null)
+            {
+                if (!_toolSourcesFresh)
+                    _connected.Refresh();
+                _toolSourcesFresh = false; // the next conversation asks again
+                NoticeNewToolSources(sink);
+            }
             var settings = Settings.Clone();
             foreach (var provider in settings.Providers)
             {
@@ -381,6 +471,13 @@ namespace NetIntelligentChat.Wpf.Hosting
             var engine = _modules.OfType<IEngineModule>().FirstOrDefault(m => m.Handles(settings.EngineId));
             if (engine == null)
                 throw new EngineConfigurationException(Loc.F("Engine “{0}” is unavailable: this chat build has no external engines module. Choose the built-in agent in Settings.", EngineIds.DisplayName(settings.EngineId)));
+            var engineCapabilities = new PromptCapabilities();
+            if (_connected != null)
+            {
+                _connected.Report(sink);
+                engineCapabilities.ToolSources = _connected.PromptLines();
+                NoticeHiddenModuleTools(new[] { Tools }, sink);
+            }
             return engine.CreateConnection(new EngineModuleContext
             {
                 Profile = Profile,
@@ -389,15 +486,15 @@ namespace NetIntelligentChat.Wpf.Hosting
                 Sink = sink,
                 Log = Log.Write,
                 Redactor = Redactor,
-                SystemPrompt = ChatPrompts.System(Profile, settings.ExtraInstructions),
-                HostTools = Tools,
+                SystemPrompt = ChatPrompts.System(Profile, settings.ExtraInstructions, engineCapabilities),
+                HostTools = _engineTools,
                 Version = Profile.Version,
             });
         }
 
         /// <summary>
         /// The tool set of the built-in agent: the application's tools are always first, then what the plugged-in modules added
-        /// (files, web, extensions). External engines get only the application's tools (through the bridge).
+        /// (files, web, extensions, the application's modules). External engines get the application's tools and those of its modules (through the bridge).
         /// </summary>
         internal IMcpToolProvider BuildBuiltInTools(ChatSettings settings, IChatSink sink, out PromptCapabilities capabilities)
         {
@@ -421,9 +518,12 @@ namespace NetIntelligentChat.Wpf.Hosting
                 DataSets = dataSets,
                 FileAccess = _fileAccess,
                 Access = this,
+                ConnectedTools = _connected,
             };
             foreach (var module in _modules.OfType<IToolModule>())
                 module.ContributeTools(context);
+            if (_connected != null && providers.Contains(_connected))
+                NoticeHiddenModuleTools(providers.TakeWhile(p => p != _connected), sink);
             if (_codeMode == null && providers.Count == 1 && dataSets == null && owned.Count == 0)
                 return Tools;
 
@@ -498,9 +598,12 @@ namespace NetIntelligentChat.Wpf.Hosting
 
         public void ApplySettings(ChatSettings settings)
         {
-            Store.Save(settings);
             var previous = Settings;
+            if (previous != null) // the window worked on a copy: what the chat has remembered about the modules in the meantime stays
+                settings.KnownToolSources = previous.KnownToolSources.Union(settings.KnownToolSources).ToList();
+            Store.Save(settings);
             Settings = settings;
+            _toolSourcesFresh = false;
             lock (_gate)
             {
                 // A running answer still uses the old clients: they cannot be closed at once (the request would break with a false error), they will be closed later.

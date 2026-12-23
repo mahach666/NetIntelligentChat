@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace NetIntelligentChat.Core.Rpc
@@ -19,6 +21,29 @@ namespace NetIntelligentChat.Core.Rpc
     /// <summary>Building JSON-RPC 2.0 messages. One JSON object per line, no Content-Length headers (as in MCP and ACP over stdio).</summary>
     public static class JsonRpc
     {
+        /// <summary>
+        /// Like <see cref="JToken.Parse(string)"/>, but a text that looks like a date stays the text it is: Newtonsoft would turn it into a local time, and a tool
+        /// would get another value than the model wrote.
+        /// </summary>
+        /// <exception cref="JsonException">Not JSON.</exception>
+        internal static JToken Parse(string json) => Read(json, JToken.ReadFrom);
+
+        /// <summary><see cref="Parse"/> for a JSON object.</summary>
+        internal static JObject ParseObject(string json) => Read(json, JObject.Load);
+
+        private static T Read<T>(string json, Func<JsonReader, T> load)
+        {
+            using (var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })
+            {
+                var value = load(reader);
+                while (reader.Read())
+                {
+                    // Anything but a comment after the value throws.
+                }
+                return value;
+            }
+        }
+
         public static JObject Request(long id, string method, JToken parameters = null)
         {
             var message = new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method };

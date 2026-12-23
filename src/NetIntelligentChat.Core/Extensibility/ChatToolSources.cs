@@ -7,11 +7,14 @@ namespace NetIntelligentChat.Core.Extensibility
     /// </summary>
     public static class ChatToolSources
     {
-        /// <summary>Registers (or replaces) a source. The user switches it on in the chat settings.</summary>
+        /// <summary>
+        /// Registers a source, or replaces the one the same assembly registered before. The user switches it on in the chat settings.
+        /// false: another module already uses this identifier, the source is not registered; choose a more specific identifier.
+        /// </summary>
         /// <exception cref="System.ArgumentException">An invalid identifier or no title.</exception>
-        public static void Register(IChatToolSource source) => SharedToolSources.Publish(source);
+        public static bool Register(IChatToolSource source) => SharedToolSources.Publish(source);
 
-        /// <summary>Removes a source (the module is unloaded). false: there was no such source.</summary>
+        /// <summary>Removes a source (the module is unloaded). false: there was no such source, or it belongs to another module.</summary>
         public static bool Unregister(string id) => SharedToolSources.Unpublish(id);
     }
 }

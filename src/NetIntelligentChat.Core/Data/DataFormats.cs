@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Xml.Linq;
 using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Rpc;
 using NetIntelligentChat.Core.Tools;
 
 namespace NetIntelligentChat.Core.Data
@@ -281,7 +282,7 @@ namespace NetIntelligentChat.Core.Data
             JToken token;
             try
             {
-                token = JToken.Parse(text);
+                token = JsonRpc.Parse(text); // dates stay as written, like the values the model compares them with
             }
             catch (Newtonsoft.Json.JsonException ex)
             {
@@ -305,7 +306,7 @@ namespace NetIntelligentChat.Core.Data
             {
                 try
                 {
-                    objects.Add(JObject.Parse(line));
+                    objects.Add(JsonRpc.ParseObject(line));
                 }
                 catch (Newtonsoft.Json.JsonException ex)
                 {

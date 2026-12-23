@@ -16,6 +16,29 @@ you decide which tools the model can call, what it sees, and what needs the user
 | `NetIntelligentChat.Core` | The agent, providers, history, tools, modules and languages. `netstandard2.0`, no UI. |
 | `NetIntelligentChat.Wpf` | The chat window, the settings window and the host builder. `net48` and `net8.0-windows`; uses `NetIntelligentChat.Core`. |
 | `NetIntelligentChat.Sources` | The same code as C# sources that compile into your project, for plug-ins that must ship a single assembly. Use it instead of the two packages above. |
+| `NetIntelligentChat.Contracts` | For a plug-in that gives its tools to a chat running in the same application: a few C# source files, no assembly. |
+
+## Give your plug-in's tools to a chat in the same application
+
+Add `NetIntelligentChat.Contracts` and `Newtonsoft.Json` (9.0.1 or later) to the plug-in, implement `IChatToolSource` and register it once at startup:
+
+```csharp
+public sealed class ClashTools : IChatToolSource
+{
+    public string Id => "clash";
+    public string Title => "Clashes";
+    public string Description => "Results of the clash check.";
+
+    public void DescribeTools(IChatToolBuilder tools) => tools
+        .Read("list", "The list of clashes", ToolArgs.Schema(new JObject()),
+            (args, ct) => Task.FromResult<object>(Load()));
+}
+
+ChatToolSources.Register(new ClashTools());
+```
+
+The user switches the module on in the chat settings. Without a chat in the application nothing happens. Projects with `packages.config`
+have to add the source files by hand. The rules: <https://mahach666.github.io/NetIntelligentChat/extensibility.html>
 
 ## Quick start
 

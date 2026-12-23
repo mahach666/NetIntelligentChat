@@ -706,7 +706,7 @@ namespace NetIntelligentChat.Core.Mcp
             JToken token;
             try
             {
-                token = JToken.Parse(StrictUtf8.GetString(request.Body));
+                token = JsonRpc.Parse(StrictUtf8.GetString(request.Body));
             }
             catch (Exception ex) when (ex is JsonException || ex is DecoderFallbackException)
             {

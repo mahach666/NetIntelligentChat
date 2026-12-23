@@ -73,6 +73,8 @@ Pick one of three ways.
 | [`NetIntelligentChat.Sources`](https://www.nuget.org/packages/NetIntelligentChat.Sources) | Your plug-in must ship **one** assembly, for example a module loaded into Pilot or Revit next to other modules with their own Newtonsoft.Json. The chat is compiled into your project. |
 | [`NetIntelligentChat.Core`](https://www.nuget.org/packages/NetIntelligentChat.Core) | You want the agent, the providers and the tools without any UI (`netstandard2.0`). |
 
+A plug-in that only wants to **give its tools** to a chat that already runs in the same application needs none of these: it takes [`NetIntelligentChat.Contracts`](https://www.nuget.org/packages/NetIntelligentChat.Contracts), a few source files ([Extensibility](docs/extensibility.md)).
+
 ```powershell
 dotnet add package NetIntelligentChat.Wpf
 ```
@@ -123,7 +125,7 @@ The [hosting guide](docs/hosting.md) explains every part. A working sample with 
 | `externalmcp` | The chat's own MCP server for external agents: an opt-in loopback HTTP endpoint (`http://127.0.0.1:37500/mcp` by default) that exposes the application's tools with the same access mode and confirmation cards; off until the user turns it on in **Settings → Extensions** | The same: without the module the section is not in the settings and no endpoint is created |
 | `content` | Rules and commands (`/name`) from the user's folders | The same |
 | `datasets` | Result sets (tables s1, s2, …) with `set_view`, `set_transform`, `set_drop`; with the folders from `files` also `set_load` and `set_export` (CSV, XLSX, JSON) | The same |
-| `toolsources` | Tools that other modules of the application hand to the chat through `IChatToolSource` and `ChatToolSources.Register(...)`; off until the user turns them on ([docs/extensibility.md](docs/extensibility.md)) | The same |
+| `toolsources` | Tools that other modules of the application hand to the chat through `IChatToolSource` and `ChatToolSources.Register(...)`; the built-in agent and the external engines get them; off until the user turns them on ([docs/extensibility.md](docs/extensibility.md)) | The same |
 | `accounts` | The **Sign in with OpenRouter** button next to the key field: OAuth in the browser, the chat never sees a password ([docs/connections.md](docs/connections.md)) | Register modules one by one instead of `StandardModules()`: no button, nothing listens on a local port |
 | `engines` | External engines (OpenCode, Goose and the catalog of command-line agents over ACP) and the bridge `nic-bridge.exe` | Do not add it; to drop the code from the build entirely set `<NicWithExternalEngines>false</NicWithExternalEngines>` |
 
@@ -165,9 +167,10 @@ The windows are checked on Windows by the CI step "UI snapshots" (see [docs/test
 - `src/NetIntelligentChat.Core`: the core on `netstandard2.0` (agent, providers, history, settings, MCP, modules, languages).
 - `src/NetIntelligentChat.Wpf`: the windows and the host builder (WPF, no XAML compiler).
 - `src/NetIntelligentChat.Sources`: the package that ships Core and Wpf as sources.
+- `src/NetIntelligentChat.Contracts`: the package for modules that give their tools to the chat, five source files of Core.
 - `src/NetIntelligentChat.Bridge`: the stdio ↔ pipe bridge for external engines.
 - `src/NetIntelligentChat.Demo`: the demo application.
-- `tests/`: the core tests, a fake engine, the UI snapshot bench and the package consumers.
+- `tests/`: the core tests, a fake engine, a stub module, the UI snapshot bench and the package consumers.
 - `build/`: MSBuild files for hosts that compile the chat as sources.
 
 ## Contributing and security

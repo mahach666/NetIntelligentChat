@@ -120,7 +120,7 @@ namespace NetIntelligentChat.Core.Rpc
                     JObject message;
                     try
                     {
-                        message = JObject.Parse(line);
+                        message = JsonRpc.ParseObject(line);
                     }
                     catch (JsonException)
                     {

@@ -65,7 +65,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.value }}
         run: |
           New-Item -ItemType Directory -Force artifacts | Out-Null
-          foreach ($project in 'Core', 'Wpf', 'Sources', 'Parquet') {
+          foreach ($project in 'Core', 'Wpf', 'Sources', 'Parquet', 'Contracts') {
             dotnet pack "src/NetIntelligentChat.$project" -c Release --no-build -nologo -warnaserror -o artifacts
             if ($LASTEXITCODE -ne 0) { throw "dotnet pack $project failed with code $LASTEXITCODE" }
           }
@@ -91,7 +91,7 @@ jobs:
           $notes += ''
           $notes += '### Install'
           $notes += ''
-          $notes += "NuGet packages (nuget.org): ``NetIntelligentChat.Core``, ``NetIntelligentChat.Wpf``, ``NetIntelligentChat.Sources`` and ``NetIntelligentChat.Parquet``, version $env:VERSION. The same files are attached here together with ``nic-bridge-$env:VERSION.zip`` (the bridge for external engines) and ``SHA256SUMS.txt``. More: [README](https://github.com/$env:GITHUB_REPOSITORY#install)."
+          $notes += "NuGet packages (nuget.org): ``NetIntelligentChat.Core``, ``NetIntelligentChat.Wpf``, ``NetIntelligentChat.Sources``, ``NetIntelligentChat.Parquet`` and ``NetIntelligentChat.Contracts``, version $env:VERSION. The same files are attached here together with ``nic-bridge-$env:VERSION.zip`` (the bridge for external engines) and ``SHA256SUMS.txt``. More: [README](https://github.com/$env:GITHUB_REPOSITORY#install)."
           $notes | Set-Content -LiteralPath release-notes.md -Encoding UTF8
 
       - name: Publish GitHub Release

@@ -43,7 +43,7 @@ Call every SDK of your application that needs its own thread (Pilot, Revit) thro
 
 ### Code Mode
 
-Call [`UseCodeMode()`](code-mode.md) on the builder to expose the complete conversation catalog to the built-in agent through `search` and `execute`. You can pass a `CodeModeOptions` instance to customize names and limits. The setting applies to all enabled modules regardless of registration order. It leaves the external MCP endpoint and ACP engines unchanged.
+Call [`UseCodeMode()`](code-mode.md) on the builder to expose the complete conversation catalog to the built-in agent through `search` and `execute`. You can pass a `CodeModeOptions` instance to customize names and limits. The setting applies to all enabled modules regardless of registration order. It leaves the external MCP endpoint and ACP engines unchanged; for the engines see [`EngineTools`](#modules-of-the-application).
 
 ## 5. Modules
 
@@ -98,4 +98,10 @@ The window, the agent, the providers, the history, the settings, the cards, file
 
 ### Modules of the application
 
-The `toolsources` module gives other components of the application a way to hand their tools to the chat: the `IChatToolSource` interface, the registration `ChatToolSources.Register(...)` and a check box in the user's settings. Rules, a sample and the limits of trust: [extensibility](extensibility.md). The link between a module and the chat is made of strings in the application domain's data and needs no shared assembly, so the load order of the modules does not matter; a third-party module compiles the contract sources itself.
+The `toolsources` module gives other components of the application a way to hand their tools to the chat: the `IChatToolSource` interface, the registration `ChatToolSources.Register(...)` and a check box in the user's settings. Rules, a sample and the limits of trust: [extensibility](extensibility.md). The link between a module and the chat is made of strings in the application domain's data and needs no shared assembly, so the load order of the modules does not matter; a third-party module compiles the contract sources itself (the `NetIntelligentChat.Contracts` package).
+
+Three things a host may add:
+
+- **`ModuleCalls(executor, timeout)`**: an `IHostCallExecutor` that runs the modules' code where the API of your application is allowed; the modules reach it through `HostCalls.RunAsync`. `RunAsync(call, action, options, cancellation)` has to run `action(state)` in the right context and return its result. `call` says whose work it is and whether it may change data (`HostCall.MayChange` is `false` for reading tools and while the card is prepared); `call.AddNote(...)` tells the model something the module does not know, for example that the application rejected a part of the change. Honour `cancellation` only while the action waits for its turn, run a nested call from the same thread at once, and refuse `options` you do not know with a `ToolFailure`. Document for the authors of modules what `state` is. `timeout` is the limit of one tool call, the wait for the application included; work your executor has already begun is waited for once more as long.
+- **`EngineTools((application, modules) => provider)`**: how the external engines get their tools. By default the two sets are joined, the application's tools first. A host with a Code Mode gateway of its own for the engines wraps both sets here. It needs the `toolsources` module.
+- **`ChatHost.PrepareConversationAsync()`**: a host that calls `ChatHost.CreateConnection` itself, without `ChatView`, awaits this first: it asks the modules for their tools in the background. Without it they are asked on the calling thread.

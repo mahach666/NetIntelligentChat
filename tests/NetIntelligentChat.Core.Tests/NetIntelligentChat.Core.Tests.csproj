@@ -17,6 +17,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetIntelligentChat.Core\NetIntelligentChat.Core.csproj" />
     <ProjectReference Include="..\..\src\NetIntelligentChat.Parquet\NetIntelligentChat.Parquet.csproj" />
+    <!-- It carries its own copy of the contract types, so it is visible only under the alias "stub". -->
+    <ProjectReference Include="..\NetIntelligentChat.StubModule\NetIntelligentChat.StubModule.csproj" Aliases="stub" />
     <ProjectReference Include="..\NetIntelligentChat.FakeEngine\NetIntelligentChat.FakeEngine.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

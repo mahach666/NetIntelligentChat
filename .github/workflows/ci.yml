@@ -50,7 +50,7 @@ jobs:
       - name: Pack
         shell: pwsh
         run: |
-          foreach ($project in 'Core', 'Wpf', 'Sources', 'Parquet') {
+          foreach ($project in 'Core', 'Wpf', 'Sources', 'Parquet', 'Contracts') {
             dotnet pack "src/NetIntelligentChat.$project" -c Release -nologo -warnaserror -o artifacts
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -72,6 +72,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path artifacts/no-engines/bridge) { throw "The bridge was copied although NicWithExternalEngines is false" }
           if (-not (Test-Path artifacts/no-engines/SourcesConsumer.dll)) { throw "The build without engines produced no assembly" }
+          # A module that compiles the contract files, run as a program: with the oldest Newtonsoft.Json, under strict compiler rules, and built against 13.0.4 but
+          # run with 13.0.3, as in an application that loaded the older copy first (13.0.4 has overloads that 13.0.3 lacks).
+          foreach ($json in '9.0.1', '13.0.3', '13.0.4') {
+            $rules = if ($json -eq '13.0.3') { '-p:LangVersion=latest', '-p:Nullable=enable', '-p:GenerateDocumentationFile=true' } else { @() }
+            dotnet build tests/PackageConsumer/ContractsConsumer -c Release -nologo -warnaserror --no-incremental "-p:PackageFeed=$PWD/artifacts" "-p:JsonVersion=$json" "-p:OutDir=$PWD/artifacts/contracts-$json/" @rules
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($json -eq '13.0.4') { Copy-Item artifacts/contracts-13.0.3/Newtonsoft.Json.dll artifacts/contracts-13.0.4/ -Force }
+            & "artifacts/contracts-$json/ContractsConsumer.exe"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - uses: actions/upload-artifact@v7
         if: always()
