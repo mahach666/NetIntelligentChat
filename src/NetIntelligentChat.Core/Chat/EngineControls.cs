@@ -101,6 +101,10 @@ namespace NetIntelligentChat.Core.Chat
 
         /// <summary>The efforts to choose from with this model.</summary>
         public IReadOnlyList<EngineChoice> EffortsOf(string modelId) => FindModel(modelId)?.Efforts ?? Efforts;
+
+        /// <summary>The effort if this model may have it; empty if the model is known not to have it.</summary>
+        public string EffortFor(string modelId, string effortId) =>
+            FindModel(modelId)?.Efforts?.All(e => e.Id != effortId) == true ? "" : effortId ?? "";
     }
 
     /// <summary>The state of one connection: every change replaces the snapshot and is announced.</summary>

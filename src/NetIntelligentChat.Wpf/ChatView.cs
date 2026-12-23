@@ -67,10 +67,7 @@ namespace NetIntelligentChat.Wpf
         private Button _send;
         private Button _stop;
         private ChoiceMenu _modeMenu;
-        private ChoiceMenu _effortMenu;
         private ModelPicker _picker;
-        private Button _engineChip;
-        private TextBlock _engineText;
         private Button _accessChip;
         private TextBlock _accessText;
         private TextBlock _title;
@@ -87,6 +84,7 @@ namespace NetIntelligentChat.Wpf
         private ChatRecorder _recorder;
         private JArray _pendingRestore;
         private string _sessionEngine;
+        private string _engineInUse;
         private AssistantMessage _assistant;
         private FrameworkElement _welcome;
         private IReadOnlyList<KeyValuePair<string, string>> _installedEngines = new KeyValuePair<string, string>[0];
@@ -103,6 +101,7 @@ namespace NetIntelligentChat.Wpf
         public ChatView(ChatHost host)
         {
             _host = host;
+            _engineInUse = host.Settings.EngineId;
             _ui = host.Ui;
             ChatTheme.Apply(host.Settings.Theme);
             ChatTheme.Attach(this);
@@ -135,7 +134,6 @@ namespace NetIntelligentChat.Wpf
             ShowWelcome();
             UpdateHeader();
             UpdateModeMenu();
-            UpdateEffortMenu();
             UpdateThemeToggle();
             UpdateSendEnabled();
             RefreshList();
@@ -277,19 +275,12 @@ namespace NetIntelligentChat.Wpf
             inputHost.Children.Add(_input);
             inputHost.Children.Add(_inputHint);
 
-            _picker = new ModelPicker(() => _host.Settings, OnModelPicked, () => _ = RefreshModelsAsync(), () => RunGuarded(() => OpenSettings("model")));
-            _engineText = new TextBlock { FontSize = Ui.Small, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 }.Themed(TextBlock.ForegroundProperty, "Text");
-            _engineChip = new Button { Content = _engineText, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 4, 0) }.Styled("ChipButton");
-            _engineChip.Click += (s, e) => RunGuarded(() => OpenSettings("model"));
-            AutomationProperties.SetAutomationId(_engineChip, UiIds.Provider);
+            BuildModelPicker();
 
-            // The access mode and the reasoning effort: the button under the input box opens a list with explanations (an icon, a name, a description, a check mark).
+            // The access mode: the button under the input box opens a list with explanations (an icon, a name, a description, a check mark).
             _modeMenu = new ChoiceMenu(Loc.T("Mode"), new[] { "⇧", "Tab" }, Loc.T("switch"), OnModePicked);
             AutomationProperties.SetAutomationId(_modeMenu.Chip, UiIds.Mode);
             _modeMenu.Chip.Visibility = _host.Profile.ShowWriteToggle ? Visibility.Visible : Visibility.Collapsed;
-            _effortMenu = new ChoiceMenu(Loc.T("Model effort"), null, null, OnEffortPicked, 360);
-            AutomationProperties.SetAutomationId(_effortMenu.Chip, UiIds.Effort);
-            BuildEngineControls();
 
             _accessText = new TextBlock { FontSize = Ui.Small, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Muted");
             var accessRow = new StackPanel { Orientation = Orientation.Horizontal };
@@ -318,9 +309,6 @@ namespace NetIntelligentChat.Wpf
             var chips = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             AddComposerActions(chips);
             chips.Children.Add(_picker.Chip);
-            chips.Children.Add(_engineChip);
-            chips.Children.Add(_engineModels.Chip);
-            chips.Children.Add(_effortMenu.Chip);
             chips.Children.Add(_engineLimits.Chip);
             chips.Children.Add(_modeMenu.Chip);
             chips.Children.Add(_accessChip);
@@ -332,8 +320,6 @@ namespace NetIntelligentChat.Wpf
             toolbar.Children.Add(actions);
             toolbar.Children.Add(_picker.Popup);
             toolbar.Children.Add(_modeMenu.Popup);
-            toolbar.Children.Add(_effortMenu.Popup);
-            toolbar.Children.Add(_engineModels.Popup);
             toolbar.Children.Add(_engineLimits.Popup);
 
             var cardContent = new StackPanel();
@@ -383,8 +369,6 @@ namespace NetIntelligentChat.Wpf
             var status = _status.Text;
             _picker.Close();
             _modeMenu.Close();
-            _effortMenu.Close();
-            _engineModels.Close();
             _engineLimits.Close();
             BuildUi();
             ApplySidebar();
@@ -1086,28 +1070,7 @@ namespace NetIntelligentChat.Wpf
                 : Loc.F("Effort: {0}. It applies to the next answer.", EffortOptions().First(o => o.Id == effort).Title.ToLowerInvariant()));
         }
 
-        private void OnEffortChangedElsewhere(object sender, EventArgs e) => Post(UpdateEffortMenu);
-
-        /// <summary>
-        /// The reasoning button is only for the built-in agent and only where choosing makes sense: the model looks like a reasoning one, a choice was already made
-        /// or the user turned on the display for all models. External engines tell their efforts themselves (<see cref="UpdateEngineEffort"/>).
-        /// </summary>
-        private void UpdateEffortMenu()
-        {
-            if (External)
-                return;
-            _effortMenu.SetNote("");
-            var settings = _host.Settings;
-            var model = (settings.ModelId ?? "").Trim();
-            var chosen = settings.GetEffort(settings.BuiltIn.Id, model);
-            var show = model.Length > 0 && (settings.AlwaysShowEffort || chosen.Length > 0 || ReasoningEffort.Likely(model));
-            _effortMenu.Chip.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            var options = EffortOptions();
-            _effortMenu.SetOptions(options, chosen);
-            var current = options.First(o => o.Id == chosen);
-            var label = Loc.T("Effort") + ": " + current.Title.ToLowerInvariant();
-            _effortMenu.Describe(label, Loc.T("How much the model “thinks” before answering (effort). Not every model or provider honours it: if the provider rejects it, the chat sends the request without it.") + " " + current.Description, label);
-        }
+        private void OnEffortChangedElsewhere(object sender, EventArgs e) => Post(UpdateModelPicker);
 
         // ---- provider, model, settings, theme ----
 
@@ -1119,7 +1082,9 @@ namespace NetIntelligentChat.Wpf
                 Relocalize();
             UpdateHeader();
             RefreshList();
-            if (_sessionEngine != null && _sessionEngine != _host.Settings.EngineId)
+            var switched = _engineInUse != _host.Settings.EngineId;
+            _engineInUse = _host.Settings.EngineId;
+            if (switched && (_welcome == null || _sessionEngine != null)) // also a conversation opened from the list: the other engine does not know it
             {
                 StartNewChat();
                 return;
@@ -1146,52 +1111,12 @@ namespace NetIntelligentChat.Wpf
                 : Loc.F("Theme: {0}. Click to switch to the dark theme.", name));
         }
 
-        /// <summary>The user chose a model in the picker: another provider becomes active, the model is remembered as the last one.</summary>
-        private void OnModelPicked(string providerId, string model)
-        {
-            var settings = _host.Settings.Clone();
-            var provider = settings.Providers.FirstOrDefault(p => p.Id == providerId) ?? settings.BuiltIn;
-            settings.ActiveProviderId = provider.Id;
-            settings.ModelId = model;
-            provider.LastModel = model;
-            _host.ApplySettings(settings);
-        }
-
-        private async Task RefreshModelsAsync()
-        {
-            var providerId = _host.Settings.ActiveProviderId;
-            SetStatus(Loc.T("Requesting the model list…"));
-            try
-            {
-                var models = await Task.Run(() => _host.RefreshModelsAsync(providerId, CancellationToken.None));
-                UpdateHeader();
-                Add(MessageFactory.Notice(Loc.F("Models at the provider: {0}.", models.Count) + " " + (models.Count == 0 ? Loc.T("Enter the model name by hand.") : Loc.T("Pick it in the list under the input box."))));
-                SetStatus(IdleHint);
-            }
-            catch (AgentException ex)
-            {
-                Add(MessageFactory.Error(ex.Message));
-                SetStatus(Loc.T("Could not get the model list."));
-            }
-        }
-
         private void UpdateHeader()
         {
             var settings = _host.Settings;
             var builtIn = settings.EngineId == EngineIds.BuiltIn;
-            _picker.Chip.Visibility = builtIn ? Visibility.Visible : Visibility.Collapsed;
-            _engineChip.Visibility = builtIn ? Visibility.Collapsed : Visibility.Visible;
-            _picker.Refresh();
             UpdateModeMenu();
-            UpdateEffortMenu();
             UpdateEngineControls();
-            if (!builtIn)
-            {
-                var text = EngineIds.DisplayName(settings.EngineId);
-                _engineText.Text = text;
-                AutomationProperties.SetName(_engineChip, Loc.F("Engine: {0}", text));
-                _engineChip.ToolTip = UiKit.Tip(Loc.T("External engine. Click to open Settings."));
-            }
 
             var branding = _host.Profile.Branding;
             _dbText.Text = string.IsNullOrWhiteSpace(_host.Context.Name) ? branding.ContextFallback : _host.Context.Name;
@@ -1390,14 +1315,13 @@ namespace NetIntelligentChat.Wpf
             _welcome = BuildWelcome();
             _transcript.Children.Add(_welcome);
             FitWelcome();
-            _ = LookForEnginesAsync();
+            if (NeedsSetup(_host.Settings))
+                _ = LookForEnginesAsync();
         }
 
-        /// <summary>While no model is set up: looks for agent programs on this computer and adds their buttons to the card.</summary>
+        /// <summary>Looks for agent programs on this computer: for the card of the first start and for the model window.</summary>
         private async Task LookForEnginesAsync()
         {
-            if (!NeedsSetup(_host.Settings))
-                return;
             var found = await _host.FindInstalledEnginesAsync().ConfigureAwait(false);
             await Dispatcher.InvokeAsync(() => // a native host may create the view with no synchronization context of WPF: the way back to its thread is explicit
             {
@@ -1405,6 +1329,7 @@ namespace NetIntelligentChat.Wpf
                     return;
                 _installedEngines = found;
                 RefreshWelcome();
+                _picker.Update();
             });
         }
 
@@ -1839,8 +1764,6 @@ namespace NetIntelligentChat.Wpf
             _footer.Margin = new Thickness(side, 6, side, 12);
             _picker.Compact(compact);
             _modeMenu.Compact(compact);
-            _effortMenu.Compact(compact);
-            _engineModels.Compact(compact);
             _engineLimits.Compact(compact);
         }
 
@@ -1894,8 +1817,9 @@ namespace NetIntelligentChat.Wpf
             UpdateGoal();
             _send.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
             _stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-            _picker.Chip.IsEnabled = !busy;
-            if (!busy)
+            _picker.Locked = busy;
+            _picker.Chip.IsEnabled = !busy || !External; // the effort of the built-in agent can be chosen for the next answer already
+            if (busy)
                 _picker.Close();
             UpdateEngineControls();
             UpdateSendEnabled();
@@ -1936,14 +1860,11 @@ namespace NetIntelligentChat.Wpf
         /// <summary>Shows as if the agent is working: the Stop button and the blinking dots.</summary>
         internal void PreviewBusy() => SetBusy(true);
 
-        /// <summary>The content of the model picker window for a snapshot.</summary>
-        internal FrameworkElement PreviewModelPicker() => _picker.TakePanelForPreview();
+        /// <summary>The content of the model picker window for a snapshot: what is in use, or this provider, or this search.</summary>
+        internal FrameworkElement PreviewModelPicker(string browse = null, string search = "") => _picker.TakePanelForPreview(browse, search);
 
         /// <summary>The access mode list for a snapshot.</summary>
         internal FrameworkElement PreviewModeMenu() => _modeMenu.TakePanelForPreview();
-
-        /// <summary>The reasoning effort list for a snapshot.</summary>
-        internal FrameworkElement PreviewEffortMenu() => _effortMenu.TakePanelForPreview();
 
         internal void PreviewAdd(UIElement element) => Add(element);
 

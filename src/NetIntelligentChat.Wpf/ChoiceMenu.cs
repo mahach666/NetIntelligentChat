@@ -42,14 +42,13 @@ namespace NetIntelligentChat.Wpf
 
     /// <summary>
     /// A button under the input box that opens a list of options with explanations: an icon, a name, a description, a check mark at the selected one.
-    /// The access mode and the reasoning effort pickers are built with it. The list closes on Esc and on a click outside, and is navigated with the arrow keys.
+    /// The access mode picker is built with it. The list closes on Esc and on a click outside, and is navigated with the arrow keys.
     /// </summary>
     internal sealed class ChoiceMenu
     {
         private readonly Popup _popup;
         private readonly Border _panel;
         private readonly StackPanel _rows = new StackPanel { Margin = new Thickness(4, 0, 4, 4) };
-        private readonly TextBlock _note = new TextBlock { FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 10), Visibility = Visibility.Collapsed };
         private readonly TextBlock _chipText = new TextBlock { FontSize = Ui.Small, VerticalAlignment = VerticalAlignment.Center };
         private readonly FrameworkElement _chipIconHost;
         private readonly ContentControl _chipIcon = new ContentControl { VerticalAlignment = VerticalAlignment.Center };
@@ -57,7 +56,6 @@ namespace NetIntelligentChat.Wpf
         private IReadOnlyList<ChoiceOption> _options = new ChoiceOption[0];
         private string _selected;
         private bool _compact;
-        private string _chipLabel = "";
 
         /// <param name="header">The header of the list ("Mode").</param>
         /// <param name="keys">The keys of the hint to the right of the header (optional), for example "Shift" and "Tab".</param>
@@ -99,9 +97,7 @@ namespace NetIntelligentChat.Wpf
 
             var stack = new StackPanel();
             stack.Children.Add(top);
-            stack.Children.Add(_note.Themed(TextBlock.ForegroundProperty, "Muted"));
             stack.Children.Add(new ScrollViewer { Content = _rows, MaxHeight = 400, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
-            stack.Children.Add(Footer);
 
             _panel = CreatePanel(stack, width);
             KeyboardNavigation.SetDirectionalNavigation(_rows, KeyboardNavigationMode.Cycle);
@@ -118,11 +114,7 @@ namespace NetIntelligentChat.Wpf
             };
 
             _popup = CreatePopup(Chip, _panel);
-            _popup.Opened += (s, e) =>
-            {
-                FocusSelected();
-                Opened?.Invoke();
-            };
+            _popup.Opened += (s, e) => FocusSelected();
         }
 
         /// <summary>The frame of a list window with its shadow, shared by the windows that open from the buttons under the input box.</summary>
@@ -154,19 +146,6 @@ namespace NetIntelligentChat.Wpf
             VerticalOffset = 6,
             Child = panel,
         };
-
-        /// <summary>The list was opened.</summary>
-        public event Action Opened;
-
-        /// <summary>Buttons under the list; empty by default.</summary>
-        public WrapPanel Footer { get; } = new WrapPanel { Margin = new Thickness(8, 0, 8, 6) };
-
-        /// <summary>A line above the options: what the list is waiting for or what went wrong. Empty: no line.</summary>
-        public void SetNote(string text)
-        {
-            _note.Text = text ?? "";
-            _note.Visibility = _note.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        }
 
         /// <summary>A button in the panel under the input box.</summary>
         public Button Chip { get; }
@@ -205,15 +184,10 @@ namespace NetIntelligentChat.Wpf
         }
 
         /// <summary>The caption for screen readers and the button's tooltip.</summary>
-        public void Describe(string automationName, string tooltip, string chipLabel = null)
+        public void Describe(string automationName, string tooltip)
         {
             AutomationProperties.SetName(Chip, automationName);
             Chip.ToolTip = UiKit.Tip(tooltip);
-            if (chipLabel != null)
-            {
-                _chipLabel = chipLabel;
-                UpdateChip();
-            }
         }
 
         public void Toggle() => _popup.IsOpen = !_popup.IsOpen;
@@ -255,7 +229,7 @@ namespace NetIntelligentChat.Wpf
             if (current == null)
                 return;
             _chipIcon.Content = Icons.Create(current.Icon, 14, current.IconBrush);
-            _chipText.Text = _chipLabel.Length > 0 ? _chipLabel : current.Title;
+            _chipText.Text = current.Title;
             _chipText.SetResourceReference(TextBlock.ForegroundProperty, "Text");
             _chipText.Visibility = _compact ? Visibility.Collapsed : Visibility.Visible;
             _chipIcon.Margin = new Thickness(0, 0, _compact ? 0 : 7, 0);

@@ -4,8 +4,22 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **One window under the input box for the provider, the model and the reasoning effort.** The providers and the agent programs found on this computer stand on the left, the models on the right, the effort below; the search goes over all models. Looking at another provider or program changes nothing and starts nothing until a model is picked.
+- An external engine is chosen in this window, without the settings. As before, another engine starts a new chat; the window now says so before the choice.
+- `ChatSettings.ChooseModel`, `EngineState.EffortFor`, and external engines in `ModelCatalog`.
+
+### Changed
+
+- The window replaces the separate buttons for the engine, its model and the effort. The automation ids changed with it: `…Effort` is now the automatic effort inside the window (a level adds its id), `…Provider` a row of the left column, and `UiIds.EngineModel` is the same as `UiIds.Model`.
+- **Enter** in the search picks the first model found; the typed name itself is used when nothing is found or by its own row.
+- **Refresh the list** keeps the window open and reports there instead of in the conversation. It works for any provider, not only for the one in use.
+- `ModelCatalog.Build` keeps the order of the providers; the one in use comes first only in a search. A provider with neither an address nor models is left out unless it is in use.
+
 ### Fixed
 
+- Choosing another engine for a conversation opened from the chat list started that engine without the earlier messages while they stayed on the screen. It now starts a new chat, in the settings as well.
 - Programs installed by npm (Codex, Gemini and others) did not start when the `PATH` of the computer was longer than 8191 characters: `cmd.exe` ignores such a `PATH`, so their batch files did not find `node`. The chat now leaves missing and repeated folders out of a `PATH` close to that limit when it starts, signs in to or installs a program, and when it starts an MCP server.
 - The messages of `cmd.exe` in the error of an engine are readable on a Windows whose language is not English.
 

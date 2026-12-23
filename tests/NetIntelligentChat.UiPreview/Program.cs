@@ -79,17 +79,21 @@ namespace NetIntelligentChat.UiPreview
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
             {
                 failures += Run(theme + "-modes", () => Scenarios.Modes(work, theme, output, "en"));
-                failures += Run(theme + "-effort", () => Scenarios.Effort(work, theme, output, "en"));
             }
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
                 failures += Run(theme + "-engine-controls", () => Scenarios.EngineControls(work, theme, output, "en"));
             failures += Run("ru-light-engine-controls", () => Scenarios.EngineControls(work, ThemeModes.Light, output, "ru"));
             failures += Run("engine-choice", () => Scenarios.EngineChoiceIsSaved(work));
+            failures += Run("picker-switches", () => Scenarios.PickerSwitches(work));
+            failures += Run("picker-keys", () => Scenarios.PickerKeys(work));
+            failures += Run("picker-long-lists", () => Scenarios.PickerLongLists(work));
+            failures += Run("picker-busy", () => Scenarios.PickerWhileAnswering(work, output));
             failures += Run("engine-lists", () => Scenarios.EngineListsStayQuiet(work));
             // Russian interface: snapshots and a check that no phrase stayed in English (except the sample data).
             failures += Run("ru-light-welcome", () => Scenarios.LocalizedWelcome(work, ThemeModes.Light, output, "ru"));
             failures += Run("ru-dark-modes", () => Scenarios.Modes(work, ThemeModes.Dark, output, "ru"));
-            failures += Run("ru-light-effort", () => Scenarios.Effort(work, ThemeModes.Light, output, "ru"));
+            failures += Run("ru-light-picker", () => Scenarios.LocalizedPicker(work, ThemeModes.Light, output, "ru"));
+            failures += Run("de-light-picker", () => Scenarios.LocalizedPicker(work, ThemeModes.Light, output, "de"));
             failures += Run("ru-light-settings", () => Scenarios.LocalizedSettings(work, ThemeModes.Light, output, "ru"));
             failures += Run("ru-dark-chat", () => Scenarios.LocalizedChat(work, ThemeModes.Dark, output, "ru"));
             // The other languages: snapshots only, to see that the text fits and the glyphs exist
@@ -932,14 +936,51 @@ namespace NetIntelligentChat.UiPreview
 
         public static void Picker(string work, string theme, string output)
         {
-            var host = CreateHost(work, theme, configured: true);
+            Capture(PickerPanel(work, theme, "en", "OpenRouter"), 640, 520, Path.Combine(output, theme + "-picker.png"));
+            Capture(PickerPanel(work, theme, "en", "Gemini CLI"), 640, 520, Path.Combine(output, theme + "-picker-program.png"));
+            Capture(PickerPanel(work, theme, "en", null, "son"), 640, 520, Path.Combine(output, theme + "-picker-search.png"));
+        }
+
+        /// <summary>The model window over a conversation with the built-in agent, with two programs on the computer.</summary>
+        private static FrameworkElement PickerPanel(string work, string theme, string language, string browse, string search = "")
+        {
+            var view = new ChatView(CreateHost(work, theme, configured: true, language: language, effortModel: true));
+            view.PreviewInstalledEngines("claude-code", "gemini");
+            view.OpenChat("sample-open");
+            return Holder(view.PreviewModelPicker(browse, search), 640);
+        }
+
+        /// <summary>
+        /// Looking at another provider or program changes nothing. A model of another provider goes on with the conversation, another engine starts a new chat,
+        /// also when the conversation was opened from the list and has no running agent.
+        /// </summary>
+        public static void PickerSwitches(string work)
+        {
+            var host = CreateHost(work, ThemeModes.Light, configured: true);
+            var saved = 0;
+            host.SettingsChanged += (s, e) => saved++;
             var view = new ChatView(host);
+            view.PreviewInstalledEngines("claude-code");
+            view.OpenChat("sample-open");
+            var talk = view.PreviewTranscriptCount;
             var panel = view.PreviewModelPicker();
-            var holder = new Border { Padding = new Thickness(30), Width = 520 };
-            holder.SetResourceReference(Border.BackgroundProperty, "Bg");
-            ChatTheme.Attach(holder);
-            holder.Child = panel;
-            Capture(holder, 520, 600, Path.Combine(output, theme + "-picker.png"));
+            Button Named(string name) => Rows(panel).Single(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith(name));
+
+            Click(Named("Claude"));
+            Require(saved == 0 && host.Settings.EngineId == EngineIds.BuiltIn, "looking at a program chose it");
+            Require(Untranslated.Texts(panel).Any(t => t.Value.Contains("answers in a new chat")), "no warning about the new chat");
+            Click(Named("OpenRouter"));
+            Require(!Untranslated.Texts(panel).Any(t => t.Value.Contains("answers in a new chat")), "a warning although the conversation goes on");
+
+            Click(Named("OpenRouter · openai/gpt-5"));
+            Require(host.Settings.ActiveProviderId == "router" && host.Settings.ModelId == "openai/gpt-5", "the model was not chosen");
+            Require(view.PreviewTranscriptCount == talk, "the conversation did not go on with another provider");
+
+            view.PreviewPickModel(new ModelChoice { EngineId = "claude-code", Model = "" });
+            Require(host.Settings.EngineId == "claude-code", "the program was not chosen");
+            Require(view.PreviewTranscriptCount == 1, "another engine did not start a new chat");
+            view.PreviewPickModel(new ModelChoice { ProviderId = "go", Model = "kimi-k2" });
+            Require(host.Settings.EngineId == EngineIds.BuiltIn && host.Settings.BuiltIn.Id == "go" && host.Settings.ModelId == "kimi-k2", "the way back to a provider");
         }
 
         public static void Settings(string work, string theme, string output, string tab)
@@ -1134,30 +1175,24 @@ namespace NetIntelligentChat.UiPreview
             return Holder(view.PreviewModeMenu(), 520);
         }
 
-        /// <summary>The reasoning effort list for a model that has such a parameter.</summary>
-        public static void Effort(string work, string theme, string output, string language)
+        /// <summary>The model window in another language: the provider in use with its effort, and a program with the warning.</summary>
+        public static void LocalizedPicker(string work, string theme, string output, string language)
         {
-            var holder = EffortPanel(work, theme, language);
-            Capture(holder, 480, 500, Path.Combine(output, Prefix(language) + theme + "-effort.png"));
-            if (language != "en")
-                AssertTranslated("effort", language, Untranslated.Texts(holder), () => TextsOf(EffortPanel(work, theme, "en"), 480, 500));
+            foreach (var browse in new[] { "OpenRouter", "Gemini CLI" })
+            {
+                var holder = PickerPanel(work, theme, language, browse);
+                Capture(holder, 640, 520, Path.Combine(output, language + "-" + theme + (browse == "OpenRouter" ? "-picker.png" : "-picker-program.png")));
+                AssertTranslated("picker", language, Untranslated.Texts(holder), () => TextsOf(PickerPanel(work, theme, "en", browse), 640, 520));
+            }
         }
 
-        private static FrameworkElement EffortPanel(string work, string theme, string language)
-        {
-            var host = CreateHost(work, theme, configured: true, language: language, effortModel: true);
-            var view = new ChatView(host);
-            return Holder(view.PreviewEffortMenu(), 480);
-        }
-
-        /// <summary>An external engine: the model, the effort and the limits under the input box, wide and narrow, and the two lists.</summary>
+        /// <summary>An external engine: the button and the limits under the input box, wide and narrow, and their windows.</summary>
         public static void EngineControls(string work, string theme, string output, string language)
         {
             var name = Prefix(language) + theme + "-engine";
             Capture(EngineView(work, theme, language), 1280, 820, Path.Combine(output, name + ".png"));
             Capture(EngineView(work, theme, language), 420, 700, Path.Combine(output, name + "-narrow.png"));
-            Capture(Holder(EngineView(work, theme, language).PreviewEngineModels(), 520), 520, 620, Path.Combine(output, name + "-models.png"));
-            Capture(Holder(EngineView(work, theme, language).PreviewEffortMenu(), 480), 480, 560, Path.Combine(output, name + "-effort.png"));
+            Capture(Holder(EngineView(work, theme, language).PreviewModelPicker(), 640), 640, 520, Path.Combine(output, name + "-models.png"));
             Capture(Holder(EngineView(work, theme, language).PreviewEngineLimits(), 460), 460, 380, Path.Combine(output, name + "-limits.png"));
         }
 
@@ -1221,7 +1256,7 @@ namespace NetIntelligentChat.UiPreview
         {
             var view = new ChatView(CreateHost(work, ThemeModes.Light, configured: true, engine: "claude-code"));
             view.PreviewEngineState(SampleEngine());
-            var panel = view.PreviewEngineModels();
+            var panel = view.PreviewModelPicker();
             var rows = Rows(panel);
             view.PreviewEngineState(SampleEngine());
             if (rows.Length < 12 || !rows.SequenceEqual(Rows(panel)))
@@ -1247,7 +1282,7 @@ namespace NetIntelligentChat.UiPreview
                 .Module(broken)
                 .Build();
             view = new ChatView(host);
-            panel = view.PreviewEngineModels();
+            panel = view.PreviewModelPicker();
             view.PreviewAskEngine();
             view.PreviewAskEngine();
             if (broken.Asked != 2 || !Untranslated.Texts(panel).Any(t => t.ToString().Contains("the pipe is taken")))
@@ -1270,6 +1305,142 @@ namespace NetIntelligentChat.UiPreview
         private static Button[] Rows(DependencyObject panel) =>
             LogicalTreeHelper.GetChildren(panel).OfType<DependencyObject>()
                 .SelectMany(c => c is Button button ? new[] { button } : Rows(c)).ToArray();
+
+        /// <summary>The model window without a mouse: from the search to the models and to the left column and back, Enter looks at a provider and picks a model.</summary>
+        public static void PickerKeys(string work)
+        {
+            var host = CreateHost(work, ThemeModes.Light, configured: true, effortModel: true);
+            var view = new ChatView(host);
+            var window = new Window { Width = 640, Height = 520, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Content = Holder(view.PreviewModelPicker(), 640) };
+            window.Show();
+            try
+            {
+                window.Activate();
+                Pump();
+                var search = Descendants(window).OfType<TextBox>().Single();
+                if (!search.Focus() || !search.IsKeyboardFocused)
+                {
+                    Console.WriteLine("picker-keys: NOT CHECKED, the desktop gives no keyboard focus");
+                    return;
+                }
+                void At(string name) => Require(Focused().StartsWith(name), "the focus is at “" + Focused() + "” and not at “" + name + "”");
+
+                Press(Key.Tab);
+                At("OpenCode Go");
+                Press(Key.Tab);
+                At("OpenRouter · ");
+                Press(Key.Tab);
+                At("Effort: ");
+                search.Focus();
+                Press(Key.Down);
+                At("OpenRouter · openai/gpt-5");
+                Press(Key.Down);
+                At("OpenRouter · anthropic/claude-sonnet-4.5");
+                Press(Key.Left);
+                At("OpenRouter (");
+                Press(Key.Down);
+                At("Local model");
+                Press(Key.Enter);
+                At("Local model"); // the window was drawn anew, the focus stayed
+                Require(host.Settings.BuiltIn.Id == "router", "looking at a provider chose it");
+                Press(Key.Up);
+                Press(Key.Enter);
+                Press(Key.Right);
+                At("OpenRouter · openai/gpt-5");
+                Press(Key.Down);
+                Press(Key.Enter);
+                Require(host.Settings.ModelId == "anthropic/claude-sonnet-4.5", "Enter did not pick the model: " + host.Settings.ModelId);
+
+                search.Focus();
+                search.Text = "kimi";
+                Press(Key.Enter);
+                Require(host.Settings.BuiltIn.Id == "go" && host.Settings.ModelId == "kimi-k2", "Enter in the search did not pick the found model: " + host.Settings.ModelId);
+            }
+            finally
+            {
+                window.Content = null;
+                window.Close();
+            }
+        }
+
+        /// <summary>Another list starts from its beginning, the list of the provider in use shows the selected model.</summary>
+        public static void PickerLongLists(string work)
+        {
+            var host = CreateHost(work, ThemeModes.Light, configured: true, effortModel: true);
+            var settings = host.Settings.Clone();
+            foreach (var provider in settings.Providers)
+                provider.Models = Enumerable.Range(1, 60).Select(i => provider.Id + "-" + i).ToList();
+            settings.ModelId = settings.BuiltIn.LastModel = "router-40";
+            host.ApplySettings(settings);
+            var panel = new ChatView(host).PreviewModelPicker();
+            var window = new Window { Width = 640, Height = 520, ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Content = Holder(panel, 640) };
+            window.Show();
+            try
+            {
+                Pump();
+                Button Named(string name) => Rows(panel).Single(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith(name));
+                var scroll = Descendants(window).OfType<ScrollViewer>().Single(s => s.IsAncestorOf(Named("OpenRouter · router-40")));
+                var top = Named("OpenRouter · router-40").TranslatePoint(new Point(), scroll).Y;
+                Require(top >= 0 && top < scroll.ViewportHeight, "the selected model is out of sight: " + top);
+                Click(Named("Local model"));
+                Pump();
+                Require(scroll.VerticalOffset == 0, "another provider starts at " + scroll.VerticalOffset);
+                scroll.ScrollToBottom();
+                Pump();
+                Descendants(window).OfType<TextBox>().Single().Text = "-1";
+                Pump();
+                Require(scroll.VerticalOffset == 0, "the found models start at " + scroll.VerticalOffset);
+            }
+            finally
+            {
+                window.Content = null;
+                window.Close();
+            }
+        }
+
+        /// <summary>While the built-in agent is answering, the effort for the next answer can be chosen, another model cannot: it would cut the answer off.</summary>
+        public static void PickerWhileAnswering(string work, string output)
+        {
+            var host = CreateHost(work, ThemeModes.Light, configured: true, effortModel: true);
+            var view = new ChatView(host);
+            view.PreviewBusy();
+            var panel = view.PreviewModelPicker();
+            Require(Rows(panel).Where(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == UiIds.ModelItem).All(b => !b.IsEnabled), "a model can be chosen while the agent is answering");
+            Click(Rows(panel).Single(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == UiIds.Effort + "low"));
+            Require(host.Settings.GetEffort("router", "openai/gpt-5") == "low", "the effort was not chosen");
+            Capture(Holder(panel, 640), 640, 520, Path.Combine(output, "picker-busy.png"));
+
+            view = new ChatView(host);
+            view.PreviewInstalledEngines("gemini");
+            view.OpenChat("sample-open");
+            view.PreviewBusy();
+            Require(!Untranslated.Texts(view.PreviewModelPicker("Gemini CLI")).Any(t => t.Value.Contains("answers in a new chat")), "a warning about a choice that cannot be made");
+            view = new ChatView(host);
+            view.PreviewInstalledEngines("gemini");
+            view.PreviewBusy();
+            Require(Untranslated.Texts(view.PreviewModelPicker("Gemini CLI", "no-such-model")).Any(t => t.Value == "Nothing found."), "an empty search says nothing");
+        }
+
+        private static string Focused() => Keyboard.FocusedElement is DependencyObject element ? System.Windows.Automation.AutomationProperties.GetName(element) : "";
+
+        private static void Press(Key key)
+        {
+            var source = PresentationSource.FromDependencyObject((DependencyObject)Keyboard.FocusedElement);
+            foreach (var routed in new[] { Keyboard.PreviewKeyDownEvent, Keyboard.PreviewKeyUpEvent })
+                InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = routed });
+            Pump();
+        }
+
+        private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                yield return child;
+                foreach (var inner in Descendants(child))
+                    yield return inner;
+            }
+        }
 
         /// <summary>The whole chat shell with the row of buttons under the input box (model, reasoning, mode, access) in another language.</summary>
         public static void LocalizedWelcome(string work, string theme, string output, string language, bool check = true)
