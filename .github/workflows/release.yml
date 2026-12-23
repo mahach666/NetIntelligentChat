@@ -150,12 +150,15 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           version="${TAG#v}"
+          # The packages are validated at the same time, so all of them share one limit of 14 minutes ($SECONDS counts from the start of this step).
+          # It has to stay below timeout-minutes, or the job ends as cancelled although everything was published.
           for package in artifacts/*.nupkg; do
             id="$(basename "$package" ".$version.nupkg" | tr '[:upper:]' '[:lower:]')"
             # A new package is validated before it is listed (scan, indexing): the first one can take more than five minutes.
             # The push above already succeeded, so a late package is a warning, not a failed release.
-            for attempt in $(seq 1 45); do
+            while true; do
               if curl -fsS "https://api.nuget.org/v3-flatcontainer/$id/index.json" | grep -q "\"$version\""; then echo "$id $version is on nuget.org"; continue 2; fi
+              if [ "$SECONDS" -ge 840 ]; then break; fi
               sleep 20
             done
             echo "::warning::$id $version is not listed on nuget.org yet; it is still being validated. Check https://www.nuget.org/packages/$id/$version"

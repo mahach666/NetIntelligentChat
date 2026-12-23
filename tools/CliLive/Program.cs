@@ -17,6 +17,7 @@ using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Mcp;
 using NetIntelligentChat.Core.Rpc;
 using NetIntelligentChat.Core.Settings;
+using NetIntelligentChat.Core.Tools;
 
 namespace NetIntelligentChat.CliLive
 {
@@ -24,6 +25,7 @@ namespace NetIntelligentChat.CliLive
     /// CliLive list | probe &lt;id&gt; [--handshake: no test message] | chat &lt;id&gt; "prompt" | mcp stdio|http ....
     /// Options: --path exe, --runner (allow npx), --args "text", --env NAME=VALUE (repeat), --data dir, --timeout seconds,
     /// --bridge nic-bridge.exe (gives the engine the application tool set), --model id, --allow (answer permission requests with allow once),
+    /// --code-mode (the tools behind search and execute), --decline (the user refuses every change),
     /// --image file (attached to the first message), --cancel-after seconds (stops the first turn; chat takes several prompts, each is a turn).
     /// </summary>
     internal static class Program
@@ -33,7 +35,7 @@ namespace NetIntelligentChat.CliLive
             Console.OutputEncoding = new UTF8Encoding(false);
             if (args.Length == 0)
             {
-                Console.WriteLine("CliLive list | install <id> [--yes] | signin <id> [--run] | probe <id|all> [--handshake] | chat <id> \"prompt\" [\"next prompt\"...]  [--path exe] [--runner] [--args \"..\"] [--env N=V] [--data dir] [--timeout s] [--bridge exe] [--model id] [--allow] [--image file] [--cancel-after s]");
+                Console.WriteLine("CliLive list | install <id> [--yes] | signin <id> [--run] | probe <id|all> [--handshake] | chat <id> \"prompt\" [\"next prompt\"...]  [--path exe] [--runner] [--args \"..\"] [--env N=V] [--data dir] [--timeout s] [--bridge exe] [--model id] [--allow] [--code-mode] [--decline] [--image file] [--cancel-after s]");
                 return 1;
             }
 
@@ -176,7 +178,8 @@ namespace NetIntelligentChat.CliLive
 
             var secrets = new SessionSecrets();
             var pipeName = "clilive-" + Guid.NewGuid().ToString("N");
-            var tools = new DemoTools();
+            var demo = new DemoTools(options.Has("--decline"));
+            var tools = options.Has("--code-mode") ? demo.UseCodeMode() : (IMcpToolProvider)demo;
             var server = new McpServer(tools, "app", "1.0", "Tools of the CliLive harness.");
             using (var stop = new CancellationTokenSource())
             {
@@ -194,6 +197,8 @@ namespace NetIntelligentChat.CliLive
                     AskAgentPermissions = true,
                     ToolServerName = "app",
                     ReadTools = tools.ListTools().Where(t => t.ReadOnly).Select(t => t.Name).ToArray(),
+                    DescribeTool = (name, arguments) => (tools as IToolDescriber)?.Describe(name, arguments),
+                    TakeDeclined = server.TakeDeclined,
                 };
                 void Log(string kind, object data) => Console.WriteLine("  [log] {0} {1}", kind, data == null ? "" : JsonConvert.SerializeObject(data));
                 var connection = launch.Protocol == EngineProtocol.ClaudeStream
@@ -222,7 +227,7 @@ namespace NetIntelligentChat.CliLive
                             }
                             first = false;
                         }
-                        Console.WriteLine("answer chars: " + sink.Answer.Length + ", tool calls on the app side: " + tools.Calls);
+                        Console.WriteLine("answer chars: " + sink.Answer.Length + ", tool calls on the app side: " + demo.Calls);
                         return sink.Answer.Length > 0 ? 0 : 3;
                     }
                     catch (Exception ex)
@@ -421,7 +426,10 @@ namespace NetIntelligentChat.CliLive
 
     internal sealed class DemoTools : IMcpToolProvider
     {
+        private readonly bool _decline;
         public int Calls;
+
+        public DemoTools(bool decline) => _decline = decline;
 
         public event EventHandler ToolsChanged { add { } remove { } }
 
@@ -443,6 +451,8 @@ namespace NetIntelligentChat.CliLive
                 return Task.FromResult(McpToolResult.Ok(((int?)arguments?["a"] ?? 0) + ((int?)arguments?["b"] ?? 0)));
             if (name == "app_long")
                 return Task.FromResult(McpToolResult.Ok(new string('x', (int?)arguments?["length"] ?? 0) + " END"));
+            if (name == "app_rename" && _decline)
+                return Task.FromResult(McpToolResult.Refused("The user did not confirm the action. Do not retry without a new request."));
             if (name == "app_rename")
                 return Task.FromResult(McpToolResult.Ok("Renamed to " + (string)arguments?["name"]));
             return Task.FromResult(McpToolResult.Error("Unknown tool " + name));
@@ -494,7 +504,7 @@ namespace NetIntelligentChat.CliLive
         public static Options Parse(string[] args)
         {
             var result = new Options();
-            var flags = new HashSet<string> { "--runner", "--allow", "--yes", "--run", "--handshake" };
+            var flags = new HashSet<string> { "--code-mode", "--decline", "--runner", "--allow", "--yes", "--run", "--handshake" };
             for (var i = 0; i < args.Length; i++)
             {
                 if (!args[i].StartsWith("--", StringComparison.Ordinal))

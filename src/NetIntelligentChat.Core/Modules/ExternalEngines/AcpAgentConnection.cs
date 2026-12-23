@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Acp;
 using NetIntelligentChat.Core.Mcp;
 using NetIntelligentChat.Core.Rpc;
@@ -26,6 +27,13 @@ namespace NetIntelligentChat.Core.Chat
 
         /// <summary>Names of the application's tools that only read data. The engine that asks the chat about every call does not bother the user with them.</summary>
         public string[] ReadTools { get; set; } = new string[0];
+
+        /// <summary>The label of a call of the application's tool for the chat window (tool name, arguments), or null. The arguments are empty while the model is still writing them.</summary>
+        public Func<string, JObject, string> DescribeTool { get; set; }
+
+        /// <summary>Whether the user did not confirm the call with this id (<see cref="McpServer.TakeDeclined"/>).</summary>
+        public Func<string, bool> TakeDeclined { get; set; }
+
         public string ClientVersion { get; set; } = "0.1.0";
     }
 

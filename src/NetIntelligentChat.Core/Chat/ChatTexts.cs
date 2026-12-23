@@ -17,6 +17,10 @@ namespace NetIntelligentChat.Core.Chat
             }
         }
 
+        /// <summary>The label of a call as one row shows it, or null if there is none.</summary>
+        public static string ToolTitle(string described) =>
+            string.IsNullOrWhiteSpace(described) ? null : described.Length > 160 ? described.Substring(0, 160) + "…" : described;
+
         public static string ToolStatus(string status)
         {
             switch (status)

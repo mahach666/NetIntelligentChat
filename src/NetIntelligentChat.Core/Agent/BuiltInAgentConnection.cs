@@ -334,10 +334,10 @@ namespace NetIntelligentChat.Core.Agent
                 return "Error: the tool arguments are not valid JSON. Repeat the call with correct arguments.";
             }
 
-            var described = (_tools as IToolDescriber)?.Describe(call.Name, arguments);
-            if (!string.IsNullOrWhiteSpace(described))
+            var described = ChatTexts.ToolTitle((_tools as IToolDescriber)?.Describe(call.Name, arguments));
+            if (described != null)
             {
-                title = described.Length > 160 ? described.Substring(0, 160) + "…" : described;
+                title = described;
                 _sink.ToolActivity(id, title, "in_progress");
             }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -150,6 +151,10 @@ namespace NetIntelligentChat.Core.Mcp
         private readonly string _instructions;
         private readonly bool _toolsListChanged;
 
+        // The claude program sends its own id of the call along; its message stream names the call by the same id.
+        private const string CallId = "claudecode/toolUseId";
+        private readonly ConcurrentDictionary<string, bool> _declined = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+
         /// <param name="toolsListChanged">Whether the handshake advertises tools/list change notifications. A transport without an event stream passes false.</param>
         public McpServer(IMcpToolProvider tools, string name, string version, string instructions, bool toolsListChanged = true)
         {
@@ -159,6 +164,12 @@ namespace NetIntelligentChat.Core.Mcp
             _instructions = instructions;
             _toolsListChanged = toolsListChanged;
         }
+
+        /// <summary>
+        /// Whether the user did not confirm this call of the claude program. MCP knows only success and error, so the program reports a refusal as an error.
+        /// The id is forgotten by the question.
+        /// </summary>
+        public bool TakeDeclined(string callId) => _declined.TryRemove(callId, out _);
 
         /// <summary>Handles one message. For requests it returns the response, for notifications null.</summary>
         public async Task<JObject> HandleAsync(JObject message, CancellationToken cancellation)
@@ -228,6 +239,8 @@ namespace NetIntelligentChat.Core.Mcp
             try
             {
                 var result = await _tools.CallAsync(name, arguments, cancellation).ConfigureAwait(false);
+                if (result.IsDeclined && (parameters["_meta"] as JObject)?[CallId] is JValue id && id.Value is string callId)
+                    _declined[callId] = true;
                 return result.ToJson();
             }
             catch (OperationCanceledException)

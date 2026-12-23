@@ -686,7 +686,47 @@ namespace NetIntelligentChat.Core.Tests
             Assert.Contains("search", notes);
             Assert.Contains("execute", notes);
             Assert.All(rig.Gateway.ListTools(), t => Assert.False(string.IsNullOrWhiteSpace(t.Description)));
-            Assert.Equal("Code Mode: search tools", ((IToolDescriber)rig.Gateway).Describe("search", new JObject()));
+        }
+
+        [Theory]
+        [InlineData("search", null, "Tool search")]
+        [InlineData("search", "async () => search('walls', 3)", "Tool search: walls")]
+        [InlineData("search", "const a = search('walls'); return [a, describe(['list_levels', 'set_view'])];", "Tool search: walls, list_levels, set_view")]
+        [InlineData("search", "async () => search(query)", "Tool search")]
+        [InlineData("execute", null, "Script")]
+        [InlineData("execute", "async () => 1 + 1", "Script")]
+        [InlineData("execute", "async () => { broken(", "Script")]
+        [InlineData("execute", "async () => await tools.list_levels({});", "Script: list_levels")]
+        [InlineData("execute", "const l = await tools.list_levels({}); for (const x of l) await tools.call('create_level', { name: x }); return tools['list_levels']({});", "Script: list_levels, create_level")]
+        [InlineData("execute", "async () => { await tools.search({ query: 'x' }); return tools.call(name); }", "Script")]
+        [InlineData("execute", "async () => 'tools.delete_walls()' // tools.delete_walls()", "Script")]
+        [InlineData("other", "async () => 1", null)]
+        public void A_call_is_labelled_with_what_the_script_works_with(string tool, string code, string expected) =>
+            Assert.Equal(expected, ((IToolDescriber)Create().Gateway).Describe(tool, code == null ? new JObject() : Args(code)));
+
+        [Fact]
+        public async Task A_refused_call_is_remembered_by_the_id_the_caller_sent()
+        {
+            var server = new McpServer(new RefusingTools(), "test", "1.0", null, false);
+            foreach (var (tool, id) in new[] { ("refuse", "a"), ("fail", "b"), ("refuse", null) })
+            {
+                var call = new JObject { ["name"] = tool };
+                if (id != null)
+                    call["_meta"] = new JObject { ["claudecode/toolUseId"] = id };
+                var result = await server.HandleRequestAsync("tools/call", call, CancellationToken.None);
+                Assert.True((bool)result["isError"]);
+            }
+            Assert.True(server.TakeDeclined("a"));
+            Assert.False(server.TakeDeclined("a"));
+            Assert.False(server.TakeDeclined("b"));
+        }
+
+        private sealed class RefusingTools : IMcpToolProvider
+        {
+            public event EventHandler ToolsChanged { add { } remove { } }
+            public IReadOnlyList<McpToolDefinition> ListTools() => new McpToolDefinition[0];
+            public Task<McpToolResult> CallAsync(string name, JObject arguments, CancellationToken cancellation) =>
+                Task.FromResult(name == "refuse" ? McpToolResult.Refused("no") : McpToolResult.Error("broken"));
         }
     }
 }
