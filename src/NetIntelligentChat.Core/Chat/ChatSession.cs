@@ -144,6 +144,67 @@ namespace NetIntelligentChat.Core.Chat
             }
         }
 
+        /// <summary>
+        /// Starts the agent without a message: an external engine tells its models and limits only when it runs. The chat does not become busy and shows no error.
+        /// Returns the text of the problem; null: the agent is ready.
+        /// </summary>
+        public Task<string> PrepareAsync() => BetweenTurnsAsync(async () =>
+        {
+            var problem = await StartAgentAsync(quiet: true).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(problem))
+                return null;
+            _agent.Stop();
+            _log?.Invoke("agent-failed", problem);
+            return problem;
+        }, null);
+
+        /// <summary>
+        /// Switches the model and the effort of an external engine for the next messages, never in the middle of an answer.
+        /// false: the engine takes them only when the conversation is started anew. Throws <see cref="AgentException"/> when the engine refuses.
+        /// </summary>
+        public Task<bool> ChooseEngineModelAsync(string modelId, string effortId) => BetweenTurnsAsync(async () =>
+        {
+            if (!(_agent is IEngineControls controls))
+                return false;
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token))
+            {
+                timeout.CancelAfter(_startTimeout);
+                try
+                {
+                    return await controls.ChooseAsync(modelId, effortId, timeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!_lifetime.IsCancellationRequested)
+                {
+                    return false; // no answer: a new start takes the choice for certain
+                }
+            }
+        }, true);
+
+        /// <param name="closed">The answer while the chat is being closed: there is nothing left to do then.</param>
+        private async Task<T> BetweenTurnsAsync<T>(Func<Task<T>> action, T closed)
+        {
+            try
+            {
+                await _turn.WaitAsync(_lifetime.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return closed;
+            }
+            try
+            {
+                return _disposed == 1 ? closed : await action().ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+            {
+                return closed;
+            }
+            finally
+            {
+                _turn.Release();
+            }
+        }
+
         /// <summary>Stops the current answer. The agent ends the turn itself; if it does not manage within 10 seconds, the wait is cancelled forcibly.</summary>
         public void CancelTurn()
         {
@@ -179,29 +240,43 @@ namespace NetIntelligentChat.Core.Chat
                 return true;
 
             SetState(ChatState.Starting, _agent.DisplayName);
+            var problem = await StartAgentAsync().ConfigureAwait(false);
+            if (problem == null)
+            {
+                SetState(ChatState.Ready, null);
+                return true;
+            }
+            if (problem.Length > 0)
+                Fail(problem);
+            return false;
+        }
+
+        /// <param name="quiet">The user has sent nothing yet, see <see cref="IEngineControls.PrepareAsync"/>.</param>
+        /// <returns>null: the agent is ready; empty: the chat is being closed; else what went wrong, for the user.</returns>
+        private async Task<string> StartAgentAsync(bool quiet = false)
+        {
+            if (_agent.IsStarted)
+                return null;
             try
             {
                 using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token))
                 {
                     timeout.CancelAfter(_startTimeout);
-                    await _agent.StartAsync(timeout.Token).ConfigureAwait(false);
+                    await (quiet && _agent is IEngineControls engine ? engine.PrepareAsync(timeout.Token) : _agent.StartAsync(timeout.Token)).ConfigureAwait(false);
                 }
-                SetState(ChatState.Ready, null);
-                return true;
+                return null;
             }
             catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
             {
-                return false;
+                return "";
             }
             catch (OperationCanceledException)
             {
-                Fail(Loc.F("“{0}” did not answer within {1} s. Check the provider settings and keys.", _agent.DisplayName, (int)_startTimeout.TotalSeconds));
-                return false;
+                return Loc.F("“{0}” did not answer within {1} s. Check the provider settings and keys.", _agent.DisplayName, (int)_startTimeout.TotalSeconds);
             }
             catch (AgentException ex)
             {
-                Fail(ex.Message);
-                return false;
+                return ex.Message;
             }
         }
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Chat;
 using NetIntelligentChat.Core.Settings;
 
 namespace NetIntelligentChat.Core.Acp
@@ -32,7 +33,13 @@ namespace NetIntelligentChat.Core.Acp
                     if (models == null)
                         return new AcpModelChoice[0];
                     return models.OfType<JObject>()
-                        .Select(m => new AcpModelChoice { Id = (string)m["id"], Name = (string)m["name"] })
+                        .Select(m => new AcpModelChoice
+                        {
+                            Id = (string)m["id"],
+                            Name = (string)m["name"],
+                            Description = (string)m["description"],
+                            Efforts = (m["efforts"] as JArray)?.Select(e => (string)e).Where(e => !string.IsNullOrWhiteSpace(e)).ToArray(),
+                        })
                         .Where(m => !string.IsNullOrWhiteSpace(m.Id))
                         .Select(m => { m.Name = string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name; return m; })
                         .ToArray();
@@ -42,6 +49,18 @@ namespace NetIntelligentChat.Core.Acp
                     return new AcpModelChoice[0];
                 }
             }
+        }
+
+        /// <summary>What is known about an engine without starting it: the remembered models.</summary>
+        public static EngineState Known(ChatPaths paths, string engineId, bool claudeProgram)
+        {
+            var models = Load(paths, engineId).Select(m => m.ToEngineModel()).ToArray();
+            return new EngineState
+            {
+                Models = models,
+                DefaultModelId = claudeProgram ? Claude.ClaudeInfo.DefaultModel(models.Select(m => m.Id)) : null,
+                HasLimits = claudeProgram,
+            };
         }
 
         /// <summary>Remembers the models of one program (an empty list is not remembered: the program may simply be signed out right now).</summary>
@@ -65,7 +84,7 @@ namespace NetIntelligentChat.Core.Acp
                     {
                         all = new JObject();
                     }
-                    all[engineId] = new JArray(list.Select(m => new JObject { ["id"] = m.Id, ["name"] = string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name }));
+                    all[engineId] = new JArray(list.Select(Entry));
                     File.WriteAllText(file, all.ToString(Newtonsoft.Json.Formatting.Indented));
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
@@ -73,6 +92,16 @@ namespace NetIntelligentChat.Core.Acp
                     // the list is a convenience: not being able to remember it must not stop the settings window
                 }
             }
+        }
+
+        private static JObject Entry(AcpModelChoice model)
+        {
+            var entry = new JObject { ["id"] = model.Id, ["name"] = string.IsNullOrWhiteSpace(model.Name) ? model.Id : model.Name };
+            if (!string.IsNullOrWhiteSpace(model.Description))
+                entry["description"] = model.Description;
+            if (model.Efforts != null)
+                entry["efforts"] = new JArray(model.Efforts);
+            return entry;
         }
     }
 }

@@ -12,6 +12,7 @@ namespace NetIntelligentChat.Wpf
         private static readonly Dictionary<string, string> Outline = new Dictionary<string, string>
         {
             ["clip"] = "M5,9.5 L10,4.5 A1.5,1.5 0 0 1 12.1,6.6 L6,12.7 A3,3 0 0 1 1.8,8.5 L8,2.3 A4.4,4.4 0 0 1 14.2,8.5 L8.5,14.2",
+            ["clock"] = "M8,2 A6,6 0 1 0 8,14 A6,6 0 1 0 8,2 M8,4.8 V8 L10.4,9.6",
             ["flag"] = "M3,14 V2 M3,3 Q5,1.5 8,3 T14,3 V10 Q11,11.5 8,10 T3,10",
             ["plus"] = "M8,3 V13 M3,8 H13",
             ["send"] = "M8,13 V3.5 M3.5,7.5 L8,3 L12.5,7.5",

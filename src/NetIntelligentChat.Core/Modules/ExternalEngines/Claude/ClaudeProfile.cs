@@ -38,6 +38,8 @@ namespace NetIntelligentChat.Core.Claude
             return File.Exists(native) ? native : found;
         }
 
+        internal static readonly string[] Efforts = { "low", "medium", "high", "xhigh", "max" };
+
         /// <summary>Completes the launch of the catalog entry with what the program needs for a conversation in the chat.</summary>
         /// <param name="first">Arguments that come before ours (the npx part). What else the launch has are the user's extra arguments; they go last, so they win.</param>
         internal static void Complete(EngineBuildContext context, EngineLaunch launch, string[] first)
@@ -66,6 +68,13 @@ namespace NetIntelligentChat.Core.Claude
             {
                 arguments.Add("--model");
                 arguments.Add(model);
+            }
+            // The program refuses to start with a level it does not know.
+            var effort = (context.Settings.EffortId ?? "").Trim();
+            if (Efforts.Contains(effort))
+            {
+                arguments.Add("--effort");
+                arguments.Add(effort);
             }
             arguments.AddRange(launch.Arguments.Skip(first.Length));
             launch.Arguments = arguments.ToArray();

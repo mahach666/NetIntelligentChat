@@ -36,12 +36,35 @@ namespace NetIntelligentChat.Core.Acp
         /// <c>models</c> list: the model is then chosen with <c>session/set_config_option</c> for this option.
         /// </summary>
         public string ModelOptionId { get; set; }
+
+        /// <summary>The session option of category "thought_level" (the reasoning effort); null: the engine has none.</summary>
+        public string EffortOptionId { get; set; }
+
+        /// <summary>The values of <see cref="EffortOptionId"/> for the model in use; they change with the model.</summary>
+        public Chat.EngineChoice[] Efforts { get; set; } = new Chat.EngineChoice[0];
+
+        public string CurrentEffortId { get; set; }
+
+        /// <summary>A copy to change: the connection replaces the whole object, so a reader never sees a half-changed one.</summary>
+        public AcpSessionInfo Copy() => (AcpSessionInfo)MemberwiseClone();
     }
 
     public sealed class AcpModelChoice
     {
         public string Id { get; set; }
         public string Name { get; set; }
+        public string Description { get; set; }
+
+        /// <summary>Reasoning efforts of this model; empty: it has none; null: the engine does not tell them per model.</summary>
+        public string[] Efforts { get; set; }
+
+        public Chat.EngineModel ToEngineModel() => new Chat.EngineModel
+        {
+            Id = Id,
+            Name = Name,
+            Description = Description,
+            Efforts = Efforts?.Select(e => new Chat.EngineChoice { Id = e }).ToArray(),
+        };
     }
 
     /// <summary>What a sign-in method of an engine asks the user to do.</summary>
@@ -119,6 +142,9 @@ namespace NetIntelligentChat.Core.Acp
         /// <summary>Identifiers of the sign-in methods the engine offers (empty: it needs no sign-in or does not say).</summary>
         public string[] AuthMethods { get; set; } = new string[0];
 
+        /// <summary>The engine advertised <c>agentCapabilities.quota</c>: it answers <c>quota/status</c> and sends <c>quota/status_update</c>.</summary>
+        public bool SupportsQuota { get; set; }
+
         /// <summary>The same methods with their type and parameters.</summary>
         public AcpAuthMethod[] AuthMethodDetails { get; set; } = new AcpAuthMethod[0];
     }
@@ -141,6 +167,9 @@ namespace NetIntelligentChat.Core.Acp
         ToolCall,
         ToolCallUpdate,
         Plan,
+
+        /// <summary>The session options changed (<c>config_option_update</c>); <see cref="AcpUpdate.ConfigOptions"/> has the full list.</summary>
+        ConfigOptions,
         Other,
     }
 
@@ -161,6 +190,9 @@ namespace NetIntelligentChat.Core.Acp
         public string Status { get; set; }
 
         public string RawInput { get; set; }
+
+        /// <summary>The <c>configOptions</c> of a <see cref="AcpUpdateKind.ConfigOptions"/> update, as the engine sent them.</summary>
+        public JToken ConfigOptions { get; set; }
     }
 
     public static class AcpUpdateParser
@@ -196,6 +228,10 @@ namespace NetIntelligentChat.Core.Acp
                     break;
                 case "plan":
                     result.Kind = AcpUpdateKind.Plan;
+                    break;
+                case "config_option_update":
+                    result.Kind = AcpUpdateKind.ConfigOptions;
+                    result.ConfigOptions = update["configOptions"];
                     break;
             }
             return result;

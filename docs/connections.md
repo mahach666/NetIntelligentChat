@@ -70,7 +70,7 @@ The chat looks for the programs of the catalog by itself: in the `PATH` (also th
 
 A program must be the command-line one: the desktop editions of Qwen Code and OpenCode install an `.exe` with the same name and open a window instead of speaking ACP. The search passes over Windows `.exe` files of the graphical subsystem (and says that only a desktop application was found), and a path in the settings that points to one is refused with an explanation.
 
-Path, extra arguments, model and environment variables are remembered **per engine**: switching between Gemini and Codex in the list does not mix them up. Secret-looking variables (names with KEY, TOKEN, SECRET, PASSWORD) are encrypted like any other key.
+Path, extra arguments, model, effort and environment variables are remembered **per engine**: switching between Gemini and Codex in the list does not mix them up. Secret-looking variables (names with KEY, TOKEN, SECRET, PASSWORD) are encrypted like any other key.
 
 ### Sign in
 
@@ -96,9 +96,19 @@ When a chat conversation starts and the program answers `auth_required`, a key-l
 - **Claude**: the chat starts the installed `claude` program unmodified and exchanges messages with it (`-p --input-format stream-json --output-format stream-json`). The sign-in stays in the program: the chat neither reads nor stores its token, and it does not pass it on. **Check the program** shows whose account answers. When `ANTHROPIC_API_KEY` is set, for the computer or in the environment variables of the engine, the program uses the key instead of the account. The program needs to be recent (2.1.248 or newer); an older one gets the advice to run `claude update`.
 - **Claude (Agent SDK adapter)**: only the Anthropic Console login is offered, not the one with a claude.ai subscription.
 
-### Models
+### Models, effort and limits
 
-The list comes from the legacy `models.availableModels` of `session/new`, or from the session option with the category `model` (`configOptions`). Choosing a model uses `session/set_model` or `session/set_config_option` accordingly. Programs that offer neither are started with their default model.
+With an external engine selected, the row under the input box shows its **model**, its **reasoning effort** and the **usage limits** of the account it works with. A choice applies to the next answer and the conversation goes on; it is remembered per engine. Only what the engine itself reports is offered: a model without effort levels has no effort button, and an engine that does not tell its limits has no limits button.
+
+- Opening one of these lists starts the program if it does not run yet (no message is sent), because only a running engine can tell what it offers. The models are remembered in `engine-models.json`, so the list is full before the next start. This start never opens a sign-in in the browser: the list says that a sign-in is needed, and the next message or the settings begin it.
+- **Claude**: the models and their efforts come with the answer to `initialize`; `set_model` and `apply_flag_settings` change them in the running conversation. The limits are the answer to `get_usage`, which makes the program ask its own service with its own sign-in: after the start, when the list is opened, and after an answer if they are older than 5 minutes, never more often than every 30 seconds. `rate_limit_event` updates them in between. With an API key or a cloud provider there are no limits to show. A version that does not know these requests is started anew with the choice; the conversation context is then lost and the chat says so.
+- **ACP engines**: the models come from the legacy `models.availableModels` of `session/new`, or from the session option with the category `model` (`configOptions`), the efforts from the option with the category `thought_level`. A choice uses `session/set_model` or `session/set_config_option`. Programs that offer neither are started with their default model. Limits are shown when the program announces `agentCapabilities.quota` (`quota/status`, still a draft of the protocol).
+
+The button turns yellow from 80% and red from 90% of a limit.
+
+### Updates of the program
+
+The **Updates** tab of the settings compares the program the chat starts with the newest version in the npm registry and offers to install it, after a confirmation that shows the exact command. The chat's own copy (`engines\npm` in its data folder) is installed anew there; another copy of `claude` is updated by its own command `claude update`; other programs have to be updated the way they were installed. The running engine is ended first, since Windows locks its files: an unfinished answer is cut off and the conversation context of the engine is lost, and the confirmation says so. **Check for updates when the chat opens** is off until the user switches it on; it covers the application and the engine.
 
 ### Antivirus or company proxy: “self-signed certificate in certificate chain”
 
@@ -171,6 +181,7 @@ An entry with a problem is skipped and the reason is shown on the settings page;
 
 - `ChatHostBuilder.StandardModules()` includes the `accounts` module. If sign-in in a browser is not allowed in your product, register the modules you want one by one with `.Module(...)` instead of calling `StandardModules()`; without `accounts` the button does not appear and nothing listens on a local port.
 - Compile out the command-line agents entirely with `NicWithExternalEngines=false`; the settings window then shows only the built-in agent and no engine code is in the assembly.
+- An engine module can implement `IEngineCatalog` (remembered models, the check for a newer program), and its connection `IEngineControls` (model, effort and limits of the running engine). Both are optional: without them the buttons do not appear or a choice means a new start.
 - All texts are English keys translated through `Loc`; the catalog hints are translated at display time. Entries from `engines.json` are shown as written.
 - Tests that cover this: `tests/NetIntelligentChat.Core.Tests/ConnectionsTests.cs` (catalog, launcher, profile, per-engine settings, ACP sign-in against the fake engine in `tests/NetIntelligentChat.FakeEngine`, the OpenRouter flow against a real loopback receiver), `LiveFindingsTests.cs` (what the real programs were found to do: their actual sign-in method lists, sessions that open without a sign-in, models as a session option, Windows launch details) and `EngineInstallerTests.cs`; `ClaudeTests.cs` (the `claude` message stream against a fake program) and `EngineInventoryTests.cs` (the search for installed programs).
 - Live checks on a real computer: `tools/CliLive` (a console program built on the chat's own launcher, probe, sign-in and ACP connection: `list`, `probe`, `chat`, `mcp`) and the scripts in `tools/cli-live`. See [testing](testing.md).

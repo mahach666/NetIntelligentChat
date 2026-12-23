@@ -312,6 +312,213 @@ namespace NetIntelligentChat.Core.Tests
     }
 
     [Collection("Loc")]
+    public class ClaudeControlsTests : IDisposable
+    {
+        private readonly RecordingSink _sink = new RecordingSink();
+        private readonly List<string> _log = new List<string>();
+        private AcpModelChoice[] _remembered;
+        private ClaudeAgentConnection _connection;
+        private ChatSession _session;
+
+        private ChatSession Create(string model = null, string effort = null, params string[] flags)
+        {
+            var options = new AcpConnectionOptions
+            {
+                PipeName = "claude-test-pipe",
+                ToolServerName = "pilot",
+                Secrets = new SessionSecrets(),
+                WorkingDirectory = Path.GetTempPath(),
+                ModelId = model,
+                EffortId = effort,
+                Known = new EngineState { HasLimits = true },
+                RememberModels = models => _remembered = models,
+            };
+            _connection = new ClaudeAgentConnection(ClaudeSessionTests.Launch(flags), options, _sink, (kind, data) =>
+            {
+                lock (_log)
+                    _log.Add(kind);
+            });
+            return _session = new ChatSession(_connection, _sink);
+        }
+
+        public void Dispose() => _session?.Dispose();
+
+        private async Task<EngineState> WaitAsync(Func<EngineState, bool> condition)
+        {
+            for (var i = 0; i < 100 && !condition(_connection.State); i++)
+                await Task.Delay(50);
+            Assert.True(condition(_connection.State));
+            return _connection.State;
+        }
+
+        [Fact]
+        public async Task The_model_and_the_effort_change_in_the_same_conversation()
+        {
+            var session = Create();
+            await session.SendAsync("choice");
+            Assert.Equal("default/auto", _sink.AllText);
+
+            Assert.True(await session.ChooseEngineModelAsync("opus", "max"));
+            Assert.Equal("opus", _connection.State.ModelId);
+            Assert.Equal("max", _connection.State.EffortId);
+            await session.SendAsync("choice");
+            Assert.Equal("default/autoopus/max", _sink.AllText);
+
+            Assert.True(await session.ChooseEngineModelAsync("", ""));
+            Assert.Equal("default", _connection.State.ModelId);
+            Assert.Null(_connection.State.EffortId);
+            await session.SendAsync("choice");
+            Assert.EndsWith("maxdefault/auto", _sink.AllText);
+            Assert.Empty(_sink.Notices); // no restart
+            Assert.Empty(_sink.Errors);
+        }
+
+        [Fact]
+        public async Task A_choice_survives_a_start_that_fails()
+        {
+            var session = Create(null, null, "--die-on-choice");
+            Assert.True(await session.ChooseEngineModelAsync("opus", "low"));
+            Assert.NotNull(await session.PrepareAsync());
+            Assert.Equal("opus", _connection.State.ChosenModelId);
+            Assert.Equal("low", _connection.State.EffortId);
+            Assert.NotNull(await session.PrepareAsync()); // the model is told again, so the program ends again
+        }
+
+        [Fact]
+        public async Task A_model_refused_at_the_start_does_not_take_the_effort_with_it()
+        {
+            var session = Create();
+            Assert.True(await session.ChooseEngineModelAsync("gone", "low"));
+            await session.SendAsync("choice");
+            Assert.Equal("default/low", _sink.AllText);
+            Assert.Contains("gone", Assert.Single(_sink.Notices));
+            Assert.Equal("", _connection.State.ChosenModelId);
+            Assert.Equal("low", _connection.State.EffortId);
+        }
+
+        [Fact]
+        public async Task A_refused_effort_leaves_the_accepted_model_in_force()
+        {
+            var session = Create(null, null, "--refuse-effort");
+            Assert.Null(await session.PrepareAsync());
+            await Assert.ThrowsAsync<AgentException>(() => session.ChooseEngineModelAsync("opus", "low"));
+            Assert.Equal("opus", _connection.State.ChosenModelId);
+            Assert.Null(_connection.State.EffortId);
+            await session.SendAsync("choice");
+            Assert.Equal("opus/auto", _sink.AllText);
+        }
+
+        [Fact]
+        public async Task A_choice_before_the_start_and_after_a_restart_reaches_the_program()
+        {
+            var session = Create();
+            Assert.True(await session.ChooseEngineModelAsync("opus", "low"));
+            Assert.False(_connection.IsStarted);
+            await session.SendAsync("choice");
+            Assert.Equal("opus/low", _sink.AllText);
+
+            await session.SendAsync("die");
+            await session.SendAsync("choice");
+            Assert.Equal("opus/lowopus/low", _sink.AllText);
+        }
+
+        [Fact]
+        public async Task A_level_the_model_does_not_have_is_not_sent()
+        {
+            var session = Create();
+            await session.PrepareAsync();
+            Assert.True(await session.ChooseEngineModelAsync("opus", "xhigh"));
+            Assert.Null(_connection.State.EffortId);
+        }
+
+        [Fact]
+        public async Task A_refused_model_leaves_the_earlier_one()
+        {
+            var session = Create();
+            await session.PrepareAsync();
+            await session.ChooseEngineModelAsync("opus", "high");
+            var error = await Assert.ThrowsAsync<AgentException>(() => session.ChooseEngineModelAsync("gone", "high"));
+            Assert.Contains("Unknown model: gone", error.Message);
+            Assert.Equal("opus", _connection.State.ModelId);
+            await session.SendAsync("choice");
+            Assert.Equal("opus/high", _sink.AllText);
+        }
+
+        [Fact]
+        public async Task An_older_program_needs_a_new_start_and_shows_no_limits()
+        {
+            var session = Create(null, null, "--no-controls");
+            await session.PrepareAsync();
+            Assert.False(await session.ChooseEngineModelAsync("opus", ""));
+            await WaitAsync(s => !s.HasLimits);
+            Assert.Empty(_sink.Errors);
+        }
+
+        [Fact]
+        public async Task The_models_are_known_after_the_start()
+        {
+            await Create().PrepareAsync();
+            var state = _connection.State;
+            Assert.Equal("9.9.9", state.Version);
+            Assert.Equal(new[] { "default", "opus" }, state.Models.Select(m => m.Id).ToArray());
+            Assert.Equal("For complex work", state.Models[1].Description);
+            Assert.Equal(new[] { "low", "medium", "high", "max" }, state.EffortsOf("opus").Select(e => e.Id).ToArray()); // without the level this chat cannot pass on
+            Assert.Empty(state.EffortsOf(null));
+            Assert.Equal(2, _remembered.Length);
+            Assert.Empty(_sink.AllText);
+        }
+
+        [Fact]
+        public async Task The_limits_come_after_the_start_and_with_an_answer()
+        {
+            var session = Create();
+            Assert.Null(_connection.State.Limits);
+            await session.PrepareAsync();
+            var limits = (await WaitAsync(s => s.Limits != null)).Limits;
+            Assert.Equal(new[] { "five_hour", "seven_day", "seven_day_fable" }, limits.Select(l => l.Id).ToArray());
+            Assert.Equal(new[] { 11, 93.5, 80 }, limits.Select(l => l.UsedPercent).ToArray());
+            Assert.Equal(new[] { EngineLimitLevel.Normal, EngineLimitLevel.Critical, EngineLimitLevel.Warning }, limits.Select(l => l.Level).ToArray());
+            Assert.Equal(new DateTime(2030, 1, 1, 5, 0, 0, DateTimeKind.Utc), limits[0].ResetsAt);
+
+            await _connection.RefreshLimitsAsync(CancellationToken.None); // too early to ask again
+            Assert.Equal(11, _connection.State.Limits[0].UsedPercent);
+
+            await session.SendAsync("limits");
+            var merged = _connection.State.Limits;
+            Assert.Equal(new[] { 85, 93.5, 80 }, merged.Select(l => l.UsedPercent).ToArray());
+            Assert.Equal(EngineLimitLevel.Warning, merged[0].Level);
+            Assert.Equal(new DateTime(2030, 1, 1, 5, 0, 0, DateTimeKind.Utc), merged[0].ResetsAt);
+        }
+
+        [Fact]
+        public async Task A_program_that_cannot_be_prepared_tells_why_without_a_message_in_the_chat()
+        {
+            var session = Create(null, null, "--signed-out");
+            Assert.Contains("sign in first", await session.PrepareAsync());
+            Assert.Empty(_sink.Errors);
+            Assert.False(_connection.IsStarted);
+        }
+
+        [Fact]
+        public async Task A_key_has_no_limits()
+        {
+            await Create(null, null, "--api-key").PrepareAsync();
+            Assert.Null((await WaitAsync(s => !s.HasLimits)).Limits);
+        }
+
+        [Theory]
+        [InlineData("{}")]
+        [InlineData("{\"unifiedWindows\":{}}")]
+        [InlineData("{\"rateLimitType\":\"overage\",\"utilization\":0.5}")]
+        [InlineData("{\"rateLimitType\":\"five_hour\",\"utilization\":\"much\"}")]
+        public void News_without_a_known_limit_changes_nothing(string info)
+        {
+            var known = new[] { new EngineLimit { Id = "five_hour" } };
+            Assert.Same(known, ClaudeLimits.Merge(known, JObject.Parse(info)));
+        }
+    }
+
+    [Collection("Loc")]
     public class ClaudeProbeTests
     {
         private static Task<EngineProbeResult> Run(string message, params string[] flags) =>
@@ -462,6 +669,21 @@ namespace NetIntelligentChat.Core.Tests
                 Assert.Equal("auto", launch.Environment["ENABLE_TOOL_SEARCH"]);
                 Assert.True(launch.Environment.ContainsKey("CLAUDECODE"));
                 Assert.Null(launch.Environment["CLAUDECODE"]);
+            }
+        }
+
+        [Theory]
+        [InlineData("max", "max")]
+        [InlineData(" ", null)]
+        [InlineData("turbo", null)] // the program would not start with it
+        public void The_effort_is_passed_on(string effort, string expected)
+        {
+            using (var dir = new TempDirectory())
+            {
+                var launch = EngineProfiles.Build(Context(dir, change: s => s.EffortId = effort));
+                Assert.Equal(expected != null, launch.Arguments.Contains("--effort"));
+                if (expected != null)
+                    Assert.Equal(expected, After(launch, "--effort"));
             }
         }
 

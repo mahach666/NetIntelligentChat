@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -17,8 +18,13 @@ using Newtonsoft.Json.Linq;
 //   certrpc  - fails with -32603 "Connection error. (cause: SELF_SIGNED_CERT_IN_CHAIN: ...)" (a Node.js program behind an antivirus that replaces certificates);
 //   certtext - answers with that same text as the answer;
 //   silent   - ends the turn without any text;
-//   model    - answers with the model chosen through session/set_config_option (or "<none>").
-// Command-line parameters: --fail-new-session, --no-set-model, --print-env NAME, --auth agent|terminal|announce, --die-now, --hang, --hang-prompt, --config-options (models as a session option).
+//   model    - answers with the model chosen through session/set_config_option (or "<none>");
+//   choice   - answers "<model>/<effort>" as the engine has them now (with --efforts);
+//   push     - the engine adds the effort "ultra" by itself and tells it with config_option_update (with --efforts);
+//   quota    - sends quota/status_update with two pools before the answer (with --quota).
+// Command-line parameters: --fail-new-session, --no-set-model, --print-env NAME, --auth agent|terminal|announce, --die-now, --hang, --hang-prompt, --config-options (models as a session option),
+//   --efforts (a thought_level option whose values depend on the model; unknown models and values are refused; set_model is followed by config_option_update),
+//   --no-models (no model list, set_model is unknown), --odd-options (session options of unexpected types), --quota (agentCapabilities.quota and quota/status).
 internal static class Program
 {
     private static readonly object Gate = new object();
@@ -29,6 +35,78 @@ internal static class Program
     private static string _chosenOption;
     private static string[] _args;
     private static volatile bool _authenticated;
+    private static string _model = "m1";
+    private static string _effort;
+    private static bool _ultra;
+    private static int _quotaCalls;
+
+    private static bool Has(string flag) => Array.IndexOf(_args, flag) >= 0;
+
+    private static string[] EffortsOf(string model)
+    {
+        var efforts = model == "m2" ? new[] { "low", "max" } : new[] { "low", "medium", "high" };
+        return _ultra ? efforts.Concat(new[] { "ultra" }).ToArray() : efforts;
+    }
+
+    private static string DefaultEffort(string model) => model == "m2" ? "low" : "medium";
+
+    private static JObject SelectOption(string id, string category, string current, IEnumerable<string> values) => new JObject
+    {
+        ["id"] = id,
+        ["name"] = id,
+        ["category"] = category,
+        ["type"] = "select",
+        ["currentValue"] = current,
+        ["options"] = new JArray(values.Select(v => new JObject { ["value"] = v, ["name"] = v.ToUpperInvariant() })),
+    };
+
+    /// <summary>The full list of options (--efforts): the model when the models are an option, and the effort of the model in use.</summary>
+    private static JArray Options()
+    {
+        var options = new JArray();
+        if (Has("--config-options"))
+            options.Add(SelectOption("model", "model", _model, new[] { "m1", "m2" }));
+        options.Add(SelectOption("effort", "thought_level", _effort, EffortsOf(_model)));
+        return options;
+    }
+
+    /// <summary>The same session options with values of unexpected types: nothing of it may break the client.</summary>
+    private static JObject OddSession() => new JObject
+    {
+        ["sessionId"] = "fake-1",
+        ["models"] = 5,
+        ["configOptions"] = new JArray(
+            new JObject { ["id"] = new JObject(), ["category"] = 5, ["type"] = new JArray(), ["options"] = "x" },
+            "junk",
+            new JObject
+            {
+                ["id"] = "thought_level",
+                ["category"] = "thought_level",
+                ["type"] = "select",
+                ["currentValue"] = 7,
+                ["options"] = new JArray(new JObject { ["value"] = new JArray("a") }, "x", new JObject { ["value"] = "ok", ["name"] = new JObject() }, new JObject { ["group"] = "g", ["options"] = "none" }),
+            }),
+    };
+
+    private static JObject QuotaSnapshot(bool severalPools)
+    {
+        var pools = new JArray(new JObject
+        {
+            ["poolId"] = "plan",
+            ["label"] = "Plan",
+            ["state"] = "available",
+            ["meters"] = new JArray(
+                new JObject { ["meterId"] = "five_hour", ["label"] = "5-hour limit", ["usedPercent"] = 40 + _quotaCalls, ["window"] = "PT5H", ["resetsAt"] = "2030-01-01T05:00:00Z" },
+                new JObject { ["meterId"] = "seven_day", ["label"] = "Weekly limit", ["usedPercent"] = 91, ["window"] = "P7D", ["status"] = "warning" },
+                new JObject { ["meterId"] = "balance", ["label"] = "Balance", ["remaining"] = 12.5, ["unit"] = "USD" }),
+        });
+        if (severalPools)
+        {
+            pools.Add(new JObject { ["poolId"] = "extra", ["label"] = "Extra usage", ["meters"] = new JArray(new JObject { ["meterId"] = "cap", ["label"] = "Monthly cap", ["used"] = 10, ["limit"] = 40 }) });
+            pools.Add(new JObject { ["poolId"] = "off", ["label"] = "Off", ["state"] = "unavailable", ["meters"] = new JArray() });
+        }
+        return new JObject { ["pools"] = pools };
+    }
 
     /// <summary>Value after --auth: "agent" (authenticate method "login") or "terminal" (terminal method that never completes here); null: no sign-in needed.</summary>
     private static string AuthMode
@@ -105,9 +183,18 @@ internal static class Program
                 {
                     ["protocolVersion"] = 1,
                     ["agentInfo"] = new JObject { ["name"] = "fake-engine", ["version"] = "0.0.1" },
-                    ["agentCapabilities"] = new JObject { ["promptCapabilities"] = new JObject { ["image"] = Array.IndexOf(_args, "--vision") >= 0 } },
+                    ["agentCapabilities"] = Capabilities(),
                     ["authMethods"] = AuthMethods(),
                 });
+                break;
+            case "quota/status":
+                if (!Has("--quota"))
+                {
+                    Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32601, ["message"] = "Method not found" } });
+                    break;
+                }
+                _quotaCalls++;
+                Reply(id, QuotaSnapshot(false));
                 break;
             case "authenticate":
                 if (AuthMode == "agent" && (string)p["methodId"] == "login")
@@ -132,6 +219,30 @@ internal static class Program
                     break;
                 }
                 _mcpServers = new JObject { ["servers"] = p["mcpServers"] };
+                if (Has("--odd-options"))
+                {
+                    Reply(id, OddSession());
+                    break;
+                }
+                if (Has("--no-models"))
+                {
+                    Reply(id, new JObject { ["sessionId"] = "fake-1" });
+                    break;
+                }
+                if (Has("--efforts"))
+                {
+                    _model = "m1";
+                    _effort = DefaultEffort(_model);
+                    var session = new JObject { ["sessionId"] = "fake-1", ["configOptions"] = Options() };
+                    if (!Has("--config-options"))
+                        session["models"] = new JObject
+                        {
+                            ["currentModelId"] = _model,
+                            ["availableModels"] = new JArray(new JObject { ["modelId"] = "m1", ["name"] = "M1" }, new JObject { ["modelId"] = "m2", ["name"] = "M2" }),
+                        };
+                    Reply(id, session);
+                    break;
+                }
                 if (Array.IndexOf(_args, "--config-options") >= 0)
                 {
                     Reply(id, new JObject
@@ -160,12 +271,49 @@ internal static class Program
                 });
                 break;
             case "session/set_model":
-                if (Array.IndexOf(_args, "--no-set-model") >= 0)
+                if (Has("--die-on-choice"))
+                    Environment.Exit(3);
+                if (Array.IndexOf(_args, "--no-set-model") >= 0 || Has("--no-models"))
                     Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32601, ["message"] = "Method not found" } });
+                else if (Has("--efforts"))
+                {
+                    var chosen = (string)p["modelId"];
+                    if (chosen != "m1" && chosen != "m2")
+                    {
+                        Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32602, ["message"] = "Unknown model: " + chosen } });
+                        break;
+                    }
+                    _model = chosen;
+                    _effort = DefaultEffort(_model);
+                    // The older answer has no options: the new efforts come as a notification, before the answer.
+                    SendOptionsUpdate();
+                    Reply(id, new JObject());
+                }
                 else
                     Reply(id, new JObject());
                 break;
             case "session/set_config_option":
+                if (Has("--efforts"))
+                {
+                    var configId = (string)p["configId"];
+                    var value = (string)p["value"];
+                    if (configId == "model" && Has("--config-options") && (value == "m1" || value == "m2"))
+                    {
+                        _model = value;
+                        _effort = DefaultEffort(_model);
+                    }
+                    else if (configId == "effort" && EffortsOf(_model).Contains(value) && !Has("--refuse-effort"))
+                    {
+                        _effort = value;
+                    }
+                    else
+                    {
+                        Send(new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JObject { ["code"] = -32602, ["message"] = "Unknown value " + value + " for " + configId } });
+                        break;
+                    }
+                    Reply(id, new JObject { ["configOptions"] = Options() });
+                    break;
+                }
                 _chosenOption = (string)p["configId"] + "=" + (string)p["value"];
                 Reply(id, new JObject { ["configOptions"] = new JArray() });
                 break;
@@ -177,6 +325,22 @@ internal static class Program
                 break;
         }
     }
+
+    private static JObject Capabilities()
+    {
+        var capabilities = new JObject { ["promptCapabilities"] = new JObject { ["image"] = Has("--vision") } };
+        if (Has("--quota"))
+            capabilities["quota"] = new JObject();
+        return capabilities;
+    }
+
+    private static void SendOptionsUpdate() =>
+        Send(new JObject
+        {
+            ["jsonrpc"] = "2.0",
+            ["method"] = "session/update",
+            ["params"] = new JObject { ["sessionId"] = "fake-1", ["update"] = new JObject { ["sessionUpdate"] = "config_option_update", ["configOptions"] = Options() } },
+        });
 
     private static JArray AuthMethods()
     {
@@ -277,6 +441,19 @@ internal static class Program
                 break;
             case "model":
                 Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = _chosenOption ?? "<none>" } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+            case "choice":
+                Update(sessionId, new JObject { ["sessionUpdate"] = "agent_message_chunk", ["content"] = new JObject { ["type"] = "text", ["text"] = _model + "/" + _effort } });
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+            case "push":
+                _ultra = true;
+                SendOptionsUpdate();
+                Reply(id, new JObject { ["stopReason"] = "end_turn" });
+                break;
+            case "quota":
+                Send(new JObject { ["jsonrpc"] = "2.0", ["method"] = "quota/status_update", ["params"] = QuotaSnapshot(true) });
                 Reply(id, new JObject { ["stopReason"] = "end_turn" });
                 break;
             case "die":

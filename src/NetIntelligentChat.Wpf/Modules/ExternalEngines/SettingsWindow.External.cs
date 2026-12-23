@@ -251,6 +251,7 @@ namespace NetIntelligentChat.Wpf
                 result.ExecutablePath = values.ExecutablePath;
                 result.ExtraArguments = values.ExtraArguments;
                 result.ModelId = values.ModelId;
+                result.EffortId = values.EffortId;
                 result.Environment = values.Environment ?? new List<EnvVarSetting>();
             }
 

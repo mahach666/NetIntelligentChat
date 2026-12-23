@@ -387,7 +387,7 @@ namespace NetIntelligentChat.Core.Acp
                             try
                             {
                                 if (!process.HasExited)
-                                    process.Kill();
+                                    EngineProcess.KillTree(process); // npm and the shim run through other processes
                             }
                             catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
                             {

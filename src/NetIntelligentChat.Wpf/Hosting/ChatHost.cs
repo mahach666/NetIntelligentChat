@@ -74,6 +74,8 @@ namespace NetIntelligentChat.Wpf.Hosting
             Settings = Store.Load();
             ApplyLanguage();
 
+            RenewEngineUpdates(null);
+
             Mode = new WriteModeSwitch(Settings.DefaultWriteMode);
             _fileAccess = new FileAccessBroker(() => Settings.Files, Paths.Protected, this, this, Log.Write);
             Tools = builder.ToolsFactory(new ChatHostServices
@@ -137,6 +139,9 @@ namespace NetIntelligentChat.Wpf.Hosting
         }
 
         internal ChatUpdateSession Updates { get; }
+
+        /// <summary>The program of the selected external engine; null: the built-in agent works, or the engines module cannot check programs.</summary>
+        internal ChatUpdateSession EngineUpdates { get; private set; }
         internal IntPtr SettingsOwnerHandle { get; }
         public ChatProfile Profile { get; }
         public Dispatcher Ui { get; }
@@ -258,6 +263,40 @@ namespace NetIntelligentChat.Wpf.Hosting
                     return new KeyValuePair<string, string>[0];
                 }
             });
+        }
+
+        private IEngineCatalog CatalogOf(string engineId) =>
+            _modules.OfType<IEngineModule>().FirstOrDefault(m => m.Handles(engineId)) as IEngineCatalog;
+
+        /// <summary>What is known about an external engine while it does not run.</summary>
+        internal EngineState KnownEngine(string engineId) => CatalogOf(engineId)?.Known(engineId, Paths) ?? EngineState.Empty;
+
+        /// <summary>An offer belongs to one program: another engine or another path starts from the beginning.</summary>
+        private void RenewEngineUpdates(ChatSettings previous)
+        {
+            if (previous != null && previous.EngineId == Settings.EngineId && previous.ExecutablePath == Settings.ExecutablePath)
+                return;
+            EngineUpdates?.Dispose();
+            EngineUpdates = null;
+            if (Settings.EngineId == EngineIds.BuiltIn || !(CatalogOf(Settings.EngineId) is IEngineCatalog catalog))
+                return;
+            EngineUpdates = new ChatUpdateSession(async (manual, cancellation) =>
+            {
+                var context = new EngineUpdateContext { Settings = Settings.Clone(), Paths = Paths, Profile = Profile, Http = CreateHttpClient, Log = Log.Write };
+                var update = await Task.Run(() => catalog.CheckUpdateAsync(context, cancellation), cancellation);
+                return update ?? new ChatUpdate(Loc.T("The chat cannot check this engine for updates."));
+            });
+        }
+
+        /// <summary>The chat window has to end the running engine; it adds what to wait for.</summary>
+        internal event Action<ICollection<Task>> EngineReleasing;
+
+        /// <summary>Ends the running engine, so that its program can be replaced.</summary>
+        internal Task ReleaseEngineAsync()
+        {
+            var closing = new List<Task>();
+            EngineReleasing?.Invoke(closing);
+            return Task.WhenAll(closing);
         }
 
         /// <summary>The application's plugged-in modules (tool sources) that have registered by now. Empty if the "toolsources" module is not plugged in.</summary>
@@ -596,6 +635,25 @@ namespace NetIntelligentChat.Wpf.Hosting
             EffortChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Remembers the model and the effort of an external engine. The chat is not restarted: the window passes the choice on to the running engine.
+        /// </summary>
+        internal void SetEngineChoice(string engineId, string model, string effort)
+        {
+            lock (_gate)
+            {
+                if (Settings.EngineId != engineId)
+                    return;
+                var updated = Settings.Clone();
+                updated.ModelId = model;
+                updated.EffortId = effort;
+                updated.RememberEngine();
+                Store.Save(updated);
+                Settings = updated;
+            }
+            Log.Write("engine-choice-saved", new { engine = engineId, model, effort });
+        }
+
         public void ApplySettings(ChatSettings settings)
         {
             var previous = Settings;
@@ -604,6 +662,7 @@ namespace NetIntelligentChat.Wpf.Hosting
             Store.Save(settings);
             Settings = settings;
             _toolSourcesFresh = false;
+            RenewEngineUpdates(previous);
             lock (_gate)
             {
                 // A running answer still uses the old clients: they cannot be closed at once (the request would break with a false error), they will be closed later.
@@ -690,6 +749,7 @@ namespace NetIntelligentChat.Wpf.Hosting
                 }
             }
             Updates?.Dispose();
+            EngineUpdates?.Dispose();
             _http?.Dispose();
             _httpNoRedirect?.Dispose();
         }

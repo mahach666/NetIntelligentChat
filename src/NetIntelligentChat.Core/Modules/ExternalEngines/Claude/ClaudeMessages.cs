@@ -30,7 +30,15 @@ namespace NetIntelligentChat.Core.Claude
             var provider = ClaudeJson.Text(account["apiProvider"]);
             key = string.IsNullOrEmpty(key) || key == "none" ? null : key;
             var models = (answer?["models"] as JArray ?? new JArray()).OfType<JObject>()
-                .Select(m => new AcpModelChoice { Id = ClaudeJson.Text(m["value"]), Name = ClaudeJson.Text(m["displayName"]) })
+                .Select(m => new AcpModelChoice
+                {
+                    Id = ClaudeJson.Text(m["value"]),
+                    Name = ClaudeJson.Text(m["displayName"]),
+                    Description = ClaudeJson.Text(m["description"]),
+                    Efforts = ClaudeJson.Flag(m["supportsEffort"])
+                        ? (m["supportedEffortLevels"] as JArray ?? new JArray()).Select(ClaudeJson.Text).Where(e => ClaudeProfile.Efforts.Contains(e)).ToArray()
+                        : new string[0],
+                })
                 .Where(m => !string.IsNullOrWhiteSpace(m.Id)).ToArray();
             return new ClaudeInfo
             {
@@ -43,6 +51,11 @@ namespace NetIntelligentChat.Core.Claude
                 SignedIn = token != "none" || key != null || (provider != null && provider != "firstParty"),
             };
         }
+
+        /// <summary>The row of the model list that stands for the program's own choice, or null.</summary>
+        internal static string DefaultModel(IEnumerable<string> models) => models.Contains(Default) ? Default : null;
+
+        internal const string Default = "default";
 
         /// <summary>Whose account answers, for the settings window; empty when the program does not say.</summary>
         public string DescribeAccount()

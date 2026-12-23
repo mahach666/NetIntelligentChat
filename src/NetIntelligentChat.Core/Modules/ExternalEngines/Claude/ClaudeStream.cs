@@ -15,6 +15,9 @@ namespace NetIntelligentChat.Core.Claude
         public ClaudeControlException(string message) : base(message)
         {
         }
+
+        /// <summary>The program is older than the request: it does not know it at all.</summary>
+        public bool Unknown => Message.StartsWith("Unsupported control request", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -66,6 +69,18 @@ namespace NetIntelligentChat.Core.Claude
         /// <summary>Stops the running answer; the program then ends the turn with a result.</summary>
         public Task<JObject> InterruptAsync(CancellationToken cancellation) =>
             RequestAsync(new JObject { ["subtype"] = "interrupt" }, cancellation);
+
+        /// <summary>Changes the model of the running conversation. <c>default</c> returns to the program's own choice.</summary>
+        public Task<JObject> SetModelAsync(string model, CancellationToken cancellation) =>
+            RequestAsync(new JObject { ["subtype"] = "set_model", ["model"] = model }, cancellation);
+
+        /// <summary>Changes the reasoning effort of the running conversation; null returns to the default of the model. The program does not report an unknown level.</summary>
+        public Task<JObject> SetEffortAsync(string effort, CancellationToken cancellation) =>
+            RequestAsync(new JObject { ["subtype"] = "apply_flag_settings", ["settings"] = new JObject { ["effortLevel"] = effort } }, cancellation);
+
+        /// <summary>The limits of the account; the program asks its own service for them. Without <c>skip_behaviors</c> it would also read the user's other conversations.</summary>
+        public Task<JObject> GetUsageAsync(CancellationToken cancellation) =>
+            RequestAsync(new JObject { ["subtype"] = "get_usage", ["skip_behaviors"] = true }, cancellation);
 
         public void SendUser(JArray content) => Write(new JObject
         {
