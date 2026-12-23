@@ -90,6 +90,9 @@ namespace NetIntelligentChat.Core.Host
         /// <summary>A client without automatic redirects: the web and extensions check every hop themselves.</summary>
         public Func<HttpClient> HttpNoRedirect { get; set; }
 
+        /// <summary>The tools of the application's modules, already refreshed for this conversation. Null: the Connected modules module asks the modules itself.</summary>
+        public Core.Modules.ConnectedTools ConnectedTools { get; set; }
+
         /// <summary>Tool providers in priority order; the application's tools already come first.</summary>
         public IList<IMcpToolProvider> Providers { get; set; }
 
@@ -113,7 +116,7 @@ namespace NetIntelligentChat.Core.Host
         /// <summary>The system prompt with the enabled capabilities taken into account.</summary>
         public string SystemPrompt { get; set; }
 
-        /// <summary>The application's tools the engine receives through the bridge.</summary>
+        /// <summary>The tools the engine receives through the bridge: the application's own and those of its connected modules. The same object for every connection.</summary>
         public IMcpToolProvider HostTools { get; set; }
 
         public string Version { get; set; }

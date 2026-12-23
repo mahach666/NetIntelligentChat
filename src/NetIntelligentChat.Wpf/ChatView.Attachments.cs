@@ -98,7 +98,7 @@ namespace NetIntelligentChat.Wpf
             {
                 if (EnteringPaths)
                     _pathInput.Focus();
-                else if (!_loadingFiles)
+                else if (!FilesLocked)
                     menu.IsOpen = true;
             };
             chips.Children.Add(attach);
@@ -127,6 +127,9 @@ namespace NetIntelligentChat.Wpf
             return button;
         }
 
+        /// <summary>No new files now: others are being read, or a message with the present ones is about to be sent.</summary>
+        private bool FilesLocked => _loadingFiles || _preparing;
+
         private void InstallDropHandlers()
         {
             AllowDrop = true;
@@ -134,7 +137,7 @@ namespace NetIntelligentChat.Wpf
             {
                 if (!e.Data.GetDataPresent(DataFormats.FileDrop))
                     return;
-                e.Effects = _loadingFiles || EnteringPaths ? DragDropEffects.None : e.AllowedEffects & DragDropEffects.Copy;
+                e.Effects = FilesLocked || EnteringPaths ? DragDropEffects.None : e.AllowedEffects & DragDropEffects.Copy;
                 e.Handled = true;
             };
             PreviewDrop += (s, e) =>
@@ -143,7 +146,7 @@ namespace NetIntelligentChat.Wpf
                     return;
                 e.Handled = true;
                 e.Effects = DragDropEffects.None;
-                if (!_loadingFiles && !EnteringPaths && (e.AllowedEffects & DragDropEffects.Copy) != 0)
+                if (!FilesLocked && !EnteringPaths && (e.AllowedEffects & DragDropEffects.Copy) != 0)
                     RunGuarded(() => { if (PasteFiles(e.Data)) e.Effects = DragDropEffects.Copy; });
             };
         }
@@ -164,7 +167,7 @@ namespace NetIntelligentChat.Wpf
 
         internal async Task LoadFilesAsync(string[] files, BitmapSource bitmap = null)
         {
-            if (_loadingFiles || EnteringPaths)
+            if (FilesLocked || EnteringPaths)
                 return;
             _loadingFiles = true;
             var generation = _generation;

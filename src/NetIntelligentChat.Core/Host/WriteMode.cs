@@ -74,13 +74,13 @@ namespace NetIntelligentChat.Core.Host
         }
 
         /// <summary>
-        /// Write confirmation. In the mode without cards it allows at once (and logs it), otherwise it asks the user.
+        /// Write confirmation. In the mode without cards it allows at once (and logs it) unless the request has <see cref="ConfirmationRequest.AlwaysAsk"/>, otherwise it asks the user.
         /// Only for writing data: the web and extension calls are confirmed according to their own settings and are not cancelled by this mode.
         /// </summary>
         public Task<ConfirmationDecision> ConfirmWriteAsync(IConfirmationService service, ConfirmationRequest request, TimeSpan timeout,
             CancellationToken cancellation, Action<string, object> log = null, string tool = null)
         {
-            if (AutoApprove)
+            if (AutoApprove && request?.AlwaysAsk != true)
             {
                 log?.Invoke("write-auto-approved", new { tool, request?.Title });
                 return Task.FromResult(ConfirmationDecision.Approved);

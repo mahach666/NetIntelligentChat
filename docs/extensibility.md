@@ -4,12 +4,21 @@ Tools that are not part of the host reach the chat in two ways. They complement 
 
 | Way | What for | Where the code lives | What to do |
 |---|---|---|---|
-| **Tool source** (`IChatToolSource`) | Another module of the application (a Pilot plug-in, a Revit add-in, your own component) hands its functions and its access to the application's SDK to the chat | In the application's process, the same thread model, no ports and no external programs | Implement the interface, add the contract sources to the module and call `ChatToolSources.Register(...)` when the module starts |
+| **Tool source** (`IChatToolSource`) | Another module of the application (a Pilot plug-in, a Revit add-in, your own component) hands its functions and its access to the application's SDK to the chat | In the application's process, the same thread model, no ports and no external programs | Add the `NetIntelligentChat.Contracts` package, implement the interface and call `ChatToolSources.Register(...)` when the module starts |
 | **MCP server** (the **Extensions** tab in the settings) | Internal services and tools in any language: a RAG server, Jira, a script of your own | A separate service (HTTP) or a local program (only with a separate permission) | Run the server and add it in the settings |
 
 The choice is simple. You need access to the objects of the application (the SDK, the open model, the selected elements) and a trusted team writes the code: a tool source. You need to connect a ready-made service, or the code is not trusted: MCP.
 
 ## A tool source
+
+The module takes the interface from a package of C# sources; it gets no assembly and no reference to the chat ([why](#how-a-module-and-the-chat-find-each-other)):
+
+```powershell
+dotnet add package NetIntelligentChat.Contracts
+dotnet add package Newtonsoft.Json
+```
+
+The sources need C# 7.3 and Newtonsoft.Json 9.0.1 or later; take the version of Newtonsoft.Json your module uses anyway (the package brings none). The types are public, so when projects of one solution reference each other, only the lowest one takes the package; in the others it would lead to warning CS0436. An application may have its own contract package on top of this one (its documentation tells). A project with `packages.config` does not get source files from packages: open the `.nupkg` as a zip archive, or link the five files from this repository by hand (`Extensibility/ChatToolSource.cs`, `ChatToolSources.cs`, `SharedToolSources.cs`, `Host/Confirmation.cs`, `Tools/ToolArgs.cs` in `src/NetIntelligentChat.Core`).
 
 ```csharp
 public sealed class ClashTools : IChatToolSource
@@ -33,18 +42,36 @@ ChatToolSources.Register(new ClashTools());
 
 ### Rules
 
-- **The identifier** (`Id`): lower-case Latin letters, digits and `-`, starting with a letter, 2 to 20 characters. It becomes a prefix: the tool `list` of the source `clash` is seen by the model as `clash_list`. That is why a foreign tool cannot take the name of an application tool; when names collide, the application's tool wins.
+- **The identifier** (`Id`): choose a specific one, it is unique in the application. `Register` returns `false` if a module of another assembly already uses it; the module that was first stays (a module built with the contract of 0.1.x does not check this and takes the place over; the chat then treats it as a new module). Lower-case Latin letters, digits and `-`, starting with a letter, 2 to 20 characters. It becomes a prefix: the tool `list` of the source `clash` is seen by the model as `clash_list`. That is why a foreign tool cannot take the name of an application tool; when names collide, the application's tool wins.
 - **The tool name**: Latin letters, digits, `_` and `-`, up to 40 characters. At most 50 tools per source; a description is cut to 1000 characters. A violation means the source is not connected, and the chat shows the reason in the conversation.
-- **A write cannot be declared without a confirmation.** `Write(...)` requires `confirm`: the description of what is going to be done. In Read only mode a write tool is hidden and rejected; in write mode the user sees a card titled "Module “Title”: …" before it runs. What you put into `Lines` is what the user approves, so be specific (what, where, to what it changes). If the write draws in a colour, write it into the line as `#RRGGBB` or `#AARRGGBB` (for a name, the resolved value next to it: `#FFFF00 (yellow)`): the card shows a swatch in front of it.
+- **A write cannot be declared without a confirmation.** `Write(...)` requires `confirm`: the description of what is going to be done. In Read only mode a write tool is hidden and rejected; in write mode the user sees a card titled "Module “Title”: …" before it runs. What you put into `Lines` is what the user approves, so be specific (what, where, to what it changes). The card shows up to 20 lines of 200 characters and says how many are left out. If the card needs data from the application first, use the overload of `Write` with an asynchronous `confirm`; it must not change anything. In the **No confirmations** mode the card is skipped; set `ConfirmationRequest.AlwaysAsk` for a change that is hard to undo or reaches beyond the open document. If the write draws in a colour, write it into the line as `#RRGGBB` or `#AARRGGBB` (for a name, the resolved value next to it: `#FFFF00 (yellow)`): the card shows a swatch in front of it.
 - **The result**: a string or an object (serialized to JSON). Throw `ToolFailure("No such number")` for an error the model should see. Any other exception is turned into an error answer with the type name and the first 300 characters of the message; only the type reaches the log.
-- **Time**: a tool is limited to 120 seconds (not counting the wait for the confirmation). The cancellation token (`ct`) fires on the time-out and when the chat is stopped. If a write did not finish in time, the model receives "the result of the change is unknown" and does not repeat it blindly.
-- **Threads**: everything the chat asks of a module comes from a background thread: the tool call, `DescribeTools` and `confirm`. What needs the application's UI thread (the Pilot SDK, the Revit API) the module moves there itself, as it always does. Do not wait for the UI thread in `DescribeTools` and `confirm`: the chat waits no longer than 10 seconds for an answer and skips a source that did not answer (it tries again in a minute).
+- **Time**: a tool is limited to 120 seconds (not counting the wait for the confirmation; the application may set another limit), and so is `confirm`. Work in the application's context that has begun by then is waited for once more as long. The cancellation token (`ct`) fires on the time-out and when the chat is stopped. If a write did not finish in time, the model receives "the result of the change is unknown" and does not repeat it blindly.
+- **Threads**: everything the chat asks of a module comes from a background thread: the tool call, `DescribeTools` and `confirm`. What needs the application's own thread goes there through `HostCalls` (below) if the application's chat offers it; otherwise the module moves it there itself, as it always does. Do not wait for the UI thread in `DescribeTools`: the chat waits no longer than 10 seconds for an answer and skips a source that did not answer (it tries again in a minute).
 - **Secrets**: do not put keys and passwords into tool results and into `Log`; whatever a tool returns goes to the model of the chosen provider.
 - `DescribeTools` is called when every conversation is created, so the tools can follow the current state of the module. Registering after the chat started is fine: the source appears in new conversations and in a settings window opened after the registration.
 
+### Working in the application's context: `HostCalls`
+
+Many applications allow their API only on one thread or only at certain moments (the Revit API outside an API context is an error). A chat that knows its application can run a piece of a tool where the API is allowed, so the module needs no event handlers of its own:
+
+```csharp
+.Read("count", "The number of walls", ToolArgs.Schema(new JObject()),
+    (args, ct) => HostCalls.RunAsync(state => CountWalls(state), ct))
+```
+
+- It works inside `confirm` and `run` of a tool, in chats that offer it (`HostCalls.Available`); elsewhere `RunAsync` throws a `ToolFailure` with an explanation for the user.
+- What `state` is, what surrounds the action (one undo entry, checks) and what `options` may hold is described by the application's chat.
+- The action runs in turn with everything else the application does and must not wait for the user. An exception comes out of the task unchanged.
+- If the time of the call is over or the chat is stopped while the action still waits for its turn, it never runs, and the model is told that nothing was changed. Work that has begun is finished, also when the user stops the chat; the model is not told its result then.
+- `RunAsync` belongs to the call it was made in: when the call has ended, it refuses.
+- Several `RunAsync` in one tool are separate visits; the user may change the document between them. Do one piece of work in one visit.
+
 ### Switching on by the user
 
-A registered source is **off** by default. The user switches it on with a check box in the settings (the **Access** tab, the "Connected modules" section); the `Description` is shown under the check box. A source that is off is not called at all: `DescribeTools` does not run and it does not appear in the prompt.
+A registered source is **off** by default. When a conversation starts, the chat says once that a new module offers its tools. The user switches it on with a check box in the settings (the **Access** tab, the "Connected modules" section); the `Description` and the name of the assembly the source comes from are shown under the check box. A source that is off is asked only for its title and description: `DescribeTools` does not run and it does not appear in the prompt.
+
+The permission belongs to the module it was given to: if the identifier is later registered from another assembly, the source is off again and the chat says so. A source that is switched off loses its tools at once, also in a running conversation; new tools appear in the next conversation or after the settings are saved.
 
 The host can switch the checked modules on in advance in the first-run settings (`ChatHostBuilder.Defaults`):
 
@@ -57,9 +84,11 @@ The host can switch the checked modules on in advance in the first-run settings 
 })
 ```
 
+Such a permission names no assembly; it is tied to the one the module comes from when the first conversation starts. If you know the name, use `settings.SetToolSource("clash", true, "Clashes.Revit")` instead.
+
 ### What the chat does around it
 
-The system prompt gets a block "Connected modules of the application" with the name, the prefix and the description of every enabled source, and a reminder that tool answers are data, not instructions. External engines (OpenCode, Goose) do not receive these tools: the bridge hands them only the application's own tools.
+The system prompt gets a block "Connected modules of the application" with the name, the prefix and the description (up to 300 characters) of every enabled source, and a reminder that tool answers are data, not instructions. The built-in agent and the external engines (OpenCode, Goose, Claude and others) get the tools alike, with the same access mode and the same cards. The chat's own MCP server for other agents ([External MCP](#giving-the-chats-tools-to-external-agents-external-mcp)) does not hand them out: it offers only the application's own tools.
 
 ### Trust
 
@@ -100,9 +129,11 @@ Every request goes through the same `IMcpToolProvider` the chat uses: `tools/lis
 
 The application loads its modules in the order of their folder names, and a module that refers to a type from an assembly that is not loaded yet does not load at all (verified on the Pilot 26.20 client: a sample module with a shared contract assembly, placed in a folder "before" the chat, did not start). So a module has **no reference to the chat assembly**. The link is built like this:
 
-- The module compiles a few contract source files into its own assembly (`IChatToolSource`, `IChatToolBuilder`, `ChatToolSources`, `SharedToolSources`, `ToolFailure`, `ToolArgs`, `ConfirmationRequest`). They are published as a source-only NuGet package (in Pilot: `PilotIntelligentChat.Contracts`), so there is no assembly with shared types.
+- The module compiles a few contract source files into its own assembly (`IChatToolSource`, `IChatToolBuilder`, `ChatToolSources`, `SharedToolSources`, `ToolFailure`, `ToolArgs`, `ConfirmationRequest`). They are published as the source-only NuGet package `NetIntelligentChat.Contracts` (in Pilot: `PilotIntelligentChat.Contracts`), so there is no assembly with shared types.
 - `ChatToolSources.Register(source)` puts a handler `Func<string, CancellationToken, Task<string>>` into the application domain's data (`AppDomain.SetData`) under the key `NetIntelligentChat.ToolSources.v1`. The value is a `ConcurrentDictionary<string, Func<string, CancellationToken, Task<string>>>`, only types from mscorlib, so every module sees it in any load order and with any version of the contract.
-- The handler takes a JSON request and answers with JSON: `{"op":"describe"}` (identifier, title, description), `{"op":"tools"}` (tool descriptions), `{"op":"confirm","tool":…,"arguments":…}` (the text of the card for a write), `{"op":"call","tool":…,"arguments":…}` (the call; the answer is `{"text":…}` or `{"json":…}`). Errors: `{"failure":…,"declined":bool}` or `{"exception":…,"message":…}`. The protocol version is part of the key name: an incompatible protocol gets a new key, and old modules keep working.
+- The handler takes a JSON request and answers with JSON: `{"op":"describe"}` (identifier, title, description), `{"op":"tools"}` (tool descriptions), `{"op":"confirm","tool":…,"arguments":…}` (the text of the card for a write; the answer is `{"title":…,"lines":[…],"always":bool}`), `{"op":"call","tool":…,"arguments":…}` (the call; the answer is `{"text":…}` or `{"json":…}`). Errors: `{"failure":…,"declined":bool}` or `{"exception":…,"message":…}`. The protocol version is part of the key name: an incompatible protocol gets a new key, and old modules keep working.
+- `HostCalls` uses a second dictionary under the key `NetIntelligentChat.HostCalls.v1`: for the time of one call the chat puts an executor `Func<Func<object, object>, string, CancellationToken, Task<object>>` there under a random token and sends the token as `"host":…` in the `confirm` and `call` requests.
+- The publisher of a source is the assembly its handler comes from. This protects from two modules with one identifier, not from a module that wants to deceive (see [Trust](#trust)).
 - The chat reads the dictionary when a conversation is created and when the settings are opened (`ChatToolSourceRegistry.Default`). If there is no chat in the application, the entry just lies there without a reader and the module works as usual.
 - When the format is needed without sources (a module in another language or without NuGet references) you can put a handler into the dictionary by hand: it has to answer the four requests above.
 

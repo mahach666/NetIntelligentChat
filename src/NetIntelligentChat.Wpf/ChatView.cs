@@ -92,6 +92,7 @@ namespace NetIntelligentChat.Wpf
         private IReadOnlyList<KeyValuePair<string, string>> _installedEngines = new KeyValuePair<string, string>[0];
         private ThinkingDots _thinking;
         private bool _busy;
+        private bool _preparing;
         private bool _updatingList;
         private bool _restoring;
         private int _generation;
@@ -821,7 +822,7 @@ namespace NetIntelligentChat.Wpf
         private void Send(string command = null)
         {
             var typed = command ?? _input.Text.Trim();
-            if (_loadingFiles || EnteringPaths || (typed.Length == 0 && _attachments.Count == 0))
+            if (_preparing || _loadingFiles || EnteringPaths || (typed.Length == 0 && _attachments.Count == 0))
                 return;
             if (_busy)
             {
@@ -851,11 +852,12 @@ namespace NetIntelligentChat.Wpf
                 return;
             }
 
-            if (!EnsureSession())
-                return;
-            var toSend = resolved.Kind == SlashKind.Expanded ? resolved.Text : typed;
-            _input.Clear();
-            SendTurn(typed, new ChatPrompt(toSend, _attachments), true);
+            WithSession(() =>
+            {
+                var toSend = resolved.Kind == SlashKind.Expanded ? resolved.Text : typed;
+                _input.Clear();
+                SendTurn(typed, new ChatPrompt(toSend, _attachments), true);
+            });
         }
 
         private void SendTurn(string typed, ChatPrompt prompt, bool includeFiles)
@@ -894,6 +896,34 @@ namespace NetIntelligentChat.Wpf
                     });
                 }
             });
+        }
+
+        /// <summary>
+        /// Goes on when there is a session. A new one first asks the application's modules for their tools: that is foreign code and may take seconds, so it happens
+        /// in the background and the text in the input box waits, unchanged.
+        /// </summary>
+        private void WithSession(Action next)
+        {
+            if (_session != null || !_host.ContextAllowed || !_host.HasToolSources)
+            {
+                if (EnsureSession())
+                    next();
+                return;
+            }
+            var generation = _generation;
+            _preparing = true;
+            _input.IsReadOnly = true;
+            UpdateSendEnabled();
+            SetStatus(Loc.T("Checking…"));
+            _host.PrepareConversationAsync().ContinueWith(_ => Post(() =>
+            {
+                _preparing = false;
+                _input.IsReadOnly = false;
+                UpdateSendEnabled();
+                SetStatus(IdleHint);
+                if (generation == _generation && EnsureSession())
+                    next();
+            }), TaskScheduler.Default);
         }
 
         private bool EnsureSession()
@@ -955,7 +985,7 @@ namespace NetIntelligentChat.Wpf
             }
         }
 
-        private void UpdateSendEnabled() => _send.IsEnabled = !_busy && !_loadingFiles && !EnteringPaths && (_attachments.Count > 0 || _input.Text.Trim().Length > 0);
+        private void UpdateSendEnabled() => _send.IsEnabled = !_busy && !_preparing && !_loadingFiles && !EnteringPaths && (_attachments.Count > 0 || _input.Text.Trim().Length > 0);
 
         // ---- access mode ----
 

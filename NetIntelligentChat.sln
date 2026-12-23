@@ -31,6 +31,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KnowledgeLive", "tools\Know
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NetIntelligentChat.Parquet", "src\NetIntelligentChat.Parquet\NetIntelligentChat.Parquet.csproj", "{F61437D3-D596-4B47-9AF9-8E5BC2B2205E}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NetIntelligentChat.Contracts", "src\NetIntelligentChat.Contracts\NetIntelligentChat.Contracts.csproj", "{56D13B49-6F66-4E0F-91C9-EC94F495DC35}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NetIntelligentChat.StubModule", "tests\NetIntelligentChat.StubModule\NetIntelligentChat.StubModule.csproj", "{E55B7735-B6D2-4981-B21F-DECF68A801EC}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -84,6 +88,14 @@ Global
 		{D13D89E1-133E-4D3A-9632-CFC6F9282821}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{15992128-C588-486F-9896-925E94572342}.Release|Any CPU.Build.0 = Release|Any CPU
 		{D13D89E1-133E-4D3A-9632-CFC6F9282821}.Release|Any CPU.Build.0 = Release|Any CPU
+		{56D13B49-6F66-4E0F-91C9-EC94F495DC35}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{56D13B49-6F66-4E0F-91C9-EC94F495DC35}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{56D13B49-6F66-4E0F-91C9-EC94F495DC35}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{56D13B49-6F66-4E0F-91C9-EC94F495DC35}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E55B7735-B6D2-4981-B21F-DECF68A801EC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E55B7735-B6D2-4981-B21F-DECF68A801EC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E55B7735-B6D2-4981-B21F-DECF68A801EC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E55B7735-B6D2-4981-B21F-DECF68A801EC}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{F61437D3-D596-4B47-9AF9-8E5BC2B2205E} = {EE8043F1-FEFD-4E27-B059-96661E19F7BF}
@@ -97,5 +109,7 @@ Global
 		{28286111-9428-47B1-9F81-10FB0033B3F7} = {EE8043F1-FEFD-4E27-B059-96661E19F7BF}
 		{15992128-C588-486F-9896-925E94572342} = {49DC424C-DEFC-443C-B457-160310995020}
 		{D13D89E1-133E-4D3A-9632-CFC6F9282821} = {49DC424C-DEFC-443C-B457-160310995020}
+		{56D13B49-6F66-4E0F-91C9-EC94F495DC35} = {EE8043F1-FEFD-4E27-B059-96661E19F7BF}
+		{E55B7735-B6D2-4981-B21F-DECF68A801EC} = {78A5005F-2C8B-4E64-BBC3-8B5A99F648E9}
 	EndGlobalSection
 EndGlobal

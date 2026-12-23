@@ -214,7 +214,12 @@ namespace NetIntelligentChat.Core.Localization
             { "Always show the effort picker under the input box", "入力欄の下に推論の深さの選択を常に表示する" },
             { "Then the Mode list under the input box gets a “No confirmations” item: the agent changes data right away, with no cards. Use it on test data. The mode itself is not kept between runs.", "有効にすると、入力欄の下の「モード」リストに「確認なし」が追加されます。エージェントはカードなしで直ちにデータを変更します。テストデータでのみ使用してください。モード自体は実行をまたいで保持されません。" },
             { "Connected modules", "接続されたモジュール" },
-            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the model of the selected provider. Only switch on modules you trust. Writing, if the module can do it, goes through a card.", "モジュールはアプリケーションと同じ権限でアプリケーション内で動作します。モジュールが読み取った内容は、選択したプロバイダーのモデルに送られます。信頼できるモジュールだけを有効にしてください。モジュールが書き込みに対応している場合、書き込みはカードを通して行われます。" },
+            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the selected agent and to the provider of its model. Only switch on modules you trust. Writing, if the module can do it, goes through a card (except in “No confirmations” mode).", "モジュールはアプリケーションと同じ権限でアプリケーション内で動作します。モジュールが読み取った内容は、選択したエージェントとそのモデルのプロバイダーに送られます。信頼できるモジュールだけを有効にしてください。モジュールが書き込みに対応している場合、書き込みはカードを通して行われます（「確認なし」モードを除く）。" },
+            { "Add-in: {0}", "アドイン：{0}" },
+            { "Module “{0}” offers its tools to the chat. If you trust it, switch it on in the settings (Access).", "モジュール「{0}」がチャットにツールを提供しています。信頼できる場合は、設定（アクセス）で有効にしてください。" },
+            { "Module “{0}” now comes from another add-in ({1}). It stays off until you switch it on again in the settings (Access).", "モジュール「{0}」の提供元が別のアドイン（{1}）に変わりました。設定（アクセス）でもう一度有効にするまで無効のままです。" },
+            { "Some tools of the modules are hidden because the application has tools with the same names: {0}", "アプリケーションに同じ名前のツールがあるため、モジュールの一部のツールは表示されません：{0}" },
+            { "… and {0} more", "… 他 {0} 件" },
 
             // Tool cards and confirmations
             { "Files: list {0}", "ファイル：{0} を一覧表示" },

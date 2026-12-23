@@ -427,6 +427,32 @@ namespace NetIntelligentChat.Core.Settings
         public bool IsToolSourceEnabled(string id) =>
             ToolGroups != null && ToolGroups.TryGetValue(ToolSourceKey(id), out var chosen) && chosen;
 
+        /// <summary>
+        /// The assembly each tool source came from when the user switched it on: source id and assembly name (empty: unknown). The permission belongs to
+        /// that module, not to whoever takes the identifier later. No entry: switched on by an older version or by the host, any assembly will do.
+        /// </summary>
+        public Dictionary<string, string> ToolSourcePublishers { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>The tool sources the user has already been told about in the chat: <see cref="KnownToolSourceKey"/>.</summary>
+        public List<string> KnownToolSources { get; set; } = new List<string>();
+
+        public static string KnownToolSourceKey(string id, string publisher) => id + "@" + publisher;
+
+        /// <summary>Whether the user switched on the tool source of this very assembly (null: unknown).</summary>
+        public bool IsToolSourceEnabled(string id, string publisher) =>
+            IsToolSourceEnabled(id) && (ToolSourcePublishers == null || !ToolSourcePublishers.TryGetValue(id, out var allowed)
+                                        || string.Equals(allowed ?? "", publisher ?? "", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Stores the user's choice for a tool source together with the assembly it was made for.</summary>
+        public void SetToolSource(string id, bool enabled, string publisher)
+        {
+            ToolGroups[ToolSourceKey(id)] = enabled;
+            if (enabled)
+                ToolSourcePublishers[id] = publisher ?? "";
+            else
+                ToolSourcePublishers.Remove(id);
+        }
+
         public bool IsDatabaseAllowed(string database)
         {
             if (string.IsNullOrWhiteSpace(AllowedDatabases))
@@ -532,6 +558,9 @@ namespace NetIntelligentChat.Core.Settings
             settings.Language = LanguageCodes.Normalize(settings.Language);
             settings.ModelEfforts = settings.ModelEfforts ?? new Dictionary<string, string>();
             settings.Environment = settings.Environment ?? new List<EnvVarSetting>();
+            settings.ToolGroups = settings.ToolGroups ?? new Dictionary<string, bool>();
+            settings.ToolSourcePublishers = settings.ToolSourcePublishers ?? new Dictionary<string, string>();
+            settings.KnownToolSources = settings.KnownToolSources ?? new List<string>();
             settings.Providers = settings.Providers ?? new List<BuiltInAgentSettings>();
             settings.McpServers = settings.McpServers ?? new List<McpServerSetting>();
             NormalizeEngines(settings);

@@ -15,9 +15,11 @@ using System.Windows.Media;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Agent;
 using NetIntelligentChat.Core.Chat;
+using NetIntelligentChat.Core.Extensibility;
 using NetIntelligentChat.Core.Extensions;
 using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Localization;
+using NetIntelligentChat.Core.Modules;
 using NetIntelligentChat.Core.Settings;
 using NetIntelligentChat.Wpf.Hosting;
 
@@ -81,6 +83,7 @@ namespace NetIntelligentChat.Wpf
         private readonly TextBox _maxReadKb = new TextBox { Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly CheckBox _webEnabled = new CheckBox { Content = Wrapped(Loc.T("Let the agent read web pages over the network (the web_fetch tool)")), Margin = new Thickness(0, 8, 0, 0) };
         private readonly Dictionary<string, CheckBox> _toolGroups = new Dictionary<string, CheckBox>();
+        private readonly Dictionary<ChatToolSourceEntry, CheckBox> _toolSources = new Dictionary<ChatToolSourceEntry, CheckBox>();
         private readonly TextBox _webHosts = Multiline(80);
 
         // ---- the Extensions tab ----
@@ -376,6 +379,25 @@ namespace NetIntelligentChat.Wpf
             return page;
         }
 
+        private void ShowToolSources(StackPanel list, IReadOnlyList<ChatToolSourceEntry> sources)
+        {
+            list.Children.Clear();
+            foreach (var source in sources)
+            {
+                var box = new CheckBox { Content = Wrapped(source.Title), Margin = new Thickness(0, 10, 0, 0), IsChecked = _settings.IsToolSourceEnabled(source.Id, source.Publisher) };
+                AutomationProperties.SetName(box, source.Title);
+                AutomationProperties.SetAutomationId(box, UiIds.SettingsToolSource(source.Id));
+                _toolSources[source] = box;
+                list.Children.Add(box);
+                if (!string.IsNullOrWhiteSpace(source.Description))
+                    list.Children.Add(Indented(Hint(SourceTools.Clip(source.Description.Trim(), 300))));
+                if (source.Failure != null)
+                    list.Children.Add(Indented(Hint(Loc.F("Module “{0}” is not connected: {1}", source.Title, source.Failure))));
+                if (source.Publisher != null)
+                    list.Children.Add(Indented(Hint(Loc.F("Add-in: {0}", source.Publisher))));
+            }
+        }
+
         private StackPanel BuildAccessPage()
         {
             var page = new StackPanel();
@@ -395,22 +417,16 @@ namespace NetIntelligentChat.Wpf
                 }
             }
 
-            var sources = _host.ToolSources;
-            if (sources.Count > 0)
+            if (_host.HasToolSources)
             {
                 page.Children.Add(Heading(Loc.T("Connected modules"), first: page.Children.Count == 0));
-                page.Children.Add(Hint(Loc.T("A module runs inside the application with the same rights as the application; whatever it reads goes to the model of the selected provider. Only switch on modules you trust. Writing, if the module can do it, goes through a card.")));
-                foreach (var source in sources)
-                {
-                    var key = ChatSettings.ToolSourceKey(source.Id);
-                    var box = new CheckBox { Content = Wrapped(source.Title), Margin = new Thickness(0, 10, 0, 0), IsChecked = _settings.IsToolSourceEnabled(source.Id) };
-                    AutomationProperties.SetName(box, source.Title ?? "");
-                    AutomationProperties.SetAutomationId(box, UiIds.SettingsToolSource(source.Id));
-                    _toolGroups[key] = box;
-                    page.Children.Add(box);
-                    if (!string.IsNullOrWhiteSpace(source.Description))
-                        page.Children.Add(Indented(Hint(source.Description.Trim())));
-                }
+                page.Children.Add(Hint(Loc.T("A module runs inside the application with the same rights as the application; whatever it reads goes to the selected agent and to the provider of its model. Only switch on modules you trust. Writing, if the module can do it, goes through a card (except in “No confirmations” mode).")));
+                var list = new StackPanel();
+                list.Children.Add(Hint(Loc.T("Checking…")));
+                page.Children.Add(list);
+                // The modules are foreign code and may answer slowly: the window opens without them.
+                _host.FindToolSourcesAsync().ContinueWith(found => Dispatcher.BeginInvoke(new Action(() => ShowToolSources(list, found.Result))),
+                    CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             }
 
             if (_host.HasModule(ModuleIds.Files))
@@ -612,7 +628,7 @@ namespace NetIntelligentChat.Wpf
 
         private string SelectedEngine => (string)_engine.SelectedValue ?? EngineIds.BuiltIn;
 
-        private bool HasAccess => _host.HasModule(ModuleIds.Files) || _host.HasModule(ModuleIds.Web) || _host.Profile.ToolGroups.Count > 0 || _host.ToolSources.Count > 0;
+        private bool HasAccess => _host.HasModule(ModuleIds.Files) || _host.HasModule(ModuleIds.Web) || _host.Profile.ToolGroups.Count > 0 || _host.HasToolSources;
         private bool HasExtensions => _host.HasModule(ModuleIds.McpExtensions) || _host.HasModule(ModuleIds.UserContent) || _host.HasModule(ModuleIds.ExternalMcp);
 
         // ---- hook points of the Accounts module (Modules\Accounts) ----
@@ -1143,6 +1159,11 @@ namespace NetIntelligentChat.Wpf
             result.AllowLocalMcpServers = _allowLocal.IsChecked == true;
             foreach (var pair in _toolGroups)
                 result.ToolGroups[pair.Key] = pair.Value.IsChecked == true;
+            foreach (var pair in _toolSources)
+            {
+                result.SetToolSource(pair.Key.Id, pair.Value.IsChecked == true, pair.Key.Publisher);
+                result.KnownToolSources.Add(ChatSettings.KnownToolSourceKey(pair.Key.Id, pair.Key.Publisher)); // seen here, no need to tell about it in the chat
+            }
             if (_host.HasModule(ModuleIds.ExternalMcp))
             {
                 int port;

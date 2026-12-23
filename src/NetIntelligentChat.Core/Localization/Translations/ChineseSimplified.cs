@@ -214,7 +214,12 @@ namespace NetIntelligentChat.Core.Localization
             { "Always show the effort picker under the input box", "始终在输入框下方显示推理强度选择器" },
             { "Then the Mode list under the input box gets a “No confirmations” item: the agent changes data right away, with no cards. Use it on test data. The mode itself is not kept between runs.", "这样输入框下方的“模式”列表会多出“无需确认”项：智能体立即修改数据，不显示卡片。请仅用于测试数据。该模式本身不会在多次运行之间保留。" },
             { "Connected modules", "已连接的模块" },
-            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the model of the selected provider. Only switch on modules you trust. Writing, if the module can do it, goes through a card.", "模块在应用程序内运行，权限与应用程序相同；它读取的内容会发送给所选服务商的模型。只开启您信任的模块。如果模块支持写入，写入会通过卡片确认。" },
+            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the selected agent and to the provider of its model. Only switch on modules you trust. Writing, if the module can do it, goes through a card (except in “No confirmations” mode).", "模块在应用程序内运行，权限与应用程序相同；它读取的内容会发送给所选智能体及其模型的服务商。只开启您信任的模块。如果模块支持写入，写入会通过卡片确认（“无需确认”模式除外）。" },
+            { "Add-in: {0}", "加载项：{0}" },
+            { "Module “{0}” offers its tools to the chat. If you trust it, switch it on in the settings (Access).", "模块“{0}”可为聊天提供工具。如果您信任它，请在设置（访问权限）中开启。" },
+            { "Module “{0}” now comes from another add-in ({1}). It stays off until you switch it on again in the settings (Access).", "模块“{0}”现在来自另一个加载项（{1}）。在您于设置（访问权限）中重新开启之前，它保持关闭。" },
+            { "Some tools of the modules are hidden because the application has tools with the same names: {0}", "部分模块工具已隐藏，因为应用程序有同名工具：{0}" },
+            { "… and {0} more", "… 还有 {0} 项" },
 
             // Tool cards and confirmations
             { "Files: list {0}", "文件：列出 {0}" },

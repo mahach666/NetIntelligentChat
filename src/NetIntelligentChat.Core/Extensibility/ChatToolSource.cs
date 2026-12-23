@@ -27,7 +27,8 @@ namespace NetIntelligentChat.Core.Extensibility
     /// </code>
     /// The chat calls <see cref="DescribeTools"/> when it creates each conversation (from a background thread, without touching the UI thread; the method must
     /// be fast and give the same tool set), so tools can be built from the module's current state.
-    /// The tools themselves are also called from a background thread: whatever needs the application's UI thread (the host SDK, the Revit API), the module moves there itself.
+    /// The tools themselves are also called from a background thread. What needs the application's own thread (the host SDK, the Revit API) goes there through
+    /// <see cref="HostCalls"/> if the application's chat offers it; otherwise the module moves it there itself.
     /// The module and the chat do not have to share an assembly: they exchange only JSON strings through <see cref="SharedToolSources"/>, so the order
     /// in which modules load does not matter, and the module works even where there is no chat.
     /// </summary>
@@ -66,6 +67,13 @@ namespace NetIntelligentChat.Core.Extensibility
         /// and calls <paramref name="run"/> only after the confirmation.
         /// </summary>
         IChatToolBuilder Write(string name, string description, JObject schema, Func<JObject, ConfirmationRequest> confirm,
+            Func<JObject, CancellationToken, Task<object>> run);
+
+        /// <summary>
+        /// The same for a card that has to be prepared first, for example with <see cref="HostCalls"/> to look up what the change will touch.
+        /// <paramref name="confirm"/> must not change anything: the user has not agreed yet.
+        /// </summary>
+        IChatToolBuilder Write(string name, string description, JObject schema, Func<JObject, CancellationToken, Task<ConfirmationRequest>> confirm,
             Func<JObject, CancellationToken, Task<object>> run);
     }
 }

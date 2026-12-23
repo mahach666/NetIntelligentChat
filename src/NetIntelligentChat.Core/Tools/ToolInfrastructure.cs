@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using NetIntelligentChat.Core.Host;
 using NetIntelligentChat.Core.Mcp;
 
 namespace NetIntelligentChat.Core.Tools
@@ -35,7 +36,7 @@ namespace NetIntelligentChat.Core.Tools
     /// Combines several providers into one set. A tool is found by name; when names collide, the one earlier in the list wins
     /// (the host's tools always come first). Prepares and releases the providers that need it.
     /// </summary>
-    public sealed class CompositeToolProvider : IToolSession, IToolDescriber, IPromptNoteSource
+    public sealed class CompositeToolProvider : IToolSession, IToolCatalog, IToolDescriber, IPromptNoteSource
     {
         private readonly IReadOnlyList<IMcpToolProvider> _providers;
         private readonly IReadOnlyCollection<IMcpToolProvider> _owned;
@@ -57,13 +58,20 @@ namespace NetIntelligentChat.Core.Tools
 
         private void OnToolsChanged(object sender, EventArgs args) => ToolsChanged?.Invoke(this, args);
 
-        public IReadOnlyList<McpToolDefinition> ListTools()
+        public IReadOnlyList<McpToolDefinition> ListTools() => Union(p => p.ListTools());
+
+        /// <summary>Also the tools hidden in Read only mode, as far as the providers name them.</summary>
+        public IReadOnlyList<McpToolDefinition> AllTools => Union(CatalogOf);
+
+        internal static IReadOnlyList<McpToolDefinition> CatalogOf(IMcpToolProvider provider) => (provider as IToolCatalog)?.AllTools ?? provider.ListTools();
+
+        private IReadOnlyList<McpToolDefinition> Union(Func<IMcpToolProvider, IReadOnlyList<McpToolDefinition>> listOf)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var result = new List<McpToolDefinition>();
             foreach (var provider in _providers)
             {
-                foreach (var tool in provider.ListTools())
+                foreach (var tool in listOf(provider))
                 {
                     if (seen.Add(tool.Name))
                         result.Add(tool);

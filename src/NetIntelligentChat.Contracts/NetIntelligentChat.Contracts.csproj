@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What a module of an application needs to give its tools to the chat in that application: five source files of Core that are compiled into the module.
+       Sources and not a library, because a shared assembly would tie the module to the load order and to the version of the chat (docs/extensibility.md).
+       There is nothing to compile here; tests\NetIntelligentChat.StubModule and tests\PackageConsumer\ContractsConsumer compile the files the way a module does. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageId>NetIntelligentChat.Contracts</PackageId>
+    <Description>Give the tools of your plug-in to the NetIntelligentChat chat that runs in the same application: implement IChatToolSource and call ChatToolSources.Register. The package adds a few C# source files to your project (C# 7.3 or later), no assembly and no dependency on the chat: the plug-in loads in any order and works without a chat. Reference Newtonsoft.Json 9.0.1 or later yourself.</Description>
+    <PackageTags>chat;ai;llm;agent;tools;plugin;contracts;source</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <!-- No dependency on Newtonsoft.Json either: many plug-ins take the copy of their application by path, and the package would put another one next to it. -->
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- CS2008: nothing to compile here. NU5128: no lib folder, as intended. -->
+    <NoWarn>$(NoWarn);CS2008;NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <NicContract Include="..\NetIntelligentChat.Core\Extensibility\ChatToolSource.cs" />
+    <NicContract Include="..\NetIntelligentChat.Core\Extensibility\ChatToolSources.cs" />
+    <NicContract Include="..\NetIntelligentChat.Core\Extensibility\SharedToolSources.cs" />
+    <NicContract Include="..\NetIntelligentChat.Core\Host\Confirmation.cs" />
+    <NicContract Include="..\NetIntelligentChat.Core\Tools\ToolArgs.cs" />
+  </ItemGroup>
+
+  <!-- The files go into foreign projects with their own rules: as generated code without warnings they do not break a build with nullable types,
+       required documentation comments or warnings as errors. -->
+  <Target Name="NicPackContracts" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <NicContract>
+        <Packed>$(IntermediateOutputPath)contracts\%(Filename).g.cs</Packed>
+        <Text>$([System.IO.File]::ReadAllText('%(FullPath)'))</Text>
+      </NicContract>
+    </ItemGroup>
+    <WriteLinesToFile File="%(NicContract.Packed)" Lines="// &lt;auto-generated/&gt;;#pragma warning disable;$([MSBuild]::Escape('%(NicContract.Text)'))" Overwrite="true" Encoding="UTF-8" />
+    <ItemGroup>
+      <None Include="@(NicContract->'%(Packed)')" Pack="true" PackagePath="contentFiles\cs\any\NetIntelligentChat.Contracts" BuildAction="Compile" Visible="false" />
+    </ItemGroup>
+  </Target>
+
+</Project>

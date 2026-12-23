@@ -4,6 +4,33 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+### Added
+
+- **`NetIntelligentChat.Contracts`**: a package of C# sources for plug-ins that give their tools to a chat running in the same application. It needs C# 7.3 and Newtonsoft.Json 9.0.1 or later and adds no assembly.
+- `HostCalls.RunAsync`: a module's tool can work in the application's context (its own thread, a valid API context) without event handlers of its own. The host offers it with `ChatHostBuilder.ModuleCalls` and an `IHostCallExecutor`, which can also add remarks to the answer. Work that did not get its turn in time never runs, and the model learns that nothing was changed.
+- External engines (OpenCode, Goose, Claude and others) get the tools of the connected modules too, with the same access mode and cards. `ChatHostBuilder.EngineTools` lets a host build that set itself.
+- The confirmation card of a module can be prepared asynchronously, and `ConfirmationRequest.AlwaysAsk` shows it in the **No confirmations** mode as well.
+- The chat says once that a new module offers its tools, and the settings name the assembly a module comes from.
+- `ConnectedTools`, `ChatToolSourceRegistry.Entries`, `ChatHost.PrepareConversationAsync`, `ChatSettings.SetToolSource` and `IsToolSourceEnabled(id, publisher)`.
+
+### Changed
+
+- The permission for a module belongs to the assembly it was given for. If another assembly takes the identifier, the module is off until the user switches it on again.
+- `ChatToolSources.Register` returns `false` and changes nothing when a module of another assembly already uses the identifier; `Unregister` removes only the module's own source. A module that calls them needs no change; a program that uses the compiled `NetIntelligentChat.Core` has to be rebuilt, because the return type is new. Modules built with the contract of 0.1.x do not check the owner.
+- A module that is switched off in the settings loses its tools at once, not with the next conversation.
+- The modules are asked in the background: a slow one no longer freezes the window when a conversation starts or the settings open.
+- The confirmation card of a module shows up to 20 lines of 200 characters and says how many are left out.
+- `IChatToolBuilder` has a second `Write` overload. A class of your own that implements the interface has to add it, and a literal `null` for `confirm` needs a cast.
+
+### Fixed
+
+- Dates in the arguments of every tool, in the answers of a module and in loaded JSON files arrive as they were written. They used to be converted to the local time zone.
+- A module that does not name its tools in time is asked again after a minute, not at every conversation.
+- A module built against Newtonsoft.Json 13.0.4 works in an application that has loaded 13.0.3.
+- A tool of a module that is hidden because the application has a tool with the same name is reported in the chat.
+
 ## [0.1.20] - 2026-12-23
 
 ### Added

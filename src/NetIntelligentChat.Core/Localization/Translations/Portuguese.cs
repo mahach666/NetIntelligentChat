@@ -214,7 +214,12 @@ namespace NetIntelligentChat.Core.Localization
             { "Always show the effort picker under the input box", "Sempre mostrar o seletor de esforço abaixo do campo de entrada" },
             { "Then the Mode list under the input box gets a “No confirmations” item: the agent changes data right away, with no cards. Use it on test data. The mode itself is not kept between runs.", "Assim a lista Modo abaixo do campo de entrada ganha o item «Sem confirmações»: o agente altera os dados imediatamente, sem cartões. Use com dados de teste. O próprio modo não é mantido entre execuções." },
             { "Connected modules", "Módulos conectados" },
-            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the model of the selected provider. Only switch on modules you trust. Writing, if the module can do it, goes through a card.", "Um módulo roda dentro do aplicativo com os mesmos direitos do aplicativo; o que ele lê vai para o modelo do provedor selecionado. Ative apenas módulos em que você confia. A gravação, se o módulo puder fazê-la, passa por um cartão." },
+            { "A module runs inside the application with the same rights as the application; whatever it reads goes to the selected agent and to the provider of its model. Only switch on modules you trust. Writing, if the module can do it, goes through a card (except in “No confirmations” mode).", "Um módulo roda dentro do aplicativo com os mesmos direitos do aplicativo; o que ele lê vai para o agente selecionado e para o provedor do modelo dele. Ative apenas módulos em que você confia. A gravação, se o módulo puder fazê-la, passa por um cartão (exceto no modo «Sem confirmações»)." },
+            { "Add-in: {0}", "Suplemento: {0}" },
+            { "Module “{0}” offers its tools to the chat. If you trust it, switch it on in the settings (Access).", "O módulo «{0}» oferece suas ferramentas ao chat. Se você confia nele, ative-o nas configurações (Acesso)." },
+            { "Module “{0}” now comes from another add-in ({1}). It stays off until you switch it on again in the settings (Access).", "O módulo «{0}» agora vem de outro suplemento ({1}). Ele fica desativado até você ativá-lo novamente nas configurações (Acesso)." },
+            { "Some tools of the modules are hidden because the application has tools with the same names: {0}", "Algumas ferramentas dos módulos estão ocultas porque o aplicativo tem ferramentas com os mesmos nomes: {0}" },
+            { "… and {0} more", "… e mais {0}" },
 
             // Tool cards and confirmations
             { "Files: list {0}", "Arquivos: listar {0}" },

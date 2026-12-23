@@ -12,6 +12,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NetIntelligentChat.Core.Localization;
 using NetIntelligentChat.Core.Mcp;
+using NetIntelligentChat.Core.Rpc;
 using Js = Acornima.Ast;
 
 namespace NetIntelligentChat.Core.Tools
@@ -303,7 +304,7 @@ namespace NetIntelligentChat.Core.Tools
                         JObject toolArgs;
                         try
                         {
-                            toolArgs = string.IsNullOrWhiteSpace(argsJson) ? new JObject() : JObject.Parse(argsJson);
+                            toolArgs = string.IsNullOrWhiteSpace(argsJson) ? new JObject() : JsonRpc.ParseObject(argsJson);
                         }
                         catch (Exception ex)
                         {
