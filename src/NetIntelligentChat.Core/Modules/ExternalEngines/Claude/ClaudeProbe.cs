@@ -113,8 +113,7 @@ namespace NetIntelligentChat.Core.Claude
 
         private static EngineProbeResult Failed(string stderr, string message)
         {
-            var lines = (stderr ?? "").Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray();
-            var tail = string.Join("\n", lines.Skip(Math.Max(0, lines.Length - 6)));
+            var tail = EngineProcess.LastLines(stderr, 6);
             return new EngineProbeResult
             {
                 Status = EngineProbeStatus.Failed,

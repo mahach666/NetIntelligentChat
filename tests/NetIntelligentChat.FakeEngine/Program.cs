@@ -131,6 +131,14 @@ internal static class Program
             Console.Error.WriteLine("boom: engine cannot start");
             Environment.Exit(3);
         }
+        if (Has("--crash-with-stack")) // what Qwen Code printed: the reason first, then a stack longer than the lines the chat shows
+        {
+            Console.Error.WriteLine("An unexpected critical error occurred:");
+            Console.Error.WriteLine("TypeError: Cannot read properties of undefined (reading 'model')");
+            for (var i = 0; i < 8; i++)
+                Console.Error.WriteLine("    at resolveModelConfig (file:///C:/qwen-code/lib/chunks/chunk-IFAUFERF.js:2005:89" + i + ")");
+            Environment.Exit(1);
+        }
         if (Array.IndexOf(args, "--hang") >= 0)
             await Task.Delay(System.Threading.Timeout.Infinite); // a program that never finishes (installer timeout and cancel tests)
         var stdout = new System.IO.StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
@@ -197,6 +205,8 @@ internal static class Program
                 Reply(id, QuotaSnapshot(false));
                 break;
             case "authenticate":
+                if (Has("--hang-login"))
+                    break; // the user closed the login page: the program never answers
                 if (AuthMode == "agent" && (string)p["methodId"] == "login")
                 {
                     _authenticated = true;

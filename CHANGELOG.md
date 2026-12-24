@@ -4,6 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `IWaitsForUser`: an agent whose start waits for the user tells the chat, and the time limit of the start does not run meanwhile.
+
+### Fixed
+
+- A sign-in that an agent program opens in the browser on the first message has the promised five minutes. Before, the limit of the start (60 seconds) ended it.
+- **Stop** and Esc work while an agent program is starting or waiting for its sign-in. Before, they did nothing until the start was over.
+- GitHub Copilot CLI is no longer shown as installed when there is only the `copilot` launcher of VS Code (`bin\copilot-shim`), which looks for the program itself.
+- When an agent program or an MCP server crashes, the message shows the reason. Before, a long stack below it could push it out.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added
