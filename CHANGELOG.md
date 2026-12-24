@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-24
+
 ### Added
 
 - `IWaitsForUser`: an agent whose start waits for the user tells the chat, and the time limit of the start does not run meanwhile.
@@ -316,7 +318,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.2.0...v0.3.0
