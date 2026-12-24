@@ -52,6 +52,8 @@ namespace NetIntelligentChat.Core.Chat
         private readonly object _gate = new object();
 
         private CancellationTokenSource _turnCancellation;
+        private CancellationTokenSource _startCancellation; // while a message waits for the start of the agent
+        private bool _startStopped; // the user pressed Stop during that start
         private int _disposed;
         private ChatState _state = ChatState.Idle;
 
@@ -205,12 +207,25 @@ namespace NetIntelligentChat.Core.Chat
             }
         }
 
-        /// <summary>Stops the current answer. The agent ends the turn itself; if it does not manage within 10 seconds, the wait is cancelled forcibly.</summary>
+        /// <summary>
+        /// Stops the current answer. The agent ends the turn itself; if it does not manage within 10 seconds, the wait is cancelled forcibly.
+        /// A start that the message waits for (a sign-in in the browser too) is given up at once.
+        /// </summary>
         public void CancelTurn()
         {
-            CancellationTokenSource turn;
+            CancellationTokenSource turn, start;
             lock (_gate)
+            {
                 turn = _turnCancellation;
+                start = _startCancellation;
+                if (start != null)
+                    _startStopped = true;
+            }
+            if (start != null)
+            {
+                Task.Run(() => CancelSafely(start)); // ending the program can take seconds, and this is the UI thread
+                return;
+            }
             if (turn == null)
                 return;
             try
@@ -221,17 +236,19 @@ namespace NetIntelligentChat.Core.Chat
             {
                 _log?.Invoke("cancel-failed", ex.Message);
             }
-            Task.Delay(TimeSpan.FromSeconds(10)).ContinueWith(_ =>
+            Task.Delay(TimeSpan.FromSeconds(10)).ContinueWith(_ => CancelSafely(turn));
+        }
+
+        private static void CancelSafely(CancellationTokenSource source)
+        {
+            try
             {
-                try
-                {
-                    turn.Cancel();
-                }
-                catch (ObjectDisposedException)
-                {
-                    // The turn has already ended.
-                }
-            });
+                source.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The turn or the start has already ended.
+            }
         }
 
         private async Task<bool> EnsureStartedAsync()
@@ -241,6 +258,19 @@ namespace NetIntelligentChat.Core.Chat
 
             SetState(ChatState.Starting, _agent.DisplayName);
             var problem = await StartAgentAsync().ConfigureAwait(false);
+            bool stopped;
+            lock (_gate)
+            {
+                stopped = _startStopped;
+                _startStopped = false;
+            }
+            if (stopped && problem != "")
+            {
+                _agent.Stop();
+                _sink.TurnFinished("cancelled");
+                SetState(ChatState.Idle, null);
+                return false;
+            }
             if (problem == null)
             {
                 SetState(ChatState.Ready, null);
@@ -261,8 +291,23 @@ namespace NetIntelligentChat.Core.Chat
             {
                 using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token))
                 {
-                    timeout.CancelAfter(_startTimeout);
-                    await (quiet && _agent is IEngineControls engine ? engine.PrepareAsync(timeout.Token) : _agent.StartAsync(timeout.Token)).ConfigureAwait(false);
+                    void OnWaiting(bool waiting) => timeout.CancelAfter(waiting ? Timeout.InfiniteTimeSpan : _startTimeout);
+                    var waits = _agent as IWaitsForUser;
+                    if (waits != null)
+                        waits.WaitingForUser += OnWaiting;
+                    if (!quiet)
+                        SetStartCancellation(timeout);
+                    try
+                    {
+                        timeout.CancelAfter(_startTimeout);
+                        await (quiet && _agent is IEngineControls engine ? engine.PrepareAsync(timeout.Token) : _agent.StartAsync(timeout.Token)).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        SetStartCancellation(null);
+                        if (waits != null)
+                            waits.WaitingForUser -= OnWaiting;
+                    }
                 }
                 return null;
             }
@@ -278,6 +323,12 @@ namespace NetIntelligentChat.Core.Chat
             {
                 return ex.Message;
             }
+        }
+
+        private void SetStartCancellation(CancellationTokenSource start)
+        {
+            lock (_gate)
+                _startCancellation = start;
         }
 
         private void Fail(string message)

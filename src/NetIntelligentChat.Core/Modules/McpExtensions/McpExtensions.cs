@@ -157,7 +157,7 @@ namespace NetIntelligentChat.Core.Extensions
                 var stderr = client?.Diagnostics();
                 client?.Dispose();
                 _log?.Invoke("mcp-failed", new { server = label, detail });
-                _notice?.Invoke(Loc.F("Extension “{0}” did not connect: {1}", label, detail) + (string.IsNullOrWhiteSpace(stderr) ? "" : "\n" + LastLines(stderr, 3)));
+                _notice?.Invoke(Loc.F("Extension “{0}” did not connect: {1}", label, detail) + (string.IsNullOrWhiteSpace(stderr) ? "" : "\n" + EngineProcess.LastLines(stderr, 3)));
             }
         }
 
@@ -397,7 +397,6 @@ namespace NetIntelligentChat.Core.Extensions
 
         private static string HostOf(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : url;
         private static string Truncate(string text, int limit) => text.Length <= limit ? text : text.Substring(0, limit) + "…";
-        private static string LastLines(string text, int count) => string.Join("\n", text.Replace("\r", "").Split('\n').Where(l => l.Length > 0).Reverse().Take(count).Reverse());
 
         // ---- the default channel factory ----
 

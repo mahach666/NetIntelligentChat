@@ -469,8 +469,8 @@ namespace NetIntelligentChat.Core.Claude
 
         private static string Tail(string text)
         {
-            var lines = (text ?? "").Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray();
-            return lines.Length == 0 ? "" : "\n" + string.Join("\n", lines.Skip(Math.Max(0, lines.Length - 6)));
+            var lines = EngineProcess.LastLines(text, 6);
+            return lines.Length == 0 ? "" : "\n" + lines;
         }
 
         // ---- events of the answer ----

@@ -62,6 +62,8 @@ namespace NetIntelligentChat.Core.Settings
                     }
                     if (!File.Exists(candidate))
                         continue;
+                    if (IsCopilotLauncher(candidate))
+                        continue;
                     if (IsDesktopApplication(candidate))
                     {
                         if (desktopApplication == null)
@@ -73,6 +75,13 @@ namespace NetIntelligentChat.Core.Settings
             }
             return null;
         }
+
+        /// <summary>
+        /// true: the <c>copilot</c> that VS Code puts into PATH (<c>bin\copilot-shim</c>), whether GitHub Copilot CLI is installed or not. It only looks for the
+        /// program and offers to install it in a terminal; the program itself is found without it.
+        /// </summary>
+        private static bool IsCopilotLauncher(string path) =>
+            string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), "copilot-shim", StringComparison.OrdinalIgnoreCase);
 
         private const ushort WindowsGuiSubsystem = 2;
 

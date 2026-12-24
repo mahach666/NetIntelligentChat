@@ -132,6 +132,8 @@ namespace NetIntelligentChat.Core.Acp
                 }
                 catch (Exception ex) when (ex is PeerClosedException || ex is JsonRpcException || ex is System.ComponentModel.Win32Exception || ex is System.IO.IOException)
                 {
+                    if (ex is PeerClosedException && engine != null)
+                        await engine.FinalStderrAsync().ConfigureAwait(false); // the reason may still be on its way
                     var failed = Failed(launch, engine, Loc.F("Could not start {0}: {1}", launch.DisplayName, ex is JsonRpcException rpc ? AcpClient.Describe(rpc) : ex.Message));
                     failed.Warning = warning;
                     return failed;
@@ -197,8 +199,7 @@ namespace NetIntelligentChat.Core.Acp
         private static EngineProbeResult Failed(EngineLaunch launch, EngineProcess engine, string message)
         {
             var stderr = engine?.RecentStderr() ?? "";
-            var lines = stderr.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray();
-            var tail = string.Join("\n", lines.Skip(Math.Max(0, lines.Length - 6)));
+            var tail = EngineProcess.LastLines(stderr, 6);
             return new EngineProbeResult
             {
                 Status = EngineProbeStatus.Failed,

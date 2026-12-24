@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -154,6 +155,21 @@ namespace NetIntelligentChat.Core.Rpc
         {
             lock (_gate)
                 return string.Join("\n", _stderr);
+        }
+
+        // Node.js and .NET: "    at name (file.js:1:2)", "   at Type.Method() in file.cs:line 5"
+        private static readonly Regex StackFrame = new Regex(@"^\s+at\s.*(\)|:\d+|:line \d+)( \{)?$", RegexOptions.Compiled);
+
+        /// <summary>
+        /// The last lines a program printed, for a message to the user. The frames of a stack are left out: they stand below the reason and would push it out.
+        /// </summary>
+        internal static string LastLines(string output, int count)
+        {
+            var lines = (output ?? "").Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray();
+            var reason = lines.Where(l => !StackFrame.IsMatch(l)).ToArray();
+            if (reason.Length == 0)
+                reason = lines;
+            return string.Join("\n", reason.Skip(Math.Max(0, reason.Length - count)));
         }
 
         // stdout and stderr are drained independently. A child may keep stderr open after the peer closes.

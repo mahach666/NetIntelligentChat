@@ -52,7 +52,7 @@ namespace NetIntelligentChat.Core.Chat
     /// An external engine over the Agent Client Protocol (OpenCode, Goose, your own). Starts the process, runs one ACP session
     /// and gives the engine a bridge to the application's tools. Requires that running external programs is allowed on the computer.
     /// </summary>
-    public sealed class AcpAgentConnection : IAttachmentAgent, IAcpHandler, IEngineControls
+    public sealed class AcpAgentConnection : IAttachmentAgent, IAcpHandler, IEngineControls, IWaitsForUser
     {
         public const string AllowOnce = "allow_once";
         private static readonly TimeSpan LimitsTimeout = TimeSpan.FromSeconds(20);
@@ -99,6 +99,8 @@ namespace NetIntelligentChat.Core.Chat
 
         public event Action StateChanged;
 
+        public event Action<bool> WaitingForUser;
+
         public bool IsStarted
         {
             get
@@ -136,7 +138,7 @@ namespace NetIntelligentChat.Core.Chat
                 var detail = ex is PeerClosedException ? await FinalDiagnosticsAsync().ConfigureAwait(false) : Diagnostics();
                 Stop();
                 var reason = ex is JsonRpcException rpc ? AcpClient.Describe(rpc) : ex.Message;
-                var text = Loc.F("Could not start the engine: {0}", reason) + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6));
+                var text = Loc.F("Could not start the engine: {0}", reason) + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + EngineProcess.LastLines(detail, 6));
                 throw new AgentException(EngineHints.Add(text, detail), true, ex);
             }
 
@@ -174,7 +176,7 @@ namespace NetIntelligentChat.Core.Chat
             catch (PeerClosedException ex)
             {
                 var detail = await FinalDiagnosticsAsync().ConfigureAwait(false);
-                throw new AgentException(Loc.T("The engine exited during the answer.") + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + LastLines(detail, 6)), true, ex);
+                throw new AgentException(Loc.T("The engine exited during the answer.") + (string.IsNullOrWhiteSpace(detail) ? "" : "\n" + EngineProcess.LastLines(detail, 6)), true, ex);
             }
             catch (JsonRpcException ex)
             {
@@ -632,6 +634,7 @@ namespace NetIntelligentChat.Core.Chat
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
             {
                 limit.CancelAfter(SignInTimeout);
+                WaitingForUser?.Invoke(true);
                 try
                 {
                     await acp.AuthenticateAsync(method.Id, limit.Token).ConfigureAwait(false);
@@ -644,17 +647,15 @@ namespace NetIntelligentChat.Core.Chat
                 {
                     throw new AgentException(Loc.F("Signing in to {0} failed: {1}", name, ex.Message), true, ex);
                 }
+                finally
+                {
+                    WaitingForUser?.Invoke(false);
+                }
             }
         }
 
         /// <summary>How long a sign-in started by the engine may take (the user has to finish it in the browser).</summary>
         public static TimeSpan SignInTimeout { get; set; } = TimeSpan.FromMinutes(5);
-
-        private static string LastLines(string text, int count)
-        {
-            var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray();
-            return string.Join("\n", lines.Skip(Math.Max(0, lines.Length - count)));
-        }
 
         // ---- IAcpHandler ----
 

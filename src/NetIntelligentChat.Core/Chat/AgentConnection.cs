@@ -45,6 +45,13 @@ namespace NetIntelligentChat.Core.Chat
         /// <summary>The last diagnostic lines (stderr of an external engine). Empty for the built-in agent.</summary>
         string Diagnostics();
     }
+
+    /// <summary>An agent whose start may have to wait for the user (a login page in the browser). The time limit of the start does not run meanwhile.</summary>
+    public interface IWaitsForUser
+    {
+        /// <summary>true: the wait begins; false: it is over. Raised only while <see cref="IAgentConnection.StartAsync"/> runs; the agent limits the wait itself.</summary>
+        event Action<bool> WaitingForUser;
+    }
 }
 
 namespace NetIntelligentChat.Core.Chat
