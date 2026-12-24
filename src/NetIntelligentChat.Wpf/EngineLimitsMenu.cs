@@ -50,7 +50,6 @@ namespace NetIntelligentChat.Wpf
                 _panel.Focus();
                 opened();
             };
-            Chip.Click += (s, e) => _popup.IsOpen = !_popup.IsOpen;
         }
 
         public Button Chip { get; }

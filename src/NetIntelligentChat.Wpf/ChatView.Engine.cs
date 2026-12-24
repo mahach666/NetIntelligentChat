@@ -52,7 +52,11 @@ namespace NetIntelligentChat.Wpf
                 if (External)
                     AskEngine();
             };
-            _picker.ModelPicked += choice => RunGuarded(() => OnModelPicked(choice));
+            _picker.ModelPicked += choice =>
+            {
+                RunGuarded(() => OnModelPicked(choice));
+                _input.Focus(); // the next thing to do is to write
+            };
             _picker.EffortPicked += effort => RunGuarded(() => OnEffortPicked(effort));
             _picker.RefreshAsked += providerId => _ = RefreshModelsAsync(providerId);
             _engineLimits = new EngineLimitsMenu(AskEngine);

@@ -68,7 +68,6 @@ namespace NetIntelligentChat.Wpf
                 row.Children.Add(part);
             Chip.Content = row;
             AutomationProperties.SetAutomationId(Chip, UiIds.Model);
-            Chip.Click += (s, e) => _popup.IsOpen = !_popup.IsOpen;
 
             // ---- the window ----
             _search = new TextBox { FontSize = Ui.Body, VerticalAlignment = VerticalAlignment.Center }.Styled("BareTextBox");
@@ -247,8 +246,7 @@ namespace NetIntelligentChat.Wpf
         private void Pick(ModelChoice choice)
         {
             Close();
-            Chip.Focus(); // the focus was in the window that closed: return it to the button, otherwise Tab would continue "nowhere"
-            ModelPicked?.Invoke(choice);
+            ModelPicked?.Invoke(choice); // moves the focus: it was inside the window that closed
         }
 
         // ---- drawing ----

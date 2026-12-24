@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
 ### Added
 
 - **One window under the input box for the provider, the model and the reasoning effort.** The providers and the agent programs found on this computer stand on the left, the models on the right, the effort below; the search goes over all models. Looking at another provider or program changes nothing and starts nothing until a model is picked.
@@ -19,6 +21,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A second click on the button of a list under the input box (the model, the mode, the limits) closes the list. Before, the press closed it and the click opened it again.
+- After a choice of a model or a mode the focus is in the input box, so typing goes on there and not into the button.
 - Choosing another engine for a conversation opened from the chat list started that engine without the earlier messages while they stayed on the screen. It now starts a new chat, in the settings as well.
 
 ## [0.3.1] - 2026-12-23
@@ -301,7 +305,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.1.20...v0.2.0
