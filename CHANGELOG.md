@@ -21,6 +21,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A second click on the button of a list under the input box (the model, the mode, the limits) closes the list. Before, the press closed it and the click opened it again.
+- After a choice of a model or a mode the focus is in the input box, so typing goes on there and not into the button.
 - Choosing another engine for a conversation opened from the chat list started that engine without the earlier messages while they stayed on the screen. It now starts a new chat, in the settings as well.
 
 ## [0.3.1] - 2026-12-23

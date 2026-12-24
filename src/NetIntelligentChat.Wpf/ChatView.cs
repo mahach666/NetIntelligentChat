@@ -278,7 +278,11 @@ namespace NetIntelligentChat.Wpf
             BuildModelPicker();
 
             // The access mode: the button under the input box opens a list with explanations (an icon, a name, a description, a check mark).
-            _modeMenu = new ChoiceMenu(Loc.T("Mode"), new[] { "⇧", "Tab" }, Loc.T("switch"), OnModePicked);
+            _modeMenu = new ChoiceMenu(Loc.T("Mode"), new[] { "⇧", "Tab" }, Loc.T("switch"), id =>
+            {
+                OnModePicked(id);
+                _input.Focus();
+            });
             AutomationProperties.SetAutomationId(_modeMenu.Chip, UiIds.Mode);
             _modeMenu.Chip.Visibility = _host.Profile.ShowWriteToggle ? Visibility.Visible : Visibility.Collapsed;
 

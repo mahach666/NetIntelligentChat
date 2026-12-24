@@ -75,7 +75,6 @@ namespace NetIntelligentChat.Wpf
             chipRow.Children.Add(_chipText);
             chipRow.Children.Add(chevron);
             Chip.Content = chipRow;
-            Chip.Click += (s, e) => Toggle();
 
             var title = new TextBlock { Text = header, FontSize = Ui.Body, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }
                 .Themed(TextBlock.ForegroundProperty, "Text");
@@ -136,16 +135,37 @@ namespace NetIntelligentChat.Wpf
             return panel;
         }
 
-        internal static Popup CreatePopup(Button chip, UIElement panel) => new Popup
+        /// <summary>The window of a list; the button opens it and closes it by a second click.</summary>
+        internal static Popup CreatePopup(Button chip, UIElement panel)
         {
-            PlacementTarget = chip,
-            Placement = PlacementMode.Top,
-            StaysOpen = false,
-            AllowsTransparency = true,
-            PopupAnimation = PopupAnimation.Fade,
-            VerticalOffset = 6,
-            Child = panel,
-        };
+            var popup = new Popup
+            {
+                PlacementTarget = chip,
+                Placement = PlacementMode.Top,
+                StaysOpen = false,
+                AllowsTransparency = true,
+                PopupAnimation = PopupAnimation.Fade,
+                VerticalOffset = 6,
+                Child = panel,
+            };
+            chip.Click += (s, e) => popup.IsOpen = !popup.IsOpen;
+
+            // A press outside closes the window by itself and then goes to what is under it. If that is the button, the click would open the window again:
+            // without the mouse capture there is no click. The preview of this press does not come to the button, only the press. Both come before the dispatcher
+            // takes its next task; their time cannot be compared, in .NET Framework it is one for all input events.
+            var closing = false;
+            popup.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent, new MouseButtonEventHandler((s, e) =>
+            {
+                closing = true;
+                chip.Dispatcher.BeginInvoke(new Action(() => closing = false));
+            }), true);
+            chip.AddHandler(UIElement.MouseLeftButtonDownEvent, new MouseButtonEventHandler((s, e) =>
+            {
+                if (closing)
+                    chip.ReleaseMouseCapture();
+            }), true);
+            return popup;
+        }
 
         /// <summary>A button in the panel under the input box.</summary>
         public Button Chip { get; }
@@ -189,8 +209,6 @@ namespace NetIntelligentChat.Wpf
             AutomationProperties.SetName(Chip, automationName);
             Chip.ToolTip = UiKit.Tip(tooltip);
         }
-
-        public void Toggle() => _popup.IsOpen = !_popup.IsOpen;
 
         public void Close() => _popup.IsOpen = false;
 
@@ -281,9 +299,7 @@ namespace NetIntelligentChat.Wpf
             button.Click += (s, e) =>
             {
                 Close();
-                // The focus was inside the window that closed and would be lost: the next Tab would start "nowhere". Return it to the button.
-                Chip.Focus();
-                _pick(option.Id);
+                _pick(option.Id); // moves the focus: it was inside the window that closed
             };
             return button;
         }

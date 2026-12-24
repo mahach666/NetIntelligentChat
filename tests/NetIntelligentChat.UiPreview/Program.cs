@@ -86,6 +86,7 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("engine-choice", () => Scenarios.EngineChoiceIsSaved(work));
             failures += Run("picker-switches", () => Scenarios.PickerSwitches(work));
             failures += Run("picker-keys", () => Scenarios.PickerKeys(work));
+            failures += Run("menu-clicks", () => Scenarios.MenuClicks(work));
             failures += Run("picker-long-lists", () => Scenarios.PickerLongLists(work));
             failures += Run("picker-busy", () => Scenarios.PickerWhileAnswering(work, output));
             failures += Run("engine-lists", () => Scenarios.EngineListsStayQuiet(work));
@@ -1362,6 +1363,62 @@ namespace NetIntelligentChat.UiPreview
                 window.Close();
             }
         }
+
+        /// <summary>
+        /// The press that closed a menu does not press the button of this menu: its click would open the menu again. After a choice the focus is in the input box.
+        /// The events are raised by hand, because a real press needs the mouse of the desktop.
+        /// </summary>
+        public static void MenuClicks(string work)
+        {
+            var view = new ChatView(CreateHost(work, ThemeModes.Light, configured: true));
+            var window = new Window { Width = 1000, Height = 700, ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Content = view };
+            window.Show();
+            try
+            {
+                Pump();
+                var input = Find<TextBox>(view, box => System.Windows.Automation.AutomationProperties.GetAutomationId(box) == UiIds.Input);
+                foreach (var id in new[] { UiIds.Model, UiIds.EngineLimits, UiIds.Mode })
+                {
+                    var button = Button(view, id);
+                    var popup = ((Panel)((Panel)button.Parent).Parent).Children.OfType<System.Windows.Controls.Primitives.Popup>().Single(p => p.PlacementTarget == button);
+                    button.Visibility = Visibility.Visible; // the limits are hidden for the built-in agent
+                    Pump();
+                    bool Pressed()
+                    {
+                        button.CaptureMouse(); // before this WPF takes the mouse for absent and its buttons for released
+                        button.ReleaseMouseCapture();
+                        var keys = new byte[256];
+                        keys[1] = 0x80; // the left button is down, for this thread only
+                        SetKeyboardState(keys);
+                        button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+                        var pressed = button.IsPressed;
+                        button.ReleaseMouseCapture();
+                        SetKeyboardState(new byte[256]);
+                        return pressed;
+                    }
+                    Require(Pressed(), "the first press on " + id + " is lost");
+                    popup.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownOutsideCapturedElementEvent });
+                    Require(!Pressed(), "the press that closed the menu presses " + id);
+                    Pump();
+                    Require(Pressed(), "the next press on " + id + " is lost");
+                }
+
+                foreach (var (id, panel, row) in new[] { (UiIds.Model, view.PreviewModelPicker(), UiIds.ModelItem), (UiIds.Mode, view.PreviewModeMenu(), UiIds.ModeWrite) })
+                {
+                    Button(view, id).Focus();
+                    Require(FocusManager.GetFocusedElement(window) != input, "the focus did not leave the input box");
+                    Click(Rows(panel).Last(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == row));
+                    Require(FocusManager.GetFocusedElement(window) == input, "after a choice in " + id + " the focus is at " + FocusManager.GetFocusedElement(window));
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetKeyboardState(byte[] keys);
 
         /// <summary>Another list starts from its beginning, the list of the provider in use shows the selected model.</summary>
         public static void PickerLongLists(string work)
