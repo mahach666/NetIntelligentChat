@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-25
+
 ### Added
 
 - `ChatProfile.HashNumbersAreIds` for a host that writes element ids as `#392205`: its confirmation cards no longer show a colour swatch in front of an id of six or eight digits. In such a host a colour of decimal digits only is written with its alpha, `#FF000000`. Off by default, so other hosts see no change.
@@ -322,7 +324,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.0...v0.3.1
