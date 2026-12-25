@@ -39,7 +39,8 @@ namespace NetIntelligentChat.Wpf
         /// <param name="approveIndex">The button that means "yes": after the choice a check mark is shown next to it in the collapsed line. -1: no judgement.</param>
         /// <param name="subject">What was decided, briefly ("add a note"): after the answer the collapsed line reads like "Confirmed · add a note". Without it the line has the card title and the name of the pressed button.</param>
         /// <param name="approveAlwaysIndex">A second "yes" button (“Always allow”) that counts as a confirmation too; -1: there is none.</param>
-        public DecisionCard(string title, IEnumerable<string> lines, IReadOnlyList<CardButton> buttons, string accentKey, int approveIndex = -1, string subject = null, int approveAlwaysIndex = -1)
+        /// <param name="numbersAreIds"><see cref="ChatProfile.HashNumbersAreIds"/> of the host: <c>#392205</c> in a line gets no colour swatch.</param>
+        public DecisionCard(string title, IEnumerable<string> lines, IReadOnlyList<CardButton> buttons, string accentKey, int approveIndex = -1, string subject = null, int approveAlwaysIndex = -1, bool numbersAreIds = false)
         {
             _title = title;
             _subject = subject;
@@ -66,7 +67,7 @@ namespace NetIntelligentChat.Wpf
             details.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             details.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             foreach (var line in lines ?? new string[0])
-                AddDetail(details, line);
+                AddDetail(details, line, numbersAreIds);
 
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 12, 14, 14) };
             for (var i = 0; i < buttons.Count; i++)
@@ -92,7 +93,7 @@ namespace NetIntelligentChat.Wpf
         /// A line like "Type: Projects folder" is split into a label and a value in two columns (so checking a write against the intent is faster),
         /// the other lines go as plain text. The label is recognized by a short beginning before ": "; JSON and long phrases are left alone.
         /// </summary>
-        private static void AddDetail(Grid grid, string line)
+        private static void AddDetail(Grid grid, string line, bool numbersAreIds)
         {
             if (string.IsNullOrWhiteSpace(line))
                 return;
@@ -104,7 +105,7 @@ namespace NetIntelligentChat.Wpf
             {
                 var label = new TextBlock { Text = key, FontSize = Ui.Small, Margin = new Thickness(0, 3, 16, 3), VerticalAlignment = VerticalAlignment.Top }.Themed(TextBlock.ForegroundProperty, "Muted");
                 var value = new TextBlock { FontSize = Ui.Body, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }.Themed(TextBlock.ForegroundProperty, "Text");
-                Fill(value, line.Substring(split + 2));
+                Fill(value, line.Substring(split + 2), numbersAreIds);
                 Grid.SetRow(label, row);
                 Grid.SetRow(value, row);
                 Grid.SetColumn(value, 1);
@@ -113,7 +114,7 @@ namespace NetIntelligentChat.Wpf
                 return;
             }
             var plain = new TextBlock { FontSize = Ui.Small, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3) }.Themed(TextBlock.ForegroundProperty, "Muted");
-            Fill(plain, line);
+            Fill(plain, line, numbersAreIds);
             Grid.SetRow(plain, row);
             Grid.SetColumnSpan(plain, 2);
             grid.Children.Add(plain);
@@ -123,14 +124,14 @@ namespace NetIntelligentChat.Wpf
         /// The text of a line. A colour written in it as <c>#RRGGBB</c> or <c>#AARRGGBB</c> gets a small swatch in front of it, so the user sees the colour
         /// a tool is about to use (the remark, the highlight) and does not have to read the code. The text of the colour stays next to the swatch.
         /// </summary>
-        private static void Fill(TextBlock block, string text)
+        private static void Fill(TextBlock block, string text, bool numbersAreIds)
         {
-            if (!ColorTokens.HasColor(text))
+            if (!ColorTokens.HasColor(text, numbersAreIds))
             {
                 block.Text = text;
                 return;
             }
-            foreach (var part in ColorTokens.Split(text))
+            foreach (var part in ColorTokens.Split(text, numbersAreIds))
             {
                 if (part.IsColor)
                     block.Inlines.Add(new InlineUIContainer(Swatch(part)) { BaselineAlignment = BaselineAlignment.Center });
