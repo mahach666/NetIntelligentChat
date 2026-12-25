@@ -1648,7 +1648,7 @@ namespace NetIntelligentChat.Wpf
                 if (!string.IsNullOrWhiteSpace(request.RawInput))
                     lines.Add(request.RawInput.Length > 600 ? request.RawInput.Substring(0, 600) + "…" : request.RawInput);
                 var buttons = request.Options.Select((o, i) => new CardButton(string.IsNullOrWhiteSpace(o.Name) ? o.OptionId : o.Name, UiIds.PermissionPrefix + i)).ToList();
-                var created = new DecisionCard(Loc.F("The “{0}” engine asks for permission", request.Title ?? Loc.T("tool")), lines, buttons, "Accent");
+                var created = new DecisionCard(Loc.F("The “{0}” engine asks for permission", request.Title ?? Loc.T("tool")), lines, buttons, "Accent", numbersAreIds: _host.Profile.HashNumbersAreIds);
                 AddCard(created);
                 return created;
             }).Task.ConfigureAwait(false);
@@ -1677,7 +1677,7 @@ namespace NetIntelligentChat.Wpf
                     buttons.Add(new CardButton(request.RememberLabel, UiIds.ApproveAlways));
                 buttons.Add(new CardButton(Loc.T("Decline"), UiIds.Reject));
                 var created = new DecisionCard(Loc.F("The agent asks: {0}", request.Title), lines, buttons, "Warn", approveIndex: 0, subject: request.Title,
-                    approveAlwaysIndex: string.IsNullOrWhiteSpace(request.RememberLabel) ? -1 : 1);
+                    approveAlwaysIndex: string.IsNullOrWhiteSpace(request.RememberLabel) ? -1 : 1, numbersAreIds: _host.Profile.HashNumbersAreIds);
                 AddCard(created);
                 SetStatus(Loc.T("Waiting for your decision."));
                 return created;

@@ -53,7 +53,10 @@ namespace NetIntelligentChat.UiPreview
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
                 failures += Run(theme + "-answer", () => Scenarios.Answer(work, theme, output));
             foreach (var theme in new[] { ThemeModes.Light, ThemeModes.Dark })
+            {
                 failures += Run(theme + "-confirmation-colors", () => Scenarios.ConfirmationColors(work, theme, output));
+                failures += Run(theme + "-confirmation-ids", () => Scenarios.ConfirmationIds(work, theme, output));
+            }
             failures += Run("idle-decision", () => Scenarios.ConfirmationLayout(work, output, false));
             failures += Run("busy-decision", () => Scenarios.ConfirmationLayout(work, output, true));
             failures += Run("light-narrow-welcome", () => Scenarios.NarrowWelcome(work, ThemeModes.Light, output));
@@ -718,14 +721,40 @@ namespace NetIntelligentChat.UiPreview
             _ = view.RequestConfirmationAsync(request, TimeSpan.FromMinutes(5), CancellationToken.None);
             view.PreviewBusy();
             Capture(view, 1100, 640, Path.Combine(output, theme + "-confirmation-colors.png"), before: () =>
+                CheckSwatches(view, "#FFFFFF00", "#FFFF0000", "#FFFF8C00", "#FFFFFFFF", "#80008000", "#FFFF1493"));
+        }
+
+        /// <summary>The card of a host where <c>#392205</c> is the id of an element: ids get no swatch, in both kinds of lines; the colours next to them do.</summary>
+        public static void ConfirmationIds(string work, string theme, string output)
+        {
+            var host = CreateHost(work, theme, configured: true);
+            host.Profile.HashNumbersAreIds = true;
+            var view = new ChatView(host);
+            view.OpenChat("sample-open");
+            view.PreviewSetInput("");
+            var request = new ConfirmationRequest
             {
-                var swatches = new List<Border>();
-                CollectSwatches(view, swatches);
-                var colors = swatches.Select(border => ((SolidColorBrush)border.Background).Color.ToString()).ToArray();
-                var expected = new[] { "#FFFFFF00", "#FFFF0000", "#FFFF8C00", "#FFFFFFFF", "#80008000", "#FFFF1493" };
-                if (!colors.SequenceEqual(expected))
-                    throw new InvalidOperationException("The swatches of the confirmation card are wrong: " + string.Join(" ", colors) + ", expected " + string.Join(" ", expected));
-            });
+                Title = "Arrange annotations: 2 moves",
+                Lines = new[]
+                {
+                    "Remaining annotation-model: #892581 / #531143",
+                    "#392205 450x200 at (20398.841, 37910.952, 94.172) mm",
+                    "“Supply air” → #E64B35 (24 elements)",
+                    "Override: color #FF000000, view #12345678",
+                },
+            };
+            _ = view.RequestConfirmationAsync(request, TimeSpan.FromMinutes(5), CancellationToken.None);
+            view.PreviewBusy();
+            Capture(view, 1100, 640, Path.Combine(output, theme + "-confirmation-ids.png"), before: () => CheckSwatches(view, "#FFE64B35", "#FF000000"));
+        }
+
+        private static void CheckSwatches(ChatView view, params string[] expected)
+        {
+            var swatches = new List<Border>();
+            CollectSwatches(view, swatches);
+            var colors = swatches.Select(border => ((SolidColorBrush)border.Background).Color.ToString()).ToArray();
+            if (!colors.SequenceEqual(expected))
+                throw new InvalidOperationException("The swatches of the confirmation card are wrong: " + string.Join(" ", colors) + ", expected " + string.Join(" ", expected));
         }
 
         public static void ConfirmationLayout(string work, string output, bool busy)

@@ -48,6 +48,12 @@ namespace NetIntelligentChat.Core.Host
         /// </summary>
         public bool OfferUnattendedWrites { get; set; }
 
+        /// <summary>
+        /// In this application <c>#392205</c> is the id of an element: a confirmation card shows no colour swatch for <c>#</c> with decimal digits only.
+        /// A colour made of decimal digits is then written with its alpha: <c>#FF000000</c> for black.
+        /// </summary>
+        public bool HashNumbersAreIds { get; set; }
+
         /// <summary>Show the theme icon in the header. A host with its own theme turns it off.</summary>
         public bool ShowThemeToggle { get; set; } = true;
 

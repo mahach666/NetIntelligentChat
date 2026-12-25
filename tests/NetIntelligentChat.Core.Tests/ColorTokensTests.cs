@@ -83,5 +83,29 @@ namespace NetIntelligentChat.Core.Tests
         [InlineData("color: #FF0000.")]
         [InlineData("#FF0000, #00FF00")]
         public void Punctuation_around_a_colour_is_fine(string line) => Assert.True(ColorTokens.HasColor(line));
+
+        [Theory]
+        [InlineData("#392205 450x200 at (20398.841, 37910.952, 94.172) mm")]
+        [InlineData("Remaining annotation-model: #892581 / #531143")]
+        [InlineData("Object style «Walls» (#12345678)")]
+        [InlineData("#000000")]
+        public void Numbers_are_ids_when_the_host_says_so(string line)
+        {
+            Assert.True(ColorTokens.HasColor(line));
+            Assert.False(ColorTokens.HasColor(line, numbersAreIds: true));
+            var part = Assert.Single(ColorTokens.Split(line, numbersAreIds: true));
+            Assert.False(part.IsColor);
+            Assert.Equal(line, part.Text);
+        }
+
+        [Fact]
+        public void Colours_stay_next_to_ids()
+        {
+            var parts = ColorTokens.Split("#392205 → #E64B35, black #FF000000, #12345e", numbersAreIds: true);
+
+            Assert.Equal(new[] { "#E64B35", "#FF000000", "#12345e" }, parts.Where(p => p.IsColor).Select(p => p.Text).ToArray());
+            Assert.Equal(new[] { 0xFFE64B35u, 0xFF000000u, 0xFF12345Eu }, parts.Where(p => p.IsColor).Select(p => p.Argb).ToArray());
+            Assert.Equal("#392205 → #E64B35, black #FF000000, #12345e", string.Concat(parts.Select(p => p.Text)));
+        }
     }
 }

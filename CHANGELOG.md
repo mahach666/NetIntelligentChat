@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `ChatProfile.HashNumbersAreIds` for a host that writes element ids as `#392205`: its confirmation cards no longer show a colour swatch in front of an id of six or eight digits. In such a host a colour of decimal digits only is written with its alpha, `#FF000000`. Off by default, so other hosts see no change.
+
 ## [0.4.1] - 2026-12-24
 
 ### Added
