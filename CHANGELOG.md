@@ -4,6 +4,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `ChatHost.SetContext` tells the chat that the application switched to another document or database. The conversation, the running agent and an open settings window stay, so a host no longer has to create the chat anew. `ChatHost.ContextChanged` reports the switch.
+
+### Changed
+
+- A goal goes on when the application switches to another document in which the chat is allowed. Before, it paused.
+
+### Fixed
+
+- **An agent program knows the conversation after a saved chat is opened again.** The chat sends it the saved text (messages, answers and names of the tools called) together with the next message. The same happens after the program was restarted, crashed or updated, and when a chat of another engine is continued. Results of tools are not saved, so the agent reads the data again. Long chats keep the first message and the newest ones, about 100,000 characters.
+- The built-in agent keeps the history of a saved chat when its start fails or is stopped, for example because no model is set. Before, the saved history was replaced with an empty one.
+
 ## [0.4.2] - 2026-12-25
 
 ### Added

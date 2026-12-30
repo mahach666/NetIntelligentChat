@@ -115,7 +115,7 @@ namespace NetIntelligentChat.Core.Claude
 
             _hadEngineBefore = true;
             if (restarted)
-                _sink.Notice(Loc.T("The engine was restarted: the earlier conversation context is lost."));
+                _sink.Notice(Loc.T("The engine was restarted. It gets the text of this chat again, but not the earlier results of its tools."));
         }
 
         private async Task StartEngineAsync(CancellationToken cancellation)

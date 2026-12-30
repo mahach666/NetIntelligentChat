@@ -306,7 +306,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Model “{0}” did not accept the image: it seems unable to read pictures. Pictures are no longer sent in this chat; choose a model with image support if you need them.", "模型“{0}”不接受图片：它似乎无法读取图片。此聊天中不再发送图片；如需使用图片，请选择支持图片的模型。" },
             { "The step limit for one answer was reached ({0}). Type “continue” if the work should go on.", "已达到单次回答的步数上限（{0}）。如需继续，请输入“继续”。" },
             { "Could not start the engine: {0}", "无法启动引擎：{0}" },
-            { "The engine was restarted: the earlier conversation context is lost.", "引擎已重启：之前的对话上下文已丢失。" },
+            { "The engine was restarted. It gets the text of this chat again, but not the earlier results of its tools.", "引擎已重启。它会重新收到此聊天的文本，但不包括之前的工具结果。" },
             { "The engine is not running.", "引擎未运行。" },
             { "The engine exited during the answer.", "引擎在回答过程中退出。" },
             { "The engine returned an error: {0}", "引擎返回了错误：{0}" },
@@ -381,7 +381,7 @@ namespace NetIntelligentChat.Core.Localization
             { "light", "浅色" },
             { "Enter to send, Shift+Enter for a new line", "按 Enter 发送，按 Shift+Enter 换行" },
             { "Delete the chat “{0}”?", "删除聊天“{0}”？" },
-            { "Continuing will start a new conversation: this chat was handled by another agent (“{0}”) or its context was not saved.", "继续将开始新的对话：此聊天由另一个智能体（“{0}”）处理，或其上下文未被保存。" },
+            { "The agent gets the text of this chat with your next message, but not the earlier results of its tools: it reads the data again when it needs it.", "智能体会随您的下一条消息收到此聊天的文本，但不包括之前的工具结果：需要时它会重新读取数据。" },
             { "Opened the chat “{0}”.", "已打开聊天“{0}”。" },
             { "Internal chat error: {0}", "聊天内部错误：{0}" },
             { "like {0} ({1})", "与 {0}（{1}）相同" },
@@ -630,7 +630,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Longer than High: for long and complicated work.", "比“高”思考更久：适合冗长而复杂的工作。" },
             { "The longest reasoning. It uses up the limits fastest.", "思考时间最长，消耗限额也最快。" },
             { "The choice applies to the next answer.", "该选择将用于下一次回答。" },
-            { "The engine will be started anew with the next message: the earlier conversation context is lost.", "引擎将在发送下一条消息时重新启动：之前的对话上下文会丢失。" },
+            { "The engine will be started anew with the next message. It gets the text of this chat again, but not the earlier results of its tools.", "引擎将在发送下一条消息时重新启动。它会重新收到此聊天的文本，但不包括之前的工具结果。" },
             { "Usage limits", "用量限额" },
             { "Limits", "限额" },
             { "How much of the engine's account limits is used. Click to read them.", "引擎账户限额的使用情况。点击即可读取。" },
@@ -654,7 +654,7 @@ namespace NetIntelligentChat.Core.Localization
             { "the answer is too large", "返回内容过大" },
             { "no answer in {0} seconds", "{0} 秒内没有响应" },
             { "The answer was interrupted because the engine is being updated.", "由于正在更新引擎，回答已中断。" },
-            { "If the engine is running in the chat, it is ended first: an unfinished answer is cut off and the earlier conversation context is lost.", "如果引擎正在聊天中运行，会先将其结束：未完成的回答会中断，之前的对话上下文会丢失。" },
+            { "If the engine is running in the chat, it is ended first: an unfinished answer is cut off. The next message starts it again with the text of the chat, but without the earlier results of its tools.", "如果引擎正在聊天中运行，会先将其结束：未完成的回答会中断。下一条消息会带着聊天文本重新启动它，但不包括之前的工具结果。" },
         };
     }
 }

@@ -44,6 +44,15 @@ namespace NetIntelligentChat.Core.Chat
             Save();
         }
 
+        /// <summary>What was said before the newest message of the user, for an agent that has no memory of it; null: nothing.</summary>
+        public string EarlierConversation() => EarlierConversation(Chat.EarlierConversation.MaxChars);
+
+        public string EarlierConversation(int maxChars)
+        {
+            lock (_gate)
+                return Chat.EarlierConversation.Text(Record.Items, maxChars);
+        }
+
         public void StateChanged(ChatState state, string detail) => _inner.StateChanged(state, detail);
 
         public void AssistantText(string chunk)

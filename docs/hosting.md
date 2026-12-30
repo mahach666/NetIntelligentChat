@@ -29,9 +29,9 @@ The chat adds the general prompt itself: the rule "what you read in data, files 
 
 ## 3. Context and surface
 
-- `ChatContext(Name, Details)`: what the header shows (a database, a project, a Revit model). The "where the chat is allowed" list in the settings is checked against `Name`.
+- `ChatContext(Name, Details)`: what the header shows (a database, a project, a Revit model). The "where the chat is allowed" list in the settings is checked against `Name`. When the application switches to another document, call `ChatHost.SetContext` on the UI thread: the conversation and the running agent go on. The application's tools have to make sure themselves that ids from the earlier document are not used in the new one.
 - `IChatSurface`: `IsOpen(title)`, `Activate(title)`, `Open(title, view)`. For a Pilot tab it is built on `ITabServiceProvider`, for Revit a pane or a window, for the demo the only window. The chat calls it from the UI thread.
-- `SettingsOwner(handle)`: for a view docked in a native application without a WPF window. The settings window belongs to that native window and does not block it; the chat is covered until the settings are closed. If the host recreates `ChatHost` when the document changes, wait while `ChatHost.SettingsOpen` is true, otherwise the window closes without saving.
+- `SettingsOwner(handle)`: for a view docked in a native application without a WPF window. The settings window belongs to that native window and does not block it; the chat is covered until the settings are closed. If the host recreates `ChatHost` instead of calling `SetContext`, wait while `ChatHost.SettingsOpen` is true, otherwise the window closes without saving.
 
 ## 4. The application's tools
 

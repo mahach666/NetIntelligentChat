@@ -39,7 +39,7 @@ namespace NetIntelligentChat.Core.Chat
         /// <summary>Asks the agent to interrupt the current turn. The turn itself ends with cancelled.</summary>
         void Cancel();
 
-        /// <summary>Closes the connection. The next <see cref="StartAsync"/> starts the conversation anew.</summary>
+        /// <summary>Closes the connection. The next <see cref="StartAsync"/> starts the conversation anew; <see cref="ChatSession.Earlier"/> tells it what was said before.</summary>
         void Stop();
 
         /// <summary>The last diagnostic lines (stderr of an external engine). Empty for the built-in agent.</summary>

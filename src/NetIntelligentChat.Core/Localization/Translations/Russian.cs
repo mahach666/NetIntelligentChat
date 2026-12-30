@@ -306,7 +306,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Model “{0}” did not accept the image: it seems unable to read pictures. Pictures are no longer sent in this chat; choose a model with image support if you need them.", "Модель «{0}» не приняла изображение: похоже, она не умеет читать картинки. В этом чате картинки больше не отправляются; выберите модель с поддержкой изображений, если они нужны." },
             { "The step limit for one answer was reached ({0}). Type “continue” if the work should go on.", "Достигнут предел шагов за один ответ ({0}). Напишите «продолжай», если нужно двигаться дальше." },
             { "Could not start the engine: {0}", "Не удалось запустить движок: {0}" },
-            { "The engine was restarted: the earlier conversation context is lost.", "Движок перезапущен: контекст прежней беседы потерян." },
+            { "The engine was restarted. It gets the text of this chat again, but not the earlier results of its tools.", "Движок перезапущен. Он снова получит текст этого чата, но без прежних результатов инструментов." },
             { "The engine is not running.", "Движок не запущен." },
             { "The engine exited during the answer.", "Движок завершился во время ответа." },
             { "The engine returned an error: {0}", "Движок вернул ошибку: {0}" },
@@ -381,7 +381,7 @@ namespace NetIntelligentChat.Core.Localization
             { "light", "светлая" },
             { "Enter to send, Shift+Enter for a new line", "Enter — отправить, Shift+Enter — новая строка" },
             { "Delete the chat “{0}”?", "Удалить чат «{0}»?" },
-            { "Continuing will start a new conversation: this chat was handled by another agent (“{0}”) or its context was not saved.", "Продолжение начнёт новую беседу: этот чат вёл другой агент («{0}») или контекст не сохранился." },
+            { "The agent gets the text of this chat with your next message, but not the earlier results of its tools: it reads the data again when it needs it.", "Со следующим сообщением агент получит текст этого чата, но без прежних результатов инструментов: при необходимости он прочитает данные заново." },
             { "Opened the chat “{0}”.", "Открыт чат «{0}»." },
             { "Internal chat error: {0}", "Внутренняя ошибка чата: {0}" },
             { "like {0} ({1})", "как в {0} ({1})" },
@@ -630,7 +630,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Longer than High: for long and complicated work.", "Дольше, чем высокое: для больших и сложных задач." },
             { "The longest reasoning. It uses up the limits fastest.", "Самое долгое рассуждение. Быстрее всего расходует лимиты." },
             { "The choice applies to the next answer.", "Выбор подействует со следующего ответа." },
-            { "The engine will be started anew with the next message: the earlier conversation context is lost.", "Движок запустится заново со следующим сообщением: прежний контекст разговора потерян." },
+            { "The engine will be started anew with the next message. It gets the text of this chat again, but not the earlier results of its tools.", "Движок запустится заново со следующим сообщением. Он снова получит текст этого чата, но без прежних результатов инструментов." },
             { "Usage limits", "Лимиты использования" },
             { "Limits", "Лимиты" },
             { "How much of the engine's account limits is used. Click to read them.", "Сколько израсходовано из лимитов аккаунта движка. Нажмите, чтобы их прочитать." },
@@ -654,7 +654,7 @@ namespace NetIntelligentChat.Core.Localization
             { "the answer is too large", "ответ сервера слишком большой" },
             { "no answer in {0} seconds", "нет ответа за {0} с" },
             { "The answer was interrupted because the engine is being updated.", "Ответ прерван, потому что обновляется движок." },
-            { "If the engine is running in the chat, it is ended first: an unfinished answer is cut off and the earlier conversation context is lost.", "Если движок работает в чате, сначала он будет остановлен: незаконченный ответ прервётся, а прежний контекст разговора потеряется." },
+            { "If the engine is running in the chat, it is ended first: an unfinished answer is cut off. The next message starts it again with the text of the chat, but without the earlier results of its tools.", "Если движок работает в чате, сначала он будет остановлен: незаконченный ответ прервётся. Следующее сообщение запустит его снова с текстом чата, но без прежних результатов инструментов." },
         };
     }
 }
