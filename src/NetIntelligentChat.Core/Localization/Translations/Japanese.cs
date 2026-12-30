@@ -306,7 +306,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Model “{0}” did not accept the image: it seems unable to read pictures. Pictures are no longer sent in this chat; choose a model with image support if you need them.", "モデル「{0}」は画像を受け付けませんでした。画像を読み取れないようです。このチャットでは今後画像を送信しません。画像が必要な場合は、画像に対応したモデルを選んでください。" },
             { "The step limit for one answer was reached ({0}). Type “continue” if the work should go on.", "1 回の回答のステップ数の上限（{0}）に達しました。作業を続けるには「続けて」と入力してください。" },
             { "Could not start the engine: {0}", "エンジンを起動できませんでした：{0}" },
-            { "The engine was restarted: the earlier conversation context is lost.", "エンジンが再起動されました。それまでの会話のコンテキストは失われました。" },
+            { "The engine was restarted. It gets the text of this chat again, but not the earlier results of its tools.", "エンジンが再起動されました。このチャットの本文は再び渡されますが、以前のツールの結果は含まれません。" },
             { "The engine is not running.", "エンジンが実行されていません。" },
             { "The engine exited during the answer.", "回答中にエンジンが終了しました。" },
             { "The engine returned an error: {0}", "エンジンがエラーを返しました：{0}" },
@@ -381,7 +381,7 @@ namespace NetIntelligentChat.Core.Localization
             { "light", "ライト" },
             { "Enter to send, Shift+Enter for a new line", "Enter で送信、Shift+Enter で改行" },
             { "Delete the chat “{0}”?", "チャット「{0}」を削除しますか？" },
-            { "Continuing will start a new conversation: this chat was handled by another agent (“{0}”) or its context was not saved.", "続けると新しい会話が始まります。このチャットは別のエージェント（「{0}」）が処理したか、コンテキストが保存されていません。" },
+            { "The agent gets the text of this chat with your next message, but not the earlier results of its tools: it reads the data again when it needs it.", "次のメッセージと一緒に、このチャットの本文がエージェントに渡されます。以前のツールの結果は含まれないため、必要に応じてデータを読み直します。" },
             { "Opened the chat “{0}”.", "チャット「{0}」を開きました。" },
             { "Internal chat error: {0}", "チャットの内部エラー：{0}" },
             { "like {0} ({1})", "{0} と同じ（{1}）" },
@@ -630,7 +630,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Longer than High: for long and complicated work.", "「高」より長く考えます。長く複雑な作業向けです。" },
             { "The longest reasoning. It uses up the limits fastest.", "最も長く考えます。上限を最も早く消費します。" },
             { "The choice applies to the next answer.", "選択は次の回答から適用されます。" },
-            { "The engine will be started anew with the next message: the earlier conversation context is lost.", "次のメッセージでエンジンを起動し直します。これまでの会話の文脈は失われます。" },
+            { "The engine will be started anew with the next message. It gets the text of this chat again, but not the earlier results of its tools.", "次のメッセージでエンジンを起動し直します。このチャットの本文は再び渡されますが、以前のツールの結果は含まれません。" },
             { "Usage limits", "使用量の上限" },
             { "Limits", "上限" },
             { "How much of the engine's account limits is used. Click to read them.", "エンジンのアカウント上限の使用状況です。クリックすると読み込みます。" },
@@ -654,7 +654,7 @@ namespace NetIntelligentChat.Core.Localization
             { "the answer is too large", "応答が大きすぎます" },
             { "no answer in {0} seconds", "{0} 秒以内に応答がありません" },
             { "The answer was interrupted because the engine is being updated.", "エンジンを更新するため、回答を中断しました。" },
-            { "If the engine is running in the chat, it is ended first: an unfinished answer is cut off and the earlier conversation context is lost.", "エンジンがチャットで動作している場合は、先に終了します。途中の回答は中断され、これまでの会話の文脈は失われます。" },
+            { "If the engine is running in the chat, it is ended first: an unfinished answer is cut off. The next message starts it again with the text of the chat, but without the earlier results of its tools.", "エンジンがチャットで動作している場合は、先に終了します。途中の回答は中断されます。次のメッセージでチャットの本文とともに起動し直しますが、以前のツールの結果は含まれません。" },
         };
     }
 }

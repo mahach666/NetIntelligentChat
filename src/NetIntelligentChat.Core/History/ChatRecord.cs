@@ -46,7 +46,7 @@ namespace NetIntelligentChat.Core.History
 
         public List<TranscriptItem> Items { get; set; } = new List<TranscriptItem>();
 
-        /// <summary>Messages in the OpenAI format. Only for the built-in agent: a conversation with an external engine cannot be continued after a restart.</summary>
+        /// <summary>Messages in the OpenAI format. Only for the built-in agent; an external engine gets the text of <see cref="Items"/> instead, see <see cref="Chat.EarlierConversation"/>.</summary>
         public JArray AgentHistory { get; set; }
 
         /// <summary>A title from the user's first message: the first line, no longer than <see cref="MaxTitleLength"/> characters.</summary>

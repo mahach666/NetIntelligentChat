@@ -45,6 +45,17 @@ namespace NetIntelligentChat.Core.Chat
             IsGoal = isGoal;
         }
 
+        private ChatPrompt(ChatPrompt prompt, string earlier)
+        {
+            Summary = earlier + prompt.Summary; // the built-in agent saves this one
+            Content = earlier + prompt.Content;
+            Images = prompt.Images;
+            IsGoal = prompt.IsGoal;
+        }
+
+        /// <summary>The same message for an agent that does not know the conversation yet, see <see cref="EarlierConversation"/>.</summary>
+        internal ChatPrompt After(string earlier) => new ChatPrompt(this, earlier);
+
         // External agents receive a complete prompt. The built-in agent keeps turn instructions out of history.
         internal bool IsGoal { get; }
         internal string Content { get; }

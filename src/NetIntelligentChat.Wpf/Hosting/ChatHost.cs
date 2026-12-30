@@ -145,7 +145,9 @@ namespace NetIntelligentChat.Wpf.Hosting
         internal IntPtr SettingsOwnerHandle { get; }
         public ChatProfile Profile { get; }
         public Dispatcher Ui { get; }
-        public ChatContext Context { get; }
+
+        /// <summary>The document or database the application works in now, see <see cref="SetContext"/>.</summary>
+        public ChatContext Context { get; private set; }
         public ChatPaths Paths { get; }
         public ISecretProtector Protector { get; }
         public ChatSettingsStore Store { get; }
@@ -169,6 +171,23 @@ namespace NetIntelligentChat.Wpf.Hosting
         public bool SettingsOpen => _view?.SettingsOpen == true;
 
         public event EventHandler SettingsChanged;
+
+        /// <summary><see cref="Context"/> changed; the conversation goes on.</summary>
+        public event EventHandler ContextChanged;
+
+        /// <summary>
+        /// The application switched to another document or database. The conversation, the running agent and an open settings window stay as they are, so the host
+        /// does not have to be created anew. The application's tools have to make sure themselves which document they work on. Call on the UI thread.
+        /// </summary>
+        public void SetContext(ChatContext context)
+        {
+            context = context ?? ChatContext.None;
+            if (context.Name == Context.Name && context.Details == Context.Details)
+                return;
+            Context = context;
+            Log.Write("context-changed", new { context = context.Name, allowed = ContextAllowed });
+            ContextChanged?.Invoke(this, EventArgs.Empty);
+        }
 
         /// <summary>
         /// What the agent may open changed without a settings dialog: the user pressed “Always allow” on a card. The saved settings already hold it, the

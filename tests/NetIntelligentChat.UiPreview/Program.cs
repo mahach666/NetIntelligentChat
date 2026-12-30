@@ -117,6 +117,8 @@ namespace NetIntelligentChat.UiPreview
             failures += Run("ja-light-connections", () => Scenarios.Connections(work, ThemeModes.Dark, output, "ja", check: false));
             failures += Run("language-switch", () => Scenarios.LanguageSwitch(work, output));
             failures += Run("settings-changed-while-busy", () => Scenarios.SettingsChangedWhileBusy(work));
+            failures += Run("chat-goes-on", () => Scenarios.ChatGoesOn(work));
+            failures += Run("another-chat-opened", () => Scenarios.AnotherChatOpened(work));
             failures += Run("updates", () => Scenarios.Updates(work, output));
             failures += Run("code-mode", () => Scenarios.CodeMode(work));
             failures += Run("external-mcp", () => Scenarios.ExternalMcp(work));
@@ -560,6 +562,65 @@ namespace NetIntelligentChat.UiPreview
         }
 
         /// <summary>An external engine that only remembers what it was given.</summary>
+        /// <summary>A saved chat reaches an agent program that never saw it, and the conversation survives a switch of the application to another document.</summary>
+        public static void ChatGoesOn(string work)
+        {
+            var engine = new RecordingEngine();
+            using var host = new ChatHostBuilder(new ChatProfile { AppName = "Example" }, Dispatcher.CurrentDispatcher)
+                .Surface(new PreviewSurface())
+                .DataRoot(Path.Combine(work, Guid.NewGuid().ToString("N")))
+                .Protector(new PlainSecretProtector())
+                .Defaults(() => new ChatSettings { EngineId = RecordingEngine.EngineId, Language = "en", AllowedDatabases = "Tower; Family" })
+                .Context(new ChatContext("Tower", null))
+                .Tools(s => new ToolSet(s.Mode, s.Confirmations))
+                .Module(engine)
+                .Build();
+            host.UsePreviewHistory(new SampleHistory());
+            var view = new ChatView(host);
+            bool Shows(string text) => Untranslated.Texts(view).Any(pair => pair.Value.Contains(text));
+            void Send(string text)
+            {
+                view.PreviewSetInput(text);
+                Pump();
+                Click(Button(view, UiIds.Send));
+                Pump();
+            }
+
+            view.OpenChat("sample-open");
+            Require(Shows("gets the text of this chat"), "the opened chat does not say what the agent will know");
+            Send("Go on");
+            WaitUntil(() => engine.Connections.Count == 1 && engine.Connections[0].Prompts.Count == 1 && !view.PreviewIsBusy, "the message was not sent");
+            var told = engine.Connections[0].Prompts[0];
+            Require(told.Contains("Call the supplier") && told.EndsWith("Go on"), "the program was not told the saved chat: " + told);
+
+            var talk = view.PreviewTranscriptCount;
+            host.SetContext(new ChatContext("Family", null));
+            Pump();
+            Require(view.PreviewTranscriptCount == talk && Shows("Family") && !Shows("Tower"), "the switch to another document changed the conversation or not the header");
+            Send("And here");
+            WaitUntil(() => engine.Connections[0].Prompts.Count == 2 && !view.PreviewIsBusy, "the conversation did not go on after the switch");
+            Require(engine.Connections.Count == 1 && engine.Connections[0].Prompts[1] == "And here", "the agent was started anew after the switch");
+
+            host.SetContext(new ChatContext("Secret", null));
+            Pump();
+            Send("Read it");
+            Require(engine.Connections[0].Prompts.Count == 2 && !view.PreviewIsBusy, "a message was sent in a document the chat is not allowed in");
+        }
+
+        /// <summary>A chat that was opened and not continued must not leave its history to the chat opened after it.</summary>
+        public static void AnotherChatOpened(string work)
+        {
+            var host = CreateHost(work, ThemeModes.Light, configured: true);
+            var history = new SampleHistory();
+            history.Load("sample-open").AgentHistory = new Newtonsoft.Json.Linq.JArray(new JObject { ["role"] = "user", ["content"] = "of the first chat" });
+            host.UsePreviewHistory(history);
+            var view = new ChatView(host);
+            view.OpenChat("sample-open");
+            Require(view.PreviewHasHistoryToRestore, "the history of the built-in agent is not taken over");
+            view.OpenChat("sample-answer");
+            Require(!view.PreviewHasHistoryToRestore, "the history of the chat opened before stayed");
+        }
+
         private sealed class RecordingEngine : IEngineModule
         {
             public const string EngineId = "goose";

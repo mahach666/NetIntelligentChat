@@ -417,14 +417,14 @@ namespace NetIntelligentChat.Wpf
             });
         }
 
-        /// <summary>The engine takes the choice only at its start. It keeps the conversation itself, so the user has to know that it begins anew.</summary>
+        /// <summary>The engine takes the choice only at its start. It keeps the conversation itself, so the user has to know that it only gets the text again.</summary>
         private void RestartEngine()
         {
             var talked = _connection?.IsStarted == true && _welcome == null;
             KeepHistoryAndReset();
             UpdateEngineControls();
             if (talked)
-                Add(MessageFactory.Notice(Loc.T("The engine will be started anew with the next message: the earlier conversation context is lost.")));
+                Add(MessageFactory.Notice(Loc.T("The engine will be started anew with the next message. It gets the text of this chat again, but not the earlier results of its tools.")));
         }
 
         /// <summary>The program of the engine is about to be replaced: a running one is locked by Windows.</summary>

@@ -117,6 +117,7 @@ namespace NetIntelligentChat.Wpf
             host.EffortChanged += OnEffortChangedElsewhere;
             host.EngineReleasing += OnEngineReleasing;
             host.AccessChanged += OnAccessChangedElsewhere;
+            host.ContextChanged += OnContextChanged;
             InstallDropHandlers();
             BuildUi();
 
@@ -742,6 +743,7 @@ namespace NetIntelligentChat.Wpf
 
             _host.ForgetChatAccess();
             ResetSession();
+            _pendingRestore = null; // of a chat that was opened before and not continued
             _record = record;
             UpdateGoal();
             _transcript.Children.Clear();
@@ -763,7 +765,7 @@ namespace NetIntelligentChat.Wpf
             }
             else
             {
-                Add(MessageFactory.Notice(Loc.F("Continuing will start a new conversation: this chat was handled by another agent (“{0}”) or its context was not saved.", EngineIds.DisplayName(record.EngineId ?? current))));
+                Add(MessageFactory.Notice(Loc.T("The agent gets the text of this chat with your next message, but not the earlier results of its tools: it reads the data again when it needs it.")));
             }
             SetStatus(Loc.F("Opened the chat “{0}”.", record.Title));
             UpdateTitle();
@@ -931,13 +933,20 @@ namespace NetIntelligentChat.Wpf
             return false;
         }
 
+        /// <summary>The built-in agent cannot shorten the newest message, so the earlier text takes at most half of its limit.</summary>
+        private static Func<string> EarlierOf(ChatRecorder recorder, ChatSettings settings)
+        {
+            var max = settings.EngineId == EngineIds.BuiltIn ? Math.Min(EarlierConversation.MaxChars, settings.BuiltIn.ContextLimitChars / 2) : EarlierConversation.MaxChars;
+            return () => recorder.EarlierConversation(max);
+        }
+
         /// <summary>Returns why there can be no session; null: it is there.</summary>
         private string OpenSession()
         {
+            if (!_host.ContextAllowed) // also for a running session: the application may have switched to another document
+                return string.Format(_host.Profile.Branding.ContextDisabledFormat, _host.Context.Name, _host.Settings.AllowedDatabases);
             if (_session != null)
                 return null;
-            if (!_host.ContextAllowed)
-                return string.Format(_host.Profile.Branding.ContextDisabledFormat, _host.Context.Name, _host.Settings.AllowedDatabases);
             try
             {
                 var settings = _host.Settings;
@@ -959,7 +968,7 @@ namespace NetIntelligentChat.Wpf
                 WatchEngine(connection, generation);
                 _engineProblem = null;
                 _sessionEngine = settings.EngineId;
-                _session = new ChatSession(connection, _recorder, _host.Log.Write);
+                _session = new ChatSession(connection, _recorder, _host.Log.Write) { Earlier = EarlierOf(_recorder, settings) };
                 return null;
             }
             catch (EngineConfigurationException ex)
@@ -1103,6 +1112,12 @@ namespace NetIntelligentChat.Wpf
 
         /// <summary>The user pressed “Always allow” on a card: the settings were saved without restarting the chat; only the access button changes.</summary>
         private void OnAccessChangedElsewhere(object sender, EventArgs e) => Post(UpdateHeader);
+
+        private void OnContextChanged(object sender, EventArgs e) => Post(() =>
+        {
+            UpdateHeader();
+            RefreshWelcome();
+        });
 
         private void OnThemeChanged(object sender, EventArgs e) => Post(UpdateThemeToggle);
 
@@ -1901,6 +1916,8 @@ namespace NetIntelligentChat.Wpf
         /// <summary>The chat thinks the agent is working (the Stop button is shown).</summary>
         internal bool PreviewIsBusy => _busy;
 
+        internal bool PreviewHasHistoryToRestore => _pendingRestore != null;
+
         /// <summary>Redraws the chat list so that the open chat is selected in it (in a live window the user's choice does this itself).</summary>
         internal void PreviewRefreshList() => RefreshList();
 
@@ -1916,6 +1933,7 @@ namespace NetIntelligentChat.Wpf
             _host.EffortChanged -= OnEffortChangedElsewhere;
             _host.EngineReleasing -= OnEngineReleasing;
             _host.AccessChanged -= OnAccessChangedElsewhere;
+            _host.ContextChanged -= OnContextChanged;
             ChatTheme.Changed -= OnThemeChanged;
             _settingsWindow?.Close();
             var session = _session;

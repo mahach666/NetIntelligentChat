@@ -56,6 +56,7 @@ namespace NetIntelligentChat.Core.Chat
         private bool _startStopped; // the user pressed Stop during that start
         private int _disposed;
         private ChatState _state = ChatState.Idle;
+        private volatile bool _told; // the running agent knows the conversation; only for agents without a history of their own
 
         public ChatSession(IAgentConnection agent, IChatSink sink, Action<string, object> log = null, TimeSpan? startTimeout = null)
         {
@@ -73,6 +74,12 @@ namespace NetIntelligentChat.Core.Chat
                     return _state;
             }
         }
+
+        /// <summary>
+        /// Gives the text of the conversation before the message being sent (<see cref="ChatRecorder.EarlierConversation()"/>), null when there is none. An agent that
+        /// has just started without a memory gets it once, together with that message: a chat opened from the history or a program that was started anew.
+        /// </summary>
+        public Func<string> Earlier { get; set; }
 
         public string AgentName => _agent.DisplayName;
 
@@ -98,6 +105,11 @@ namespace NetIntelligentChat.Core.Chat
                     return;
                 if (!await EnsureStartedAsync().ConfigureAwait(false))
                     return;
+
+                var earlier = KnowsConversation() ? null : Earlier?.Invoke();
+                if (!string.IsNullOrEmpty(earlier))
+                    prompt = prompt.After(earlier);
+                _told = true;
 
                 SetState(ChatState.Busy, null);
                 using (var turn = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token))
@@ -125,7 +137,7 @@ namespace NetIntelligentChat.Core.Chat
                         _sink.Error(ex.Message);
                         if (ex.Fatal)
                         {
-                            _agent.Stop();
+                            StopAgent();
                             SetState(ChatState.Failed, ex.Message);
                         }
                         else
@@ -146,6 +158,9 @@ namespace NetIntelligentChat.Core.Chat
             }
         }
 
+        private bool KnowsConversation() =>
+            _agent is IRestorableAgent restorable ? restorable.ExportHistory().Count > 0 : _told;
+
         /// <summary>
         /// Starts the agent without a message: an external engine tells its models and limits only when it runs. The chat does not become busy and shows no error.
         /// Returns the text of the problem; null: the agent is ready.
@@ -155,7 +170,7 @@ namespace NetIntelligentChat.Core.Chat
             var problem = await StartAgentAsync(quiet: true).ConfigureAwait(false);
             if (string.IsNullOrEmpty(problem))
                 return null;
-            _agent.Stop();
+            StopAgent();
             _log?.Invoke("agent-failed", problem);
             return problem;
         }, null);
@@ -266,7 +281,7 @@ namespace NetIntelligentChat.Core.Chat
             }
             if (stopped && problem != "")
             {
-                _agent.Stop();
+                StopAgent();
                 _sink.TurnFinished("cancelled");
                 SetState(ChatState.Idle, null);
                 return false;
@@ -309,6 +324,7 @@ namespace NetIntelligentChat.Core.Chat
                             waits.WaitingForUser -= OnWaiting;
                     }
                 }
+                _told = false;
                 return null;
             }
             catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
@@ -331,9 +347,18 @@ namespace NetIntelligentChat.Core.Chat
                 _startCancellation = start;
         }
 
+        /// <summary>Stops an agent that failed. A restorable agent forgets its history then, and the empty one would be saved over the chat.</summary>
+        private void StopAgent()
+        {
+            var restorable = _agent as IRestorableAgent;
+            var history = restorable?.ExportHistory();
+            _agent.Stop();
+            restorable?.RestoreHistory(history);
+        }
+
         private void Fail(string message)
         {
-            _agent.Stop();
+            StopAgent();
             _log?.Invoke("agent-failed", message);
             _sink.Error(message);
             SetState(ChatState.Failed, message);

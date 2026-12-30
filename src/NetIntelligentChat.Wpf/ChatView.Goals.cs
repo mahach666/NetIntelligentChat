@@ -12,7 +12,6 @@ namespace NetIntelligentChat.Wpf
         private StackPanel _goalPanel;
         private readonly StringBuilder _goalAnswer = new StringBuilder();
         private bool _continueGoal;
-        private string _goalContext;
 
         private void UpdateGoal()
         {
@@ -92,7 +91,6 @@ namespace NetIntelligentChat.Wpf
                     WithSession(() =>
                     {
                         _record.Goal = goal;
-                        _goalContext = _host.Context.Name;
                         goal.Resume();
                         if (fromInput)
                             _input.Clear();
@@ -113,7 +111,7 @@ namespace NetIntelligentChat.Wpf
         {
             _continueGoal = false;
             var goal = _record.Goal;
-            if (goal?.Running != true || !_host.ContextAllowed || _host.Context.Name != _goalContext ||
+            if (goal?.Running != true || !_host.ContextAllowed ||
                 _input.Text.Length != 0 || _attachments.Count != 0 || _loadingFiles || _disposed != 0)
             {
                 PauseGoal();

@@ -306,7 +306,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Model “{0}” did not accept the image: it seems unable to read pictures. Pictures are no longer sent in this chat; choose a model with image support if you need them.", "모델 “{0}”이(가) 이미지를 받아들이지 않았습니다. 이미지를 읽을 수 없는 것 같습니다. 이 채팅에서는 더 이상 이미지를 보내지 않습니다. 이미지가 필요하면 이미지를 지원하는 모델을 선택하세요." },
             { "The step limit for one answer was reached ({0}). Type “continue” if the work should go on.", "한 번의 답변에 허용된 단계 수({0})에 도달했습니다. 작업을 계속하려면 “계속”을 입력하세요." },
             { "Could not start the engine: {0}", "엔진을 시작할 수 없습니다: {0}" },
-            { "The engine was restarted: the earlier conversation context is lost.", "엔진이 다시 시작되었습니다. 이전 대화의 컨텍스트가 사라졌습니다." },
+            { "The engine was restarted. It gets the text of this chat again, but not the earlier results of its tools.", "엔진이 다시 시작되었습니다. 이 채팅의 텍스트는 다시 전달되지만 이전 도구 결과는 전달되지 않습니다." },
             { "The engine is not running.", "엔진이 실행 중이 아닙니다." },
             { "The engine exited during the answer.", "답변 중에 엔진이 종료되었습니다." },
             { "The engine returned an error: {0}", "엔진이 오류를 반환했습니다: {0}" },
@@ -381,7 +381,7 @@ namespace NetIntelligentChat.Core.Localization
             { "light", "밝게" },
             { "Enter to send, Shift+Enter for a new line", "Enter로 전송, Shift+Enter로 줄 바꿈" },
             { "Delete the chat “{0}”?", "채팅 “{0}”을(를) 삭제할까요?" },
-            { "Continuing will start a new conversation: this chat was handled by another agent (“{0}”) or its context was not saved.", "계속하면 새 대화가 시작됩니다. 이 채팅은 다른 에이전트(“{0}”)가 처리했거나 컨텍스트가 저장되지 않았습니다." },
+            { "The agent gets the text of this chat with your next message, but not the earlier results of its tools: it reads the data again when it needs it.", "다음 메시지와 함께 이 채팅의 텍스트가 에이전트에 전달되지만 이전 도구 결과는 전달되지 않습니다. 필요하면 데이터를 다시 읽습니다." },
             { "Opened the chat “{0}”.", "채팅 “{0}”을(를) 열었습니다." },
             { "Internal chat error: {0}", "채팅 내부 오류: {0}" },
             { "like {0} ({1})", "{0}과(와) 동일({1})" },
@@ -630,7 +630,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Longer than High: for long and complicated work.", "‘높음’보다 오래 생각합니다. 길고 복잡한 작업에 적합합니다." },
             { "The longest reasoning. It uses up the limits fastest.", "가장 오래 생각합니다. 한도를 가장 빨리 소모합니다." },
             { "The choice applies to the next answer.", "선택은 다음 답변부터 적용됩니다." },
-            { "The engine will be started anew with the next message: the earlier conversation context is lost.", "다음 메시지를 보낼 때 엔진이 다시 시작됩니다. 이전 대화 맥락은 사라집니다." },
+            { "The engine will be started anew with the next message. It gets the text of this chat again, but not the earlier results of its tools.", "다음 메시지를 보낼 때 엔진이 다시 시작됩니다. 이 채팅의 텍스트는 다시 전달되지만 이전 도구 결과는 전달되지 않습니다." },
             { "Usage limits", "사용 한도" },
             { "Limits", "한도" },
             { "How much of the engine's account limits is used. Click to read them.", "엔진 계정의 한도를 얼마나 사용했는지입니다. 클릭하면 읽어옵니다." },
@@ -654,7 +654,7 @@ namespace NetIntelligentChat.Core.Localization
             { "the answer is too large", "응답이 너무 큽니다" },
             { "no answer in {0} seconds", "{0}초 안에 응답이 없습니다" },
             { "The answer was interrupted because the engine is being updated.", "엔진을 업데이트하는 중이어서 답변이 중단되었습니다." },
-            { "If the engine is running in the chat, it is ended first: an unfinished answer is cut off and the earlier conversation context is lost.", "엔진이 채팅에서 실행 중이면 먼저 종료합니다. 끝나지 않은 답변은 중단되고 이전 대화 맥락은 사라집니다." },
+            { "If the engine is running in the chat, it is ended first: an unfinished answer is cut off. The next message starts it again with the text of the chat, but without the earlier results of its tools.", "엔진이 채팅에서 실행 중이면 먼저 종료합니다. 끝나지 않은 답변은 중단됩니다. 다음 메시지를 보내면 채팅 텍스트와 함께 다시 시작되지만 이전 도구 결과는 포함되지 않습니다." },
         };
     }
 }

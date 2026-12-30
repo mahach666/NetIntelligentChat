@@ -145,7 +145,7 @@ namespace NetIntelligentChat.Core.Chat
             _hadEngineBefore = true;
             _firstPromptSent = false;
             if (restarted)
-                _sink.Notice(Loc.T("The engine was restarted: the earlier conversation context is lost."));
+                _sink.Notice(Loc.T("The engine was restarted. It gets the text of this chat again, but not the earlier results of its tools."));
         }
 
         public Task<string> PromptAsync(string text, CancellationToken cancellation) =>

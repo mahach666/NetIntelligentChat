@@ -306,7 +306,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Model “{0}” did not accept the image: it seems unable to read pictures. Pictures are no longer sent in this chat; choose a model with image support if you need them.", "Le modèle « {0} » n’a pas accepté l’image : il semble incapable de lire les images. Les images ne sont plus envoyées dans ce chat ; choisissez un modèle qui les prend en charge si vous en avez besoin." },
             { "The step limit for one answer was reached ({0}). Type “continue” if the work should go on.", "La limite d’étapes pour une réponse a été atteinte ({0}). Tapez « continuer » si le travail doit se poursuivre." },
             { "Could not start the engine: {0}", "Impossible de démarrer le moteur : {0}" },
-            { "The engine was restarted: the earlier conversation context is lost.", "Le moteur a été redémarré : le contexte de la conversation précédente est perdu." },
+            { "The engine was restarted. It gets the text of this chat again, but not the earlier results of its tools.", "Le moteur a été redémarré. Il reçoit de nouveau le texte de ce chat, mais pas les résultats précédents de ses outils." },
             { "The engine is not running.", "Le moteur n’est pas en cours d’exécution." },
             { "The engine exited during the answer.", "Le moteur s’est arrêté pendant la réponse." },
             { "The engine returned an error: {0}", "Le moteur a renvoyé une erreur : {0}" },
@@ -381,7 +381,7 @@ namespace NetIntelligentChat.Core.Localization
             { "light", "clair" },
             { "Enter to send, Shift+Enter for a new line", "Entrée pour envoyer, Maj+Entrée pour un retour à la ligne" },
             { "Delete the chat “{0}”?", "Supprimer le chat « {0} » ?" },
-            { "Continuing will start a new conversation: this chat was handled by another agent (“{0}”) or its context was not saved.", "Continuer démarrera une nouvelle conversation : ce chat a été traité par un autre agent (« {0} ») ou son contexte n’a pas été enregistré." },
+            { "The agent gets the text of this chat with your next message, but not the earlier results of its tools: it reads the data again when it needs it.", "L’agent recevra le texte de ce chat avec votre prochain message, mais pas les résultats précédents de ses outils : il relira les données si nécessaire." },
             { "Opened the chat “{0}”.", "Chat « {0} » ouvert." },
             { "Internal chat error: {0}", "Erreur interne du chat : {0}" },
             { "like {0} ({1})", "comme {0} ({1})" },
@@ -630,7 +630,7 @@ namespace NetIntelligentChat.Core.Localization
             { "Longer than High: for long and complicated work.", "Plus long qu’Élevé : pour les travaux longs et complexes." },
             { "The longest reasoning. It uses up the limits fastest.", "Le raisonnement le plus long. Il consomme les limites le plus vite." },
             { "The choice applies to the next answer.", "Le choix s’applique à la prochaine réponse." },
-            { "The engine will be started anew with the next message: the earlier conversation context is lost.", "Le moteur sera relancé avec le prochain message : le contexte précédent de la conversation est perdu." },
+            { "The engine will be started anew with the next message. It gets the text of this chat again, but not the earlier results of its tools.", "Le moteur sera relancé avec le prochain message. Il recevra de nouveau le texte de ce chat, mais pas les résultats précédents de ses outils." },
             { "Usage limits", "Limites d’utilisation" },
             { "Limits", "Limites" },
             { "How much of the engine's account limits is used. Click to read them.", "Part utilisée des limites du compte du moteur. Cliquez pour les lire." },
@@ -654,7 +654,7 @@ namespace NetIntelligentChat.Core.Localization
             { "the answer is too large", "la réponse est trop volumineuse" },
             { "no answer in {0} seconds", "aucune réponse en {0} secondes" },
             { "The answer was interrupted because the engine is being updated.", "La réponse a été interrompue, car le moteur est en cours de mise à jour." },
-            { "If the engine is running in the chat, it is ended first: an unfinished answer is cut off and the earlier conversation context is lost.", "Si le moteur est en cours d’exécution dans le chat, il est d’abord arrêté : une réponse inachevée est interrompue et le contexte précédent de la conversation est perdu." },
+            { "If the engine is running in the chat, it is ended first: an unfinished answer is cut off. The next message starts it again with the text of the chat, but without the earlier results of its tools.", "Si le moteur est en cours d’exécution dans le chat, il est d’abord arrêté : une réponse inachevée est interrompue. Le prochain message le relance avec le texte du chat, mais sans les résultats précédents de ses outils." },
         };
     }
 }

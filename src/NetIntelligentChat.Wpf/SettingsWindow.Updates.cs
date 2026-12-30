@@ -25,7 +25,7 @@ namespace NetIntelligentChat.Wpf
                 AddUpdates(page, _host.Profile.ProductId + " " + _host.Profile.Version, _host.Updates, "HostUpdate", "", () => System.Threading.Tasks.Task.CompletedTask);
             if (_host.EngineUpdates != null)
                 AddUpdates(page, EngineIds.DisplayName(_host.Settings.EngineId), _host.EngineUpdates, "EngineUpdate",
-                    Loc.T("If the engine is running in the chat, it is ended first: an unfinished answer is cut off and the earlier conversation context is lost.") + "\n\n", _host.ReleaseEngineAsync);
+                    Loc.T("If the engine is running in the chat, it is ended first: an unfinished answer is cut off. The next message starts it again with the text of the chat, but without the earlier results of its tools.") + "\n\n", _host.ReleaseEngineAsync);
             _updatesTab = new TabItem { Header = Loc.T("Updates"), Content = Page(page) };
             _tabs.Items.Add(_updatesTab);
         }
