@@ -4,9 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 ### Added
 
-- `ChatHost.SetContext` tells the chat that the application switched to another document or database. The conversation, the running agent and an open settings window stay, so a host no longer has to create the chat anew. `ChatHost.ContextChanged` reports the switch.
+- `ChatHost.SetContext` tells the chat that the application switched to another document or database. The conversation, the running agent and an open settings window stay, so a host no longer has to create the chat anew. `ChatHost.ContextChanged` reports the switch. In a document where the chat is not allowed the next message is refused and a goal pauses; an answer already running is not stopped, so the tools of the host have to check the document themselves.
+- `ChatSession.Earlier` and `ChatRecorder.EarlierConversation` for a host with its own window on Core: with `Earlier` set, an agent that does not know the conversation gets the saved text. `ChatView` sets it itself.
 
 ### Changed
 
@@ -14,7 +17,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
-- **An agent program knows the conversation after a saved chat is opened again.** The chat sends it the saved text (messages, answers and names of the tools called) together with the next message. The same happens after the program was restarted, crashed or updated, and when a chat of another engine is continued. Results of tools are not saved, so the agent reads the data again. Long chats keep the first message and the newest ones, about 100,000 characters.
+- **An agent program knows the conversation after a saved chat is opened again.** The chat sends it the saved text (messages, answers and names of the tools called) together with the next message. The same happens after the program was restarted, crashed or updated, and when a chat of another engine is continued, also with the built-in agent. Results of tools are not saved, so the agent reads the data again. Long chats keep the first message and the newest ones, about 100,000 characters (for the built-in agent at most half of its context limit).
 - The built-in agent keeps the history of a saved chat when its start fails or is stopped, for example because no model is set. Before, the saved history was replaced with an empty one.
 
 ## [0.4.2] - 2026-12-25
@@ -337,7 +340,8 @@ First release.
 - NuGet packages `NetIntelligentChat.Core` (`netstandard2.0`), `NetIntelligentChat.Wpf` (`net48`, `net8.0-windows`) and `NetIntelligentChat.Sources` (the same code as sources for single-assembly hosts); the bridge for external engines as a release asset.
 - Documentation site (docfx), contribution and security guidelines.
 
-[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/mahach666/NetIntelligentChat/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mahach666/NetIntelligentChat/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mahach666/NetIntelligentChat/compare/v0.3.1...v0.4.0
